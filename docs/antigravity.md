@@ -51,7 +51,7 @@ Abort terminates the process. Normal exit, failure, abort, and idle expiry close
 
 ## Usage and troubleshooting
 
-Tokens come from the CLI's per-step usage (input, output, cache reads). **No dollar cost is shown**: the plan's quota is the only charge, and cost summaries list these turns as plan usage. Settings shows the quota `agy usage` reports: a weekly and a five-hour limit for each model group.
+Tokens come from the CLI's per-step usage (input, output, cache reads). Cost is an estimate at the API rates of the model the id extends (`gemini-4-neon-high` → Google `gemini-4-neon`, `claude-opus-5-5-…` → Anthropic `claude-opus-5-5`), cache reads at the cache-read rate; the plan's quota is what is actually charged. Settings shows the quota `agy usage` reports: a weekly and a five-hour limit for each model group.
 
 | Symptom | Check |
 | --- | --- |

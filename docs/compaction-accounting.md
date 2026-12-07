@@ -25,7 +25,7 @@ Expanded Session stats shows these rows under **Total cost**. The two ratios cou
 - **Expired rewrites** — how many requests wrote the cached prompt again because it had expired between turns, while the session waited. Shown (including 0) once the transcript has at least two calls with cache activity; the tooltip gives the rewritten tokens. Detected over the transcript by [`expiredCacheRewrites`](../src/core/cache-expiry.ts): within a stretch of the same model, reset at compaction and at the probe→teach handoff, a call that read less than half of the previous call's cached prefix and wrote at least half of it, started at least the cache lifetime later (5 minutes, or 60 after one-hour writes), at the first call of a turn. An expiry inside one turn (a single long response) is mentioned in the tooltip but not counted. Other cache misses are not shown.
 - **Keep-warm pings** — `N · $X`, shown only when the session has pings (see below). Pings count toward the total cost and toward their model's row under **Models**, and an unpriced ping shows `—` in this row instead of adding to **Unpriced turns**.
 
-Below these rows, **Models** lists one row per model with the dollars of every call that model served in this session (conversation turns, title, grading, teaching-assistant checks, compaction, keep-warm pings), in the order the session first used each. A Claude Code call counts under the same model on the Anthropic provider, and a server-side fallback's calls under the fallback model. The rows add up to **Total cost**; a model with no priced turn shows `—`, and a plan model shows its plan's name. Individual turns are not listed.
+Below these rows, **Models** lists one row per model with the dollars of every call that model served in this session (conversation turns, title, grading, teaching-assistant checks, compaction, keep-warm pings), in the order the session first used each. A Claude Code call counts under the same model on the Anthropic provider, and a server-side fallback's calls under the fallback model. The rows add up to **Total cost**; a model with no priced turn shows `—`. Plan models show dollars at their API twin's rates. Individual turns are not listed.
 
 ### What keeps the ratios up
 
@@ -66,11 +66,11 @@ The server uses Pi AI's catalog and public `calculateCost`; the browser receives
 | Route | Meaning |
 | --- | --- |
 | API providers | Dollar estimates when catalog model and required usage detail are available. |
-| Built-in subscription connections | Labelled plan usage through explicit logical provider IDs, not API dollars. |
+| Built-in subscription connections and Antigravity | Dollar estimates at the same model's API rates (ChatGPT → OpenAI, GitHub Copilot → Copilot catalog, Grok → xAI, Antigravity → the Google or Anthropic model its id extends), cache reads at the cache-read rate. API-equivalent cost, not what the plan charges. |
 | [Claude Code](claude-code.md) | Dollar estimates at the Anthropic API's rates for the same model, including cache reads and five-minute/one-hour cache writes. An estimate of API-equivalent cost, not what a Claude plan charges; CLI result-line dollar totals are not imported. |
 | [Custom/local endpoints](custom-providers.md) | Tokens retained; unknown/unpriced costs, not $0. No rate editor. |
 
-Mixed sessions sum known API estimates and retain subscription labels. Unpriced turns remain unpriced, not free. Summarizer and keep-warm spending count under the same rules but do not populate the conversation meter.
+Mixed sessions sum every route's estimate; no plan name is appended to the cost. Unpriced turns remain unpriced, not free. Summarizer and keep-warm spending count under the same rules but do not populate the conversation meter.
 
 ### Server-side model fallbacks
 

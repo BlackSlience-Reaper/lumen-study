@@ -6,7 +6,7 @@ import { renderWithInteractionLayers as renderToStaticMarkup } from "./interacti
 import { subscriptionLabel, subscriptionLabels, isSubscriptionModel, type TurnUsage } from "../src/core/index.ts";
 import { sessionCost, callCost } from "../src/server/pricing.ts";
 import { graphCostSummary } from "../src/core/cost-summary.ts";
-import { planCostLabel } from "../components/usage-format.ts";
+import { costLabel } from "../components/usage-format.ts";
 import { StatsBar } from "../components/stats-bar.tsx";
 import { ModelMenuList } from "../components/settings/model-menu.tsx";
 import { toModelDto } from "../src/server/model-catalog.ts";
@@ -20,24 +20,51 @@ test("only explicit subscription route IDs count as subscription use; names stay
 	assert.equal(subscriptionLabel("xai-subscription:grok"), "Grok");
 	for (const model of ["openai:gpt-5", "xai:grok", "github-copilot:fixture", "meta:muse", "radius:any", "kimi-coding:any"]) assert(!isSubscriptionModel(model));
 	assert.deepEqual(subscriptionLabels(["chatgpt:a", "xai-subscription:b", "chatgpt:c", "github-copilot-subscription:d"]), ["ChatGPT", "Grok", "GitHub Copilot"]);
-	assert.equal(planCostLabel(0.12, ["Grok"], (n) => `$${n.toFixed(2)}`), "$0.12 + Grok");
-	assert.equal(planCostLabel(0.67, ["ChatGPT"], (n) => `$${n.toFixed(2)}`), "$0.67 + ChatGPT");
-	assert.equal(planCostLabel(null, ["ChatGPT", "GitHub Copilot", "Grok"]), "ChatGPT + GitHub Copilot + Grok");
+	assert.equal(costLabel(0.12, (n) => `$${n.toFixed(2)}`), "$0.12");
+	assert.equal(costLabel(null), "—");
 });
-test("mixed session pricing sums only API dollars and retains all subscription providers, not unpriced errors", () => {
-	const turns = [turn("github-copilot-subscription:gpt-5", "copilot"), turn("xai-subscription:grok", "grok"), turn("chatgpt:gpt-5", "chatgpt"), turn("openai:gpt-5", "api")];
-	const pricing = sessionCost({ turns }); assert.equal(pricing.subscription, 3); assert.equal(pricing.unpriced, 0); assert.equal(pricing.cost, callCost(step, "openai:gpt-5"));
-	assert.deepEqual(pricing.subscriptionProviders, ["GitHub Copilot", "Grok", "ChatGPT"]);
+test("every subscription route is priced at its API twin's rates, cache reads at the cache rate (owner, 2026-12-08)", () => {
+	const cached = { ...step, cacheReadTokens: 50_000 };
+	const twins: [string, string][] = [
+		["chatgpt:gpt-5", "openai:gpt-5"],
+		["github-copilot-subscription:grok-4.6", "github-copilot:grok-4.6"],
+		["xai-subscription:grok-4.6", "xai:grok-4.6"],
+		["antigravity:gemini-4-neon-high", "google:gemini-4-neon"],
+		["antigravity:gemini-4-neon", "google:gemini-4-neon"],
+		["antigravity:claude-opus-5-5-thinking", "anthropic:claude-opus-5-5"],
+	];
+	for (const [plan, api] of twins) {
+		const dollars = callCost(cached, api);
+		assert(dollars !== null && dollars > 0, api);
+		assert.equal(callCost(cached, plan), dollars, plan);
+	}
+	const rates = piModels().getModel("google", "gemini-4-neon")!.cost;
+	const expected = (step.inputTokens * rates.input + step.outputTokens * rates.output + cached.cacheReadTokens * rates.cacheRead) / 1e6;
+	assert.ok(Math.abs(callCost(cached, "antigravity:gemini-4-neon-high")! - expected) < 1e-12);
+	assert.equal(callCost(step, "antigravity:no-such-model"), null, "no API twin stays unpriced");
+});
+test("mixed session pricing sums every route's dollars and shows no plan label", () => {
+	const turns = [turn("github-copilot-subscription:grok-4.6", "copilot"), turn("xai-subscription:grok-4.6", "grok"), turn("chatgpt:gpt-5", "chatgpt"), turn("antigravity:gemini-4-neon-high", "agy"), turn("openai:gpt-5", "api")];
+	const pricing = sessionCost({ turns });
+	assert.equal(pricing.unpriced, 0);
+	const sum = ["github-copilot:grok-4.6", "xai:grok-4.6", "openai:gpt-5", "google:gemini-4-neon", "openai:gpt-5"].reduce((total, model) => total + callCost(step, model)!, 0);
+	assert.ok(Math.abs(pricing.cost - sum) < 1e-12);
+	assert(pricing.modelCosts.every((row) => row.cost !== null && row.cost > 0));
 	const html = renderToStaticMarkup(<StatsBar turns={turns} pricing={pricing} />);
-	assert.match(html, /\$[\d.]+ \+ GitHub Copilot \+ Grok \+ ChatGPT/); assert(!html.includes(" API +")); assert(!html.includes("ChatGPT plan"));
+	assert.match(html, /data-testid="stats-cost">\$[\d.]+<\/span>/);
+	for (const label of ["+ GitHub Copilot", "+ Grok", "+ ChatGPT", "+ Antigravity"]) assert(!html.includes(label), label);
 });
-test("graph stage/recent aggregates retain distinct subscription providers without inventing dollars", () => {
-	const summary = graphCostSummary({ chats: [{ title: "Fixture", extractions: [{ startedAt: 1, at: "2026-10-24T00:00:00Z", durationMs: 1, stages: { extractor: { model: "github-copilot-subscription:gpt-5", steps: [step] }, auditor: { model: "xai-subscription:grok", steps: [step] } } }] }], sources: [] }, callCost);
-	assert.equal(summary.totalDollars, 0); assert.equal(summary.unpricedRuns, 0); assert.equal(summary.runs[0]!.dollars, null);
-	assert.deepEqual(summary.subscriptionProviders, ["GitHub Copilot", "Grok"]); assert.deepEqual(summary.runs[0]!.subscriptionProviders, ["GitHub Copilot", "Grok"]);
+test("graph stage/recent aggregates price subscription stages at API rates", () => {
+	const summary = graphCostSummary({ chats: [{ title: "Fixture", extractions: [{ startedAt: 1, at: "2026-10-24T00:00:00Z", durationMs: 1, stages: { extractor: { model: "github-copilot-subscription:grok-4.6", steps: [step] }, auditor: { model: "xai-subscription:grok-4.6", steps: [step] } } }] }], sources: [] }, callCost);
+	const dollars = callCost(step, "github-copilot:grok-4.6")! + callCost(step, "xai:grok-4.6")!;
+	assert.ok(Math.abs(summary.totalDollars - dollars) < 1e-12); assert.equal(summary.unpricedRuns, 0);
+	assert.ok(Math.abs(summary.runs[0]!.dollars! - dollars) < 1e-12);
 });
-test("model menu distinguishes subscription connection and shows provider label rather than API prices", () => {
-	const native = piModels().getModels("xai")[0]!;
-	const html = renderToStaticMarkup(<ModelMenuList models={[toModelDto({ ...native, provider: "xai-subscription" })]} effectiveId={undefined} onPick={() => {}} />);
-	assert(html.includes("Grok (subscription)")); assert(html.includes(">Grok</span>")); assert(!html.includes("USD per 1M")); assert(!html.includes("$0"));
+test("model menu keeps the subscription route label and shows the API twin's prices", () => {
+	const native = piModels().getModel("xai", "grok-4.6")!;
+	const dto = toModelDto({ ...native, provider: "xai-subscription", cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } });
+	const { input, output, cacheRead, cacheWrite } = native.cost;
+	assert.deepEqual(dto.cost, { input, output, cacheRead, cacheWrite });
+	const html = renderToStaticMarkup(<ModelMenuList models={[dto]} effectiveId={undefined} onPick={() => {}} />);
+	assert(html.includes("Grok (subscription)")); assert(html.includes("USD per 1M"));
 });

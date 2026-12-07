@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
-import { CLAUDE_CODE_PROVIDER, isSubscriptionModel, sessionCacheReadShare, sessionWriteAmortization, subscriptionLabels, subscriptionLabel, type CacheExpiryStats, type cliContextWindowOf, type SessionPricing, type TurnUsage } from "@/src/core";
-import { formatTokens, formatUsd, planCostLabel, prettyModel } from "@/components/usage-format";
+import { CLAUDE_CODE_PROVIDER, isChatGPTPlan, sessionCacheReadShare, sessionWriteAmortization, type CacheExpiryStats, type cliContextWindowOf, type SessionPricing, type TurnUsage } from "@/src/core";
+import { costLabel as formatCost, formatTokens, formatUsd, prettyModel } from "@/components/usage-format";
 import { ModelControl, catalogLimits, useModelCatalog } from "@/components/model-picker";
 import { usePopoverDismiss } from "@/components/popover-dismiss";
 import { INTERACTION_LAYER_Z_BASE } from "@/components/host-dialog";
@@ -120,15 +120,15 @@ export function StatsBar({
 	// Keep-warm pings cost money (totals and their model's row include them)
 	// but are not turns: the unpriced-turn count skips them; they get one row.
 	const pings = useMemo(() => turns.filter((turn) => turn.kind === "keep-warm"), [turns]);
-	const { cost = 0, unpriced = turns.length, subscription = 0, modelCosts = [] } = pricing ?? {};
+	const { cost = 0, unpriced = turns.length, modelCosts = [] } = pricing ?? {};
 	const pingCosts = pings.map((turn) => pricing?.turnCosts[turn.id] ?? null);
-	const unpricedPings = pings.filter((turn, i) => pingCosts[i] === null && !isSubscriptionModel(turn.model)).length;
+	const unpricedPings = pingCosts.filter((c) => c === null).length;
 	const pingCostLabel = pingCosts.some((c) => c === null) ? "—" : formatUsd(pingCosts.reduce<number>((sum, c) => sum + (c ?? 0), 0));
 	// Honest cost: show dollars only when at least one turn priced;
 	// otherwise "—" (never a fake $0.0000).
-	const pricedCount = turns.length - unpriced - subscription;
-	const providers = pricing?.subscriptionProviders ?? subscriptionLabels(turns.map((turn) => turn.model));
-	const costLabel = planCostLabel(pricedCount > 0 ? cost : null, providers);
+	const pricedCount = turns.length - unpriced;
+	const costLabel = formatCost(pricedCount > 0 ? cost : null);
+	const usedChatGPT = turns.some((turn) => isChatGPTPlan(turn.model));
 
 	return (
 		<div
@@ -191,7 +191,7 @@ export function StatsBar({
 								<p>Window reported by Claude Code; may be lower for auto-compaction.</p>
 							)}
 							<div className="flex justify-between gap-2">
-								<span>{subscription ? "Usage" : "Total cost"}</span>
+								<span>Total cost</span>
 								<span className="tabular-nums text-card-foreground">{costLabel}</span>
 							</div>
 							{cacheReadShare !== null && (
@@ -218,7 +218,7 @@ export function StatsBar({
 									<span className="tabular-nums text-card-foreground">{pings.length} · {pingCostLabel}</span>
 								</div>
 							)}
-							{providers.includes("ChatGPT") && <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer" className="underline underline-offset-2">Manage ChatGPT usage</a>}
+							{usedChatGPT && <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer" className="underline underline-offset-2">Manage ChatGPT usage</a>}
 							{unpriced - unpricedPings > 0 && (
 								<div className="flex justify-between gap-2">
 									<span>Unpriced turns</span>
@@ -239,7 +239,7 @@ export function StatsBar({
 										<li key={model} className="flex items-center justify-between gap-2">
 											<span className="truncate text-muted-foreground">{prettyModel(model, true)}</span>
 											<span className="shrink-0 tabular-nums text-card-foreground">
-												{subscriptionLabel(model) ?? (dollars === null ? "—" : formatUsd(dollars))}
+												{dollars === null ? "—" : formatUsd(dollars)}
 											</span>
 										</li>
 									))}

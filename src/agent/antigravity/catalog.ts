@@ -123,7 +123,7 @@ function buildCatalog(
 				baseUrl: "",
 				// Headless input accepts text blocks only.
 				input: ["text"],
-				// Pi-required placeholders, not prices: the plan's quota is the only charge.
+				// Pi-required placeholders, not prices: cost estimates use the API twin's rates (server/pricing.ts).
 				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 				reasoning: true,
 				thinkingLevelMap: buildThinkingLevelMap(new Set(entry.efforts.keys())),

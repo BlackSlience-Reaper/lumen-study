@@ -137,15 +137,15 @@ test("Models lists one row per model in place of the turn list: calls of every k
 	});
 	const turns = [entry("t1"), entry("title1", "title"), entry("check1", "assistant-check"), entry("ping1", "keep-warm"),
 		entry("plan1", undefined, "chatgpt:fixture"), entry("unknown1", undefined, "missing:fixture")];
-	const pricing: SessionPricing = { cost: 0.4, unpriced: 1, subscription: 1, subscriptionProviders: ["ChatGPT"],
-		turnCosts: { t1: 0.1, title1: 0.1, check1: 0.1, ping1: 0.1, plan1: null, unknown1: null },
-		modelCosts: [{ model: "anthropic:claude-fable-5-2", cost: 0.4 }, { model: "chatgpt:fixture", cost: null }, { model: "missing:fixture", cost: null }] };
+	const pricing: SessionPricing = { cost: 0.45, unpriced: 1,
+		turnCosts: { t1: 0.1, title1: 0.1, check1: 0.1, ping1: 0.1, plan1: 0.05, unknown1: null },
+		modelCosts: [{ model: "anthropic:claude-fable-5-2", cost: 0.4 }, { model: "chatgpt:fixture", cost: 0.05 }, { model: "missing:fixture", cost: null }] };
 	const listed = () => [...host.querySelectorAll('[data-testid="stats-models"] li')].map((li) => li.textContent ?? "");
 	try {
 		await act(async () => root.render(<InteractionLayersProvider><StatsBar chatId="fixture" turns={turns} pricing={pricing} /></InteractionLayersProvider>));
 		await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="stats-summary"]')!.click());
 		const detail = host.querySelector('[data-testid="stats-detail"]')!;
-		assert.deepEqual(listed(), ["claude-fable-5-2 · anthropic$0.4000", "fixture · chatgptChatGPT", "fixture · missing—"]);
+		assert.deepEqual(listed(), ["claude-fable-5-2 · anthropic$0.4000", "fixture · chatgpt$0.0500", "fixture · missing—"]);
 		assert.match(detail.textContent ?? "", /Models/);
 		assert.doesNotMatch(detail.textContent ?? "", /Turns|#1|steps|title|assistant-check/, "no per-turn rows or kind labels");
 

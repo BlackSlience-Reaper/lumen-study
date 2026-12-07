@@ -123,8 +123,8 @@ export function ModelMenuList({
 				renderItem={(m) => <>
 					<span className="flex items-center justify-between gap-2">
 						<span className="truncate text-card-foreground">{shortModelName(m.name, m.id)}</span>
-						<span className="shrink-0 tabular-nums text-muted-foreground" title={subscriptionLabel(`${m.provider}:${m.id}`) ? s.modelPriceSubscription : m.cost ? s.modelPriceUsd : s.modelPriceUnavailable}>
-							{subscriptionLabel(`${m.provider}:${m.id}`) ?? priceLabel(m.cost, s)}
+						<span className="shrink-0 tabular-nums text-muted-foreground" title={m.cost ? s.modelPriceUsd : s.modelPriceUnavailable}>
+							{priceLabel(m.cost, s)}
 						</span>
 					</span>
 					<span className="flex items-center justify-between gap-2 text-muted-foreground">

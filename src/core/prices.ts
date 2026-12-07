@@ -1,5 +1,7 @@
 /** Client-safe accounting folds. Rates and calculation live on the server,
- * using Pi's catalog and calculateCost; no copied pricing table lives here. */
+ * using Pi's catalog and calculateCost; no copied pricing table lives here.
+ * Subscription routes (ChatGPT, Antigravity, Copilot, Grok) are priced at the
+ * same model's API rates, cache reads at the cache rate (owner, 2026-12-08). */
 import { ANTIGRAVITY_PROVIDER } from "./contracts/antigravity.ts";
 import type { CallUsage, ChatRecord, JobRecord, TurnUsage } from "./contracts.ts";
 import { canonicalModelRef } from "./contracts/claude-code.ts";
@@ -9,15 +11,13 @@ export type CallPricer = (usage: Partial<CallUsage>, model: string) => number | 
 export interface SessionPricing {
 	cost: number;
 	unpriced: number;
-	subscription?: number;
-	subscriptionProviders?: string[];
 	/** Derived at read time, keyed by the persisted turn's id. Never stored. */
 	turnCosts: Record<string, number | null>;
 	/** Dollars per billed model, in the order the session first used each.
 	 * Every call counts under the model that served it (a fallback's calls
 	 * under the fallback model), and a Claude Code call under the same model
 	 * on the Anthropic provider. Only priced turns add dollars, so the rows sum
-	 * to `cost`; null = the model has no priced turn (unpriced or a plan). */
+	 * to `cost`; null = the model has no priced turn. */
 	modelCosts: { model: string; cost: number | null }[];
 }
 
@@ -26,7 +26,6 @@ export function isChatGPTPlan(model: string | undefined): boolean {
 }
 export function subscriptionLabel(model: string | undefined): string | undefined {
 	if (isChatGPTPlan(model)) return "ChatGPT";
-	// The Antigravity CLI runs on the plan's quota; there is no per-token price.
 	if (model?.startsWith(`${ANTIGRAVITY_PROVIDER}:`)) return "Antigravity";
 	return NATIVE_SUBSCRIPTIONS.find((p) => model?.startsWith(`${p.logicalId}:`))?.label;
 }
@@ -92,10 +91,10 @@ export function sessionWriteAmortization(record: Pick<ChatRecord, "turns">): num
 	return tokens && tokens.write > 0 ? tokens.read / tokens.write : null;
 }
 
-/** Each step's dollars, or null when the turn has no price (a subscription
- * model, no steps, or any step without one). */
+/** Each step's dollars, or null when the turn has no price (no steps, or any
+ * step without one). */
 function stepCosts(turn: Pick<TurnUsage, "model" | "steps">, price: CallPricer): number[] | null {
-	if (isSubscriptionModel(turn.model) || turn.steps.length === 0) return null;
+	if (turn.steps.length === 0) return null;
 	const costs: number[] = [];
 	for (const step of turn.steps) {
 		const cost = price(step, turn.model);
@@ -121,15 +120,13 @@ function billedModel(model: string): string {
 export function sessionCost(record: Pick<ChatRecord, "turns">, price: CallPricer): SessionPricing {
 	let cost = 0;
 	let unpriced = 0;
-	let subscription = 0;
 	const turnCosts: Record<string, number | null> = {};
 	const byModel = new Map<string, number | null>();
 	for (const turn of record.turns ?? []) {
 		const steps = stepCosts(turn, price);
 		const dollars = steps?.reduce((total, step) => total + step, 0) ?? null;
 		turnCosts[turn.id] = dollars;
-		if (isSubscriptionModel(turn.model)) subscription++;
-		else if (dollars === null) unpriced++;
+		if (dollars === null) unpriced++;
 		else cost += dollars;
 		if (steps === null) {
 			const model = billedModel(turn.model);
@@ -142,12 +139,12 @@ export function sessionCost(record: Pick<ChatRecord, "turns">, price: CallPricer
 		}
 	}
 	const modelCosts = [...byModel].map(([model, dollars]) => ({ model, cost: dollars }));
-	return { cost, unpriced, ...(subscription ? { subscription, subscriptionProviders: subscriptionLabels((record.turns ?? []).map((turn) => turn.model)) } : {}), turnCosts, modelCosts };
+	return { cost, unpriced, turnCosts, modelCosts };
 }
 
 export function jobCost(job: Pick<JobRecord, "usage">, price: CallPricer): number | null {
 	const usage = job.usage;
-	if (!usage || isSubscriptionModel(usage.model)) return null;
+	if (!usage) return null;
 	if (usage.calls && usage.calls.length === usage.steps) {
 		return turnCost({ model: usage.model, steps: usage.calls }, price);
 	}

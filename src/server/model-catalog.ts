@@ -75,7 +75,9 @@ import { ANTIGRAVITY_PROVIDER } from "../core/contracts/antigravity.ts";
 import { antigravityModels, refreshAntigravityModels } from "../agent/antigravity/catalog.ts";
 import { CLAUDE_CODE_PROVIDER } from "../agent/claude-code/constants.ts";
 import { fastModeSupported } from "../core/fast-mode.ts";
-import { canonicalModelRef, claudeCodeFastMode } from "../core/contracts/claude-code.ts";
+import { claudeCodeFastMode } from "../core/contracts/claude-code.ts";
+import { isSubscriptionModel } from "../core/prices.ts";
+import { pricingModel } from "./pricing.ts";
 import {
 	BACKGROUND_MODEL_ROLES,
 	MODEL_SLOTS,
@@ -212,11 +214,12 @@ function projectModel(model: Model<Api>, viaClaudeCode: boolean): ModelDto {
 	const cli = viaClaudeCode || model.provider === CLAUDE_CODE_PROVIDER;
 	// Thinking levels of the route that will run it (the CLI has no "off").
 	const served = (viaClaudeCode && piModels().getModel(CLAUDE_CODE_PROVIDER, model.id)) || model;
-	// Claude Code models show the Anthropic API's rates for the same model; the
-	// adapter's own zero rates are placeholders. Custom endpoints have no price.
-	const twin = canonicalModelRef({ provider: model.provider, id: model.id });
-	// Antigravity runs on the plan's quota: there is no per-token price to show.
-	const priced = model.provider === CUSTOM_PROVIDER.id || model.provider === ANTIGRAVITY_PROVIDER ? undefined : model.provider === CLAUDE_CODE_PROVIDER ? piModels().getModel(twin.provider, twin.id) : model;
+	// Claude Code and subscription models (ChatGPT, Antigravity, Copilot, Grok)
+	// show the same model's API rates; their adapters' zero rates are
+	// placeholders. Custom endpoints have no price.
+	const qualified = `${model.provider}:${model.id}`;
+	const priced = model.provider === CUSTOM_PROVIDER.id ? undefined
+		: model.provider === CLAUDE_CODE_PROVIDER || isSubscriptionModel(qualified) ? pricingModel(qualified) : model;
 	return {
 		id: model.id,
 		name: model.name,
