@@ -185,6 +185,7 @@ const KIND_LINE: Record<ChatKind, string> = {
 	teach: "teaching session",
 	practice: "practice session",
 	intake: "interview about the learner's background and goals",
+	ask: "question-answering session",
 };
 
 export function sessionTitlePrompt(kind: ChatKind | undefined, transcript: string): string {

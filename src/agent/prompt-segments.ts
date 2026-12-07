@@ -48,11 +48,18 @@ const PRACTICE_SHARED_FRAGMENTS = ["10-voice.md", "15-accuracy.md", "16-mental-m
  *  mechanics; an intake session is not a lesson. */
 const INTAKE_SHARED_FRAGMENTS = ["10-voice.md", "15-accuracy.md", "30-learner-files.md", "40-formatting.md"];
 
+/** Shared fragments the ASK agent composes: voice, accuracy, the
+ *  learner-files guide (questions arrive as files), side conversations,
+ *  formatting and the working tools. No question-tool, confidence,
+ *  thinking-field or todo doctrine: an ask session is not a lesson. */
+const ASK_SHARED_FRAGMENTS = ["10-voice.md", "15-accuracy.md", "30-learner-files.md", "35-side-conversations.md", "40-formatting.md", "45-tools.md"];
+
 /** Agents that bring their own base (00-base.md) and a curated shared
  *  appendix instead of the teaching base and every shared fragment. */
 const OWN_BASE_SHARED_FRAGMENTS: Partial<Record<PromptAgent, readonly string[]>> = {
 	practice: PRACTICE_SHARED_FRAGMENTS,
 	intake: INTAKE_SHARED_FRAGMENTS,
+	ask: ASK_SHARED_FRAGMENTS,
 };
 
 /** The verification flow's base (prompts/intake/verify/00-base.md): not a
@@ -63,7 +70,7 @@ export function readVerifyFlowBase(): string {
 }
 
 /** Every agent with a prompt, in the order routes and settings list them. */
-export const PROMPT_AGENTS = ["prober", "teacher", "practice", "intake"] as const satisfies readonly PromptAgent[];
+export const PROMPT_AGENTS = ["prober", "teacher", "practice", "intake", "ask"] as const satisfies readonly PromptAgent[];
 
 /** Absolute path for an override file (unchecked — validate first). */
 function overrideFileFor(segmentPath: string): string {

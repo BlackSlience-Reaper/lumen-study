@@ -2,6 +2,7 @@ import type { Usage } from "@earendil-works/pi-ai";
 import {
 	createPracticeAgent,
 	createIntakeAgent,
+	createAskAgent,
 	createProberAgent,
 	createTeacherAgent,
 	type AgentBuildOptions,
@@ -195,7 +196,7 @@ async function tidyIdleSession(chatId: string): Promise<void> {
 	console.info(`[chat ${chatId}] idle tidy`);
 	const effective = effectiveSettings();
 	const work: Promise<void>[] = [];
-	if (record.kind !== "practice" && record.kind !== "intake" && extractionEnabled(effective.graph)) {
+	if (record.kind !== "practice" && record.kind !== "intake" && record.kind !== "ask" && extractionEnabled(effective.graph)) {
 		const projectId = projectIdOf(record);
 		// Threshold 1: any uncovered teacher prose at all.
 		work.push(triggerExtraction({ chatStore: stores.chatStore, graphStore: graphStoreFor(projectId) }, extractionFor(projectId), chatId, 1));
@@ -233,8 +234,8 @@ setTurnRunner(async (chatId, input) => {
  *  FRESH so a settings PUT between dispatch and spawn lands. */
 /** Which composed prompt a session kind runs on, for token estimates. A
  *  teaching session counts the teacher's prompt in both of its phases. */
-function promptKindOf(kind: ChatRecord["kind"]): "practice" | "intake" | "teacher" {
-	return kind === "practice" ? "practice" : kind === "intake" ? "intake" : "teacher";
+function promptKindOf(kind: ChatRecord["kind"]): "practice" | "intake" | "ask" | "teacher" {
+	return kind === "practice" ? "practice" : kind === "intake" ? "intake" : kind === "ask" ? "ask" : "teacher";
 }
 
 /** The background compaction deps for a waiting session — shared by the
@@ -257,7 +258,7 @@ export function backgroundCompactionDeps(chatId: string, thresholdCap?: number):
 		engine: kickEngine,
 		canStart: () => !isTurnRunning(chatId) && connectionBackgroundAllowed(spec.provider),
 		modelId: kickModelId,
-		kind: freshRecord.kind === "practice" ? "practice" : hasProbeDone(freshRecord.messages) ? "teach" : "probe",
+		kind: freshRecord.kind === "practice" ? "practice" : freshRecord.kind === "ask" || hasProbeDone(freshRecord.messages) ? "teach" : "probe",
 		includeReasoning: fresh.compaction.includeReasoning,
 		thresholdTokens: thresholdCap === undefined ? threshold : Math.min(threshold, thresholdCap),
 		systemPromptTokens: Math.ceil((composeInstructions(promptKindOf(freshRecord.kind)).length
@@ -532,7 +533,7 @@ export async function handleChatInput(
 			engine: compactionEngine,
 			canStart: () => !isTurnRunning(chatId) && connectionBackgroundAllowed(conversation.provider),
 			modelId: modelIdForCompaction,
-			kind: record.kind === "practice" ? "practice" : hasProbeDone(record.messages) ? "teach" : "probe",
+			kind: record.kind === "practice" ? "practice" : record.kind === "ask" || hasProbeDone(record.messages) ? "teach" : "probe",
 			includeReasoning: effective.compaction.includeReasoning,
 			thresholdTokens,
 			systemPromptTokens,
@@ -855,7 +856,7 @@ export async function handleChatInput(
 			// The todo reminder (core/todo.ts): teaching and practice sessions
 			// keep a list from the start; a forgotten one gets a model-only
 			// nudge at the turn's first call, once per learner input.
-			const due = current.kind === "intake" ? null : todoReminderDue([...live, ...updates]);
+			const due = current.kind === "intake" || current.kind === "ask" ? null : todoReminderDue([...live, ...updates]);
 			const reminder: LhMessage[] = due ? [{
 				id: newMessageId(), role: "custom", customType: "todo-reminder",
 				content: todoReminderText(due), display: false, details: null, timestamp: Date.now(),
@@ -901,6 +902,26 @@ export async function handleChatInput(
 						...(graphToolsEnabled(effective) ? { graph: { chatStore: stores.chatStore, graphStore: sessionGraph } } : {}),
 						attachments: { chatId, chatStore: stores.chatStore, jobStore: stores.jobStore, cropFigure: cropQuestionFigure },
 						...(record.flow === "verify" ? { verifyFlow: true } : {}),
+					},
+					agentOpts,
+				)
+		: record.kind === "ask"
+			// ASK BRANCH: the ask agent from turn 1 — the learner's files, the
+			// job tools under the teacher's toggles, the map readers behind the
+			// same settings gate as the prober's, memory and the tutor tools.
+			? createAskAgent(
+					{
+						chatId,
+						jobs: {
+							chatId,
+							jobStore: stores.jobStore,
+							spawn: (job, input) => void jobRunner.runJob(job.id, input),
+							searchAvailable,
+						},
+						...(graphToolsEnabled(effective) ? { graph: { chatStore: stores.chatStore, graphStore: sessionGraph } } : {}),
+						...memoryTools,
+						tutor,
+						attachments: { chatId, chatStore: stores.chatStore, jobStore: stores.jobStore, cropFigure: cropQuestionFigure },
 					},
 					agentOpts,
 				)
@@ -1080,7 +1101,7 @@ export async function handleChatInput(
 				// is the deliverable).
 				// Teaching sessions only: practice outcomes and intake interviews
 				// are not lesson prose for the graph.
-				if ((!requestCycle || requestCycle.dispatched) && record.kind !== "practice" && record.kind !== "intake" && extractionEnabled(effective.graph)) {
+				if ((!requestCycle || requestCycle.dispatched) && record.kind !== "practice" && record.kind !== "intake" && record.kind !== "ask" && extractionEnabled(effective.graph)) {
 					// Fresh per-turn read of the graph section's chunk budget
 					// (extraction-UX redesign, 2026-09-24): the trigger compares
 					// against it and the pipeline's batches share it.

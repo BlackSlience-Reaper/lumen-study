@@ -53,15 +53,16 @@ const DOCK = "mx-auto w-full max-w-[46rem] px-4";
  *  learner's name from the identity check when it is known. */
 export function draftGreeting(mode: SessionMode, name?: string): string {
 	if (mode === "intake") return name ? `Let's get to know you, ${name}.` : "Let's get to know you.";
-	const verb = mode === "practice" ? "practice" : "learn";
+	const verb = mode === "practice" ? "practice" : mode === "ask" ? "figure out" : "learn";
 	return name ? `What shall we ${verb}, ${name}?` : `What shall we ${verb}?`;
 }
 
 /** The modes the draft's mode menu offers (intake keeps its own entry). */
-const MENU_MODES = ["teach", "practice"] as const satisfies readonly SessionMode[];
+const MENU_MODES = ["teach", "practice", "ask"] as const satisfies readonly SessionMode[];
 const MENU_MODE_HINT: Record<(typeof MENU_MODES)[number], string> = {
 	teach: "The teacher opens by probing what you already know.",
 	practice: "Practice nodes from your graph, a topic, or your own problem.",
+	ask: "Ask a question directly, with images, text or PDFs.",
 };
 
 /** Where Claude shows its permission mode: the draft's Teach / Practice
@@ -125,7 +126,7 @@ function ModeMenu({ mode, onChange }: { mode: SessionMode; onChange: (mode: Sess
 export async function startDraftSession(
 	text: string,
 	fetchLike: typeof fetch,
-	mode?: "practice" | "intake",
+	mode?: "practice" | "intake" | "ask",
 	picks?: readonly DraftPick[],
 	starter = new SessionStarter(),
 	settingsIdentity?: string,
@@ -142,7 +143,7 @@ export async function startDraftSession(
 	return starter.start(
 		mode === "practice"
 			? { title: t, ...project, kind: "practice", ...(picks && picks.length > 0 ? { graphContext: { propositions: picks } } : {}) }
-			: mode === "intake" ? { title: t, ...project, kind: "intake" } : { title: t, ...project },
+			: mode === "intake" || mode === "ask" ? { title: t, ...project, kind: mode } : { title: t, ...project },
 		fetchLike,
 		settingsIdentity,
 		images,

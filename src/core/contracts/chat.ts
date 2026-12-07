@@ -19,8 +19,10 @@ import type { QuestionAttachmentRecords } from "../question-attachments.ts";
  * Practice uses the adaptive-practice agent without teaching extraction or
  * graph writes. Intake is the personal-memory interview: its own agent, no
  * extraction, no memory snapshot (it reads memory live and writes it).
+ * Ask answers the learner's questions directly: its own agent from turn 1,
+ * memory updates like practice, no extraction or graph writes.
  * Reading an absent kind does not require a record migration. */
-export type ChatKind = "teach" | "practice" | "intake";
+export type ChatKind = "teach" | "practice" | "intake" | "ask";
 
 /** A special run of a kind (ChatRecord.flow). Only intake has one. */
 export type ChatFlow = "verify";

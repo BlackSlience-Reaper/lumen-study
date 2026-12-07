@@ -114,7 +114,7 @@ function chatHistoryTools(ctx: TutorToolContext): Record<string, AgentTool<any>>
 			label: "list_chats",
 			description:
 				"List every session in this session's project, most recent activity first. " +
-				"Each line: title, kind (teach/practice/intake), message count, created and last-active dates, and the id to pass to read_chat. " +
+				"Each line: title, kind (teach/practice/ask/intake), message count, created and last-active dates, and the id to pass to read_chat. " +
 				"This session is marked (this session).",
 			parameters: listChatsInput,
 			execute: serverExecute("list_chats", listChatsInput, async (): Promise<string> => {

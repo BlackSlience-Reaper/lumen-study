@@ -140,7 +140,7 @@ export async function moveChatToProject(chatId: string, raw: unknown): Promise<C
  *  registered (it registers before its first await), false when it was not
  *  due or refused before any batch. */
 function startReextraction(kind: string | undefined, projectId: string, chatId: string): boolean {
-	if (kind === "practice" || kind === "intake" || !extractionEnabled(effectiveSettings().graph)) return false;
+	if (kind === "practice" || kind === "intake" || kind === "ask" || !extractionEnabled(effectiveSettings().graph)) return false;
 	void extractionFor(projectId).runExtraction(chatId).catch((err: unknown) => {
 		if (err instanceof ModelsNotConfiguredError || err instanceof ProviderKeyMissingError) {
 			console.info(`[chat ${chatId}] re-extraction after move skipped — ${err.message}`);

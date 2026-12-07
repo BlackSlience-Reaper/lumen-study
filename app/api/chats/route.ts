@@ -37,7 +37,9 @@ export async function POST(req: Request) {
 	// record — the practice agent + its tools from turn 1, no extraction.
 	// Intake sessions (personal memory): kind "intake" marks the record —
 	// the intake agent from turn 1, no extraction, no memory snapshot.
-	const kind = body.kind === "practice" || body.kind === "intake" ? body.kind : undefined;
+	// Ask sessions: kind "ask" marks the record — the ask agent from turn 1,
+	// no extraction.
+	const kind = body.kind === "practice" || body.kind === "intake" || body.kind === "ask" ? body.kind : undefined;
 	// THE INTAKE LOCK: no teach or practice session starts before an intake
 	// has saved something to memory; an intake itself always may.
 	if (kind !== "intake" && intakeRequired()) return intakeRequiredResponse();

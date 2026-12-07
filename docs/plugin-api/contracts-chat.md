@@ -666,10 +666,12 @@ Session kind: teach is the default when a saved record omits kind.
 Practice uses the adaptive-practice agent without teaching extraction or
 graph writes. Intake is the personal-memory interview: its own agent, no
 extraction, no memory snapshot (it reads memory live and writes it).
+Ask answers the learner's questions directly: its own agent from turn 1,
+memory updates like practice, no extraction or graph writes.
 Reading an absent kind does not require a record migration.
 
 ```ts
-export type ChatKind = "teach" | "practice" | "intake";
+export type ChatKind = "teach" | "practice" | "intake" | "ask";
 ```
 
 ## ChatListItem

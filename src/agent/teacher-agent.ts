@@ -24,6 +24,7 @@ import {
 } from "./tools.ts";
 import { practiceTools, createPracticeGate, type PracticeGate, type PracticeToolContext } from "./tools/practice.ts";
 import { intakeTools, type IntakeToolContext } from "./tools/intake.ts";
+import { askTools, type AskToolContext } from "./tools/ask.ts";
 import { pluginProblemTools, isPluginProblemPoseAcknowledgment, type NativePluginProblemContribution } from "./plugin-problem-tools.ts";
 import { healToolRecord, withArgumentHeal } from "./tools/heal.ts";
 import { sendToUserApplies, sendToUserTool } from "./tools/send-to-user.ts";
@@ -64,7 +65,7 @@ import { PluginQuestionLedger, type NativePluginQuestionContribution } from "./p
 
 /** Which agent's prompt directory to compose. Practice (2026-10-04)
  *  composes ONLY its own directory — see prompt-segments.ts. */
-export type AgentKind = "prober" | "teacher" | "practice" | "intake";
+export type AgentKind = "prober" | "teacher" | "practice" | "intake" | "ask";
 
 /** Reserve conversation builtins even when role/mechanics/settings gates hide them.
  * New builtin names must join this catalog; actual turn tools are reserved too. */
@@ -127,6 +128,7 @@ const composedInstructions: Record<AgentKind, string> = {
 	teacher: composeInstructions("teacher"),
 	practice: composeInstructions("practice"),
 	intake: composeInstructions("intake"),
+	ask: composeInstructions("ask"),
 };
 
 // Money channel (wave 4): the chat-handler passes a per-turn collector;
@@ -366,9 +368,9 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 			? [withArgumentHeal(sendToUserTool)]
 			: []),
 	];
-	// Intake is not a plugin target: the plugin API names prober, teacher and
-	// practice only, and an intake session is not a lesson to extend.
-	const contributions = kind !== "intake" && opts.tools === undefined && opts.chatId && opts.pluginContributions
+	// Intake and ask are not plugin targets: the plugin API names prober,
+	// teacher and practice only, and neither session is a lesson to extend.
+	const contributions = kind !== "intake" && kind !== "ask" && opts.tools === undefined && opts.chatId && opts.pluginContributions
 		? opts.pluginContributions({ chatId: opts.chatId, agent: kind }, [...CONVERSATION_TOOL_NAMES, ...builtinTools.map(tool => tool.name)])
 		: undefined;
 	const questionLedger = contributions?.questionTypes?.length && opts.chatId
@@ -564,9 +566,20 @@ export function createIntakeAgent(ctx: IntakeToolContext, opts: AgentBuildOption
 	return baseAgentOptions("intake", built, Object.values(intakeTools(ctx)));
 }
 
+/**
+ * The ASK agent (ask sessions): built from turn 1 of a kind:"ask" session.
+ * It answers the learner's question directly from what they sent
+ * (tools/ask.ts): no prober→teacher split, no plan, quiz or practice tools.
+ */
+export function createAskAgent(ctx: AskToolContext, opts: AgentBuildOptions = {}) {
+	if (opts.tools !== undefined) return baseAgentOptions("ask", opts, Object.values(opts.tools));
+	return baseAgentOptions("ask", opts, Object.values(askTools(ctx, opts.toolToggles)));
+}
+
 export type ProberAgent = ReturnType<typeof createProberAgent>;
 export type TeacherAgent = ReturnType<typeof createTeacherAgent>;
 export type PracticeAgent = ReturnType<typeof createPracticeAgent>;
 export type IntakeAgent = ReturnType<typeof createIntakeAgent>;
-export type TeachingAgent = ProberAgent | TeacherAgent | PracticeAgent | IntakeAgent;
+export type AskAgent = ReturnType<typeof createAskAgent>;
+export type TeachingAgent = ProberAgent | TeacherAgent | PracticeAgent | IntakeAgent | AskAgent;
 

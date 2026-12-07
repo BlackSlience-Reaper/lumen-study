@@ -14,13 +14,14 @@ export function needsSendToUser(model: { provider: string; id: string }): boolea
 /** One availability rule for the tool and its teacher-only delivery guard.
  * Practice uses ordinary final prose; explicit registries remain caller-owned.
  * Intake gets the tool for the same reason the prober does: it shows the
- * learner a draft in prose before asking them to confirm it. */
+ * learner a draft in prose before asking them to confirm it. Ask gets it
+ * too: its answers are prose, and it may ask back in the same turn. */
 export function sendToUserApplies(
 	kind: string,
 	model: { provider: string; id: string },
 	toolsOverridden: boolean,
 ): boolean {
-	return (kind === "prober" || kind === "teacher" || kind === "intake") && !toolsOverridden && needsSendToUser(model);
+	return (kind === "prober" || kind === "teacher" || kind === "intake" || kind === "ask") && !toolsOverridden && needsSendToUser(model);
 }
 
 const sendToUserInput = Type.Object({

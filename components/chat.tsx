@@ -343,7 +343,7 @@ export function Chat({
 	/** The session kind (practice sessions, owner 2026-10-04): practice
 	 *  renders no phase chip (no probe→teach arc applies) and a Practice
 	 *  tag rides the header instead. */
-	kind?: "teach" | "practice" | "intake";
+	kind?: "teach" | "practice" | "intake" | "ask";
 	/** The learner-memory index this session was born with, if any. */
 	memorySnapshot?: MemorySnapshot;
 	initialPrompt?: string;
@@ -2397,6 +2397,17 @@ ${draft}` : item.text);
 							<BookUserIcon className="size-3" />
 							Intake
 						</span>
+					) : kind === "ask" ? (
+						// Ask sessions: no phase arc either — the same quiet tag.
+						<span
+							data-testid="phase-chip"
+							data-phase="ask"
+							aria-hidden="true"
+							className="pointer-events-none flex shrink-0 select-none items-center gap-1 text-xs font-medium uppercase tracking-wide text-muted-foreground"
+						>
+							<MessageCircleQuestionIcon className="size-3" />
+							Ask
+						</span>
 					) : (
 						<PhaseChip phase={phases.at(-1) ?? "probe"} />
 					)}
@@ -2415,7 +2426,9 @@ ${draft}` : item.text);
 									title="New session"
 									description={kind === "intake"
 										? "The intake reads what you attached, asks a few questions, and saves what it learns to Memory."
-										: "The teacher will open by probing what you already know."}
+										: kind === "ask"
+											? "Ask your question; attach images, PDFs or other files if it helps."
+											: "The teacher will open by probing what you already know."}
 								/>
 							)}
 

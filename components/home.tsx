@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { SurfaceRegion, usePageSurfaceBoundary, useSurfaceChromeStyle } from "./plugin-surfaces";
-import { BookUserIcon, CornerDownLeftIcon, DumbbellIcon } from "lucide-react";
+import { BookUserIcon, CornerDownLeftIcon, DumbbellIcon, MessageCircleQuestionIcon } from "lucide-react";
 import { SESSION_MODES, SESSION_MODE_LABEL, SESSION_MODE_PLACEHOLDER, type SessionMode } from "@/components/session-modes";
 import { GraphView } from "@/components/graph-view";
 import { MinimalHome } from "@/components/minimal-home";
@@ -192,8 +192,9 @@ export function Home({
 				projectId,
 				...(mode === "teach" ? {} : { kind: mode }),
 				// An intake is about the learner, not a set of propositions:
-				// a pick left over from another mode does not ride it.
-				...(mode !== "intake" && practiceProps.length > 0 ? { graphContext: { propositions: practiceProps } } : {}),
+				// a pick left over from another mode does not ride it. Nor
+				// does it ride an ask session, which has no picker.
+				...(mode !== "intake" && mode !== "ask" && practiceProps.length > 0 ? { graphContext: { propositions: practiceProps } } : {}),
 			}, fetch, JSON.stringify(catalog?.slots.strong), images);
 			router.push(target);
 		} catch {
@@ -364,6 +365,7 @@ export function Home({
 										}
 									>
 										{m === "practice" ? <DumbbellIcon aria-hidden="true" className="size-3" /> : null}
+										{m === "ask" ? <MessageCircleQuestionIcon aria-hidden="true" className="size-3" /> : null}
 										{m === "intake" ? <BookUserIcon aria-hidden="true" className="size-3" /> : null}
 										{SESSION_MODE_LABEL[m]}
 									</button>

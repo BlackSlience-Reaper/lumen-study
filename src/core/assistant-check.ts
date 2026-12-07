@@ -331,6 +331,7 @@ const KIND_LINE: Record<ChatKind, string> = {
 	teach: "teaching session",
 	practice: "practice session",
 	intake: "interview about the learner's background and goals",
+	ask: "question-answering session",
 };
 
 function failureLabel(failure: RenderFailure): string {

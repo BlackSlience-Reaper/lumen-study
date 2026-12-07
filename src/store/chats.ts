@@ -36,7 +36,7 @@ function chatFile(id: string): string {
  *  phase, busy, pendingQuestion) is already announced by turn-started /
  *  turn-settled, which the sidebar refetches on. Silence here is law,
  *  not oversight. */
-function createChat(title: string, kind?: "practice" | "intake", projectId?: string, flow?: ChatFlow): ChatRecord {
+function createChat(title: string, kind?: "practice" | "intake" | "ask", projectId?: string, flow?: ChatFlow): ChatRecord {
 	const now = new Date().toISOString();
 	const record: ChatRecord = {
 		id: `chat_${Date.now().toString(36)}_${crypto.randomUUID().slice(0, 8)}`,
@@ -47,7 +47,7 @@ function createChat(title: string, kind?: "practice" | "intake", projectId?: str
 		messages: [],
 		// Practice sessions carry the marker; teach stays ABSENT (absence
 		// reads as teach — pre-practice records never migrate).
-		...(kind === "practice" || kind === "intake" ? { kind } : {}),
+		...(kind === "practice" || kind === "intake" || kind === "ask" ? { kind } : {}),
 		// New sessions name their project explicitly; only records written
 		// before projects existed lack it (they belong to the default one).
 		...(projectId !== undefined ? { projectId } : {}),

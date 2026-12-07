@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { MenuShell } from "@/components/menu-shell";
 import { DeleteFolderDialog, DeleteSessionDialog, folderDeleteCopy, type DeleteDialogCopy } from "@/components/delete-session-dialog";
 import type { ChatDeleteMode, ThemeMode } from "@/src/core";
-import { BookUserIcon, DumbbellIcon, FolderPlusIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PlusIcon, SearchIcon } from "lucide-react";
+import { BookUserIcon, DumbbellIcon, FolderPlusIcon, MessageCircleQuestionIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { ActivitySection } from "@/components/activity-dock";
 import { CoverageMenuBlock } from "@/components/extraction-coverage";
 import { LhMark } from "@/components/lh-mark";
@@ -414,6 +414,9 @@ export function SessionRow({
 			)}
 			{chat.kind === "intake" && (
 				<BookUserIcon className="size-3.5 shrink-0 text-muted-foreground/70" aria-label="Intake session" />
+			)}
+			{chat.kind === "ask" && (
+				<MessageCircleQuestionIcon className="size-3.5 shrink-0 text-muted-foreground/70" aria-label="Ask session" />
 			)}
 			{dot && <SessionDot state={dot} />}
 		</button>
