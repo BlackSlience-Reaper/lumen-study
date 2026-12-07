@@ -141,10 +141,11 @@ export function AntigravityInstallationStatus({ compact = false }: { compact?: b
 			const value: unknown = await response.json();
 			if (!response.ok || !isAntigravityStatus(value)) throw new Error("status unavailable");
 			if (!controller.signal.aborted) {
+				const prevModels = cachedStatus?.account?.models;
 				cachedStatus = value;
 				setStatus(value);
-				// The model list may have just been read for the first time: let the pickers reload.
-				if (value.account) notifySettingsSaved("antigravity");
+				// Only notify model pickers when the model count changed or the user explicitly checked.
+				if (value.account && (check || value.account.models !== prevModels)) notifySettingsSaved("antigravity");
 				// Server returned a stale cached snapshot and started a background probe:
 				// quietly await the refreshed snapshot without blanking the meters.
 				if (!check && response.headers.get("x-lumen-study-cache") === "stale") {
@@ -154,9 +155,10 @@ export function AntigravityInstallationStatus({ compact = false }: { compact?: b
 						.then(async (res) => {
 							const next: unknown = await res.json();
 							if (!bg.signal.aborted && res.ok && isAntigravityStatus(next)) {
+								const before = cachedStatus?.account?.models;
 								cachedStatus = next;
 								setStatus(next);
-								if (next.account) notifySettingsSaved("antigravity");
+								if (next.account && next.account.models !== before) notifySettingsSaved("antigravity");
 							}
 						})
 						.catch(() => {});

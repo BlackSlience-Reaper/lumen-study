@@ -200,10 +200,10 @@ test("Agent opens with cached thinking metadata; refresh and disconnect never cl
 	let changed: ModelsSettings | undefined;
 	await render(<><Reader /><AgentSection agent={undefined} models={models} graph={undefined} compaction={undefined} onSectionChange={() => true} onModelsChange={(next) => { changed = next; }} onCompactionChange={() => true} /></>);
 	await click("slot-thinking-strong"); assert.deepEqual(levels(), ["Off", "Low✓", "High"]);
-	assert.equal(element("slot-model-strong").textContent, "Model free▾");
+	assert.equal(element("slot-model-strong").textContent, "Model free");
 	await answer(1, catalog());
 	await act(async () => notifySettingsSaved("keys")); await answer(2, catalog(false));
-	assert.equal(element("slot-thinking-strong").textContent, "Low▾");
+	assert.equal(element("slot-thinking-strong").textContent, "Low");
 	await click("thinking-option-xhigh"); assert.equal(changed?.strong?.thinkingLevel, "xhigh"); assert.equal(changed?.strong?.model?.id, a.id);
 });
 
@@ -326,9 +326,9 @@ test("cache retention is hidden by default, slot-specific, resettable, and prese
 	assert.equal(element("models-advanced").textContent, "Advanced", "the button keeps its name; aria-expanded carries the state");
 	assert.equal(element("models-advanced").getAttribute("aria-expanded"), "true");
 	assert.equal(element("models-advanced-body").hasAttribute("hidden"), false);
-	assert.equal(element("slot-cache-strong").textContent, "Cache: long▾");
-	assert.equal(element("slot-cache-cheap").textContent, "Cache: default▾");
-	assert.equal(element("slot-cache-vision").textContent, "Cache: not requested▾");
+	assert.equal(element("slot-cache-strong").textContent, "Cache: long");
+	assert.equal(element("slot-cache-cheap").textContent, "Cache: default");
+	assert.equal(element("slot-cache-vision").textContent, "Cache: not requested");
 	await click("slot-cache-strong");
 	const escape = new dom.window.Event("keydown", { bubbles: true, cancelable: true });
 	Object.assign(escape, { key: "Escape" });
@@ -356,7 +356,7 @@ test("cache retention is hidden by default, slot-specific, resettable, and prese
 	assert.equal(document.querySelector('[data-testid="slot-cache-strong"]'), null, "folding hides the cache controls again");
 	assert.equal(element("models-advanced-body").hasAttribute("hidden"), true);
 	await click("models-advanced");
-	assert.equal(element("slot-cache-strong").textContent, "Cache: long▾", "hiding did not reset the preference");
+	assert.equal(element("slot-cache-strong").textContent, "Cache: long", "hiding did not reset the preference");
 	await render(<Settings key="new-open" />);
 	assert.equal(document.querySelector('[data-testid="slot-cache-strong"]'), null, "a new settings mount starts collapsed");
 });

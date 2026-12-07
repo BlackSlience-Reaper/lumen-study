@@ -10,7 +10,7 @@ const headers = { "Cache-Control": "no-store" };
  * metadata; the existing connection catalogs still refresh independently.
  */
 export async function GET() {
-	await refreshConnectionCatalog();
+	await refreshConnectionCatalog(undefined, { background: true });
 	return Response.json(modelCatalog(), { headers });
 }
 

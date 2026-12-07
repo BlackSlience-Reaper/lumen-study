@@ -131,9 +131,9 @@ export function SettingsAdvanced({
 			>
 				<ChevronRightIcon aria-hidden="true" className={cn("lh-chevron size-3.5 shrink-0", open && "rotate-90 text-(--lh-accent)")} strokeWidth={2} />
 				<span>{s.advanced}</span>
-				<span className="ml-auto truncate text-[11.5px] font-normal text-muted-foreground/75">{s.advancedHint}</span>
 			</button>
 			<div hidden={!open} data-testid={`${testid}-body`} className={open ? "lh-settings-pane mt-3 flex flex-col gap-4" : undefined}>
+				<p className="-mb-1 px-1 text-xs text-muted-foreground/85">{s.advancedHint}</p>
 				{children}
 			</div>
 		</div>

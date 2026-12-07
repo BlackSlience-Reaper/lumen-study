@@ -26,13 +26,27 @@ import { chatGPTConnected, chatGPTModel, chatGPTModels, refreshChatGPTModels } f
 import { NATIVE_SUBSCRIPTIONS } from "../core/contracts/subscriptions.ts";
 import { nativeSubscriptionId, nativeSubscriptionConnected, nativeSubscriptionModel, nativeSubscriptionModels, refreshSubscriptionModels } from "../agent/subscription-bridge.ts";
 
-export async function refreshConnectionCatalog(provider?: string): Promise<void> {
+export async function refreshConnectionCatalog(provider?: string, options?: { background?: boolean }): Promise<void> {
+	const background = options?.background === true;
+	const openaiResponses = () => getBuiltinModels("openai").filter((m): m is Model<"openai-responses"> => m.api === "openai-responses");
+	const refreshChatGPT = !provider || provider === "chatgpt"
+		? (background && chatGPTModels().length > 0
+			? (void refreshChatGPTModels(openaiResponses()), Promise.resolve())
+			: refreshChatGPTModels(openaiResponses()))
+		: Promise.resolve();
+	const refreshAntigravity = (!provider || provider === ANTIGRAVITY_PROVIDER) && antigravityAvailable()
+		? (antigravityModels().length > 0
+			? (void refreshAntigravityModels(), Promise.resolve())
+			: background
+				? (void refreshAntigravityModels(), Promise.resolve())
+				: refreshAntigravityModels())
+		: Promise.resolve();
 	await Promise.all([
 		// The subscription bridge still trusts only the bundled OpenAI catalog.
-		!provider || provider === "chatgpt" ? refreshChatGPTModels(getBuiltinModels("openai").filter((m): m is Model<"openai-responses"> => m.api === "openai-responses")) : Promise.resolve(),
+		refreshChatGPT,
 		!provider || nativeSubscriptionId(provider) ? refreshSubscriptionModels() : Promise.resolve(),
-		// The CLI's own model list; at most one run per ten minutes (agent/antigravity/catalog.ts).
-		(!provider || provider === ANTIGRAVITY_PROVIDER) && antigravityAvailable() ? refreshAntigravityModels() : Promise.resolve(),
+		// The CLI's own model list; disk-backed so it never blocks the picker for 10s+.
+		refreshAntigravity,
 	]);
 }
 function connectionModel(provider: string, id: string): Model<Api> | undefined {
@@ -58,7 +72,7 @@ import { AUTH_PROVIDER_KEYS, CUSTOM_PROVIDER } from "../core/auth-keys.ts";
 import { claudeCodeAvailable } from "./claude-code-config.ts";
 import { antigravityAvailable } from "./antigravity-config.ts";
 import { ANTIGRAVITY_PROVIDER } from "../core/contracts/antigravity.ts";
-import { refreshAntigravityModels } from "../agent/antigravity/catalog.ts";
+import { antigravityModels, refreshAntigravityModels } from "../agent/antigravity/catalog.ts";
 import { CLAUDE_CODE_PROVIDER } from "../agent/claude-code/constants.ts";
 import { fastModeSupported } from "../core/fast-mode.ts";
 import { canonicalModelRef, claudeCodeFastMode } from "../core/contracts/claude-code.ts";

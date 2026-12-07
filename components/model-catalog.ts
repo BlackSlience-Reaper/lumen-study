@@ -6,7 +6,33 @@ import { onSettingsSaved } from "@/components/settings-signal";
 
 // Shared stale-while-revalidate catalog. Metadata refreshes retain the last
 // good snapshot; connection changes clear selectable models immediately.
+const STORAGE_KEY = "lh:model-catalog:v1";
+
+function readStoredCatalog(): ModelCatalogResponse | undefined {
+	try {
+		if (typeof window === "undefined" || !window.localStorage) return undefined;
+		const raw = window.localStorage.getItem(STORAGE_KEY);
+		if (!raw) return undefined;
+		const parsed: unknown = JSON.parse(raw);
+		if (!parsed || typeof parsed !== "object" || !Array.isArray((parsed as ModelCatalogResponse).models)) return undefined;
+		return parsed as ModelCatalogResponse;
+	} catch {
+		return undefined;
+	}
+}
+
+function writeStoredCatalog(value: ModelCatalogResponse | undefined): void {
+	try {
+		if (typeof window === "undefined" || !window.localStorage) return;
+		if (value) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
+		else window.localStorage.removeItem(STORAGE_KEY);
+	} catch {
+		// Private mode / quota errors are non-fatal.
+	}
+}
+
 let catalogCache: ModelCatalogResponse | undefined;
+let storageSeeded = false;
 let catalogError = false;
 let catalogInflight: Promise<void> | undefined;
 let catalogGeneration = 0;
@@ -23,7 +49,7 @@ function fetchCatalog(revalidate = false): void {
 	catalogInflight = fetch("/api/models")
 		.then((r) => { if (!r.ok) throw new Error(`catalog request failed: ${r.status}`); return r.json() as Promise<ModelCatalogResponse>; })
 		.then((c) => {
-			if (generation === catalogGeneration) { catalogCache = c; catalogError = false; publishCatalog(); }
+			if (generation === catalogGeneration) { catalogCache = c; writeStoredCatalog(c); catalogError = false; publishCatalog(); }
 		})
 		.catch(() => {
 			if (generation === catalogGeneration) { catalogError = true; publishCatalog(); }
@@ -41,6 +67,7 @@ export async function refreshRemoteModelCatalog() {
 		catalogGeneration++;
 		catalogInflight = undefined;
 		catalogCache = catalog;
+		writeStoredCatalog(catalog);
 		catalogError = false;
 		publishCatalog();
 	} else {
@@ -54,15 +81,21 @@ export async function refreshRemoteModelCatalog() {
 export function useModelCatalog(): { catalog: ModelCatalogResponse | undefined; failed: boolean; refresh: () => void } {
 	const [snapshot, setSnapshot] = useState(() => ({ catalog: catalogCache, failed: catalogError }));
 	useEffect(() => {
+		if (!storageSeeded) {
+			storageSeeded = true;
+			if (!catalogCache) catalogCache = readStoredCatalog();
+		}
 		const first = catalogReaders.size === 0;
 		const read = () => setSnapshot({ catalog: catalogCache, failed: catalogError });
 		catalogReaders.add(read);
 		if (first) {
 			stopCatalogSignals = onSettingsSaved((section) => {
-				if (section === "keys" || section === "claudeCode" || section === "antigravity") {
-					catalogGeneration++; catalogInflight = undefined; catalogCache = undefined;
+				if (section === "keys" || section === "claudeCode") {
+					catalogGeneration++; catalogInflight = undefined; catalogCache = undefined; writeStoredCatalog(undefined);
 					fetchCatalog();
-				} else if (section === "models") fetchCatalog(true);
+				} else if (section === "antigravity" || section === "models") {
+					fetchCatalog(true);
+				}
 			});
 			fetchCatalog(true);
 		} else fetchCatalog();

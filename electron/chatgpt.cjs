@@ -115,6 +115,10 @@ function createChatGPT({ store, openExternal, fetch: request = globalThis.fetch,
 	let backgroundIntent;
 	let pending;
 	let catalog = [];
+	let catalogFetchedAt = 0;
+	let catalogFetchedAccount = null;
+	let catalogFetchedEpoch = -1;
+	const CATALOG_TTL_MS = 5 * 60_000;
 	let catalogError = null;
 	let lastError = null;
 	let closed = false;
@@ -428,10 +432,14 @@ function createChatGPT({ store, openExternal, fetch: request = globalThis.fetch,
 	}
 	const modelValue = () => ({ ...stamp(), status: snapshot(), accountId: active()?.id ?? null, models: catalog });
 	async function models() {
+		await ready();
+		const current = active();
+		if (!current) return modelValue();
+		if (catalog.length > 0 && catalogFetchedAccount === current.id && catalogFetchedEpoch === epoch && Date.now() - catalogFetchedAt < CATALOG_TTL_MS) {
+			return modelValue();
+		}
 		const sequence = ++catalogSequence;
 		try {
-			await ready();
-			if (!active()) return modelValue();
 			// Discovery is identity/scope authorization, not an invented model lease.
 			const token = await credential(false);
 			const discover = () => json(`${RESOURCE}/models`, { headers: { Authorization: `Bearer ${token.accessToken}` }, signal: AbortSignal.any([transportAbort.signal, AbortSignal.timeout(15000)]) });
@@ -453,6 +461,9 @@ function createChatGPT({ store, openExternal, fetch: request = globalThis.fetch,
 			const visible = body.models.filter((m) => m && m.visibility === "list" && nonempty(m.slug) && typeof m.display_name === "string").map((m) => ({ id: m.slug, name: m.display_name }));
 			const changed = JSON.stringify(visible) !== JSON.stringify(catalog);
 			catalog = visible;
+			catalogFetchedAt = Date.now();
+			catalogFetchedAccount = token.accountId;
+			catalogFetchedEpoch = epoch;
 			if (changed) authorityRevision++;
 			const hadError = catalogError !== null; catalogError = null;
 			if (changed || hadError) notify();
@@ -460,6 +471,8 @@ function createChatGPT({ store, openExternal, fetch: request = globalThis.fetch,
 		} catch {
 			if (sequence === catalogSequence) {
 				if (catalog.length) { catalog = []; authorityRevision++; }
+				catalogFetchedAt = 0;
+				catalogFetchedAccount = null;
 				catalogError = publicError(fail("catalog")); notify();
 			}
 			return modelValue();
