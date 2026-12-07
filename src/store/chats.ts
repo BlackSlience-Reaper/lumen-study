@@ -17,6 +17,7 @@ import type { AssistantCheck, ChatFlow, ChatRecord, ChatSettings, ChatSummary, C
 import type { QuestionAttachmentRecords } from "../core/question-attachments.ts";
 import { CURRENT_CHAT_VERSION, projectIdOf } from "../core/contracts.ts";
 import { canonicalModelRef } from "../core/contracts/claude-code.ts";
+import { canonicalAntigravitySelection } from "../core/contracts/antigravity.ts";
 import type { LhMessage } from "../core/native-messages.ts";
 import { chatStatusOf } from "../core/chat-status.ts";
 import { removeLeftoverTemps, writeFileAtomicSync } from "./atomic-write.ts";
@@ -88,7 +89,12 @@ function getChat(id: string): ChatRecord | null {
 	// the next settings write persists it.
 	const model = record.settings?.model;
 	if (model && typeof model.provider === "string" && typeof model.id === "string") {
-		record.settings = { ...record.settings, model: canonicalModelRef(model) };
+		const canonical = canonicalAntigravitySelection(canonicalModelRef(model), record.settings?.thinkingLevel);
+		record.settings = {
+			...record.settings,
+			model: canonical.model,
+			...(canonical.thinkingLevel !== undefined ? { thinkingLevel: canonical.thinkingLevel } : {}),
+		};
 	}
 	return record;
 }

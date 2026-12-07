@@ -26,6 +26,7 @@ import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import type { ModelRole } from "../../config.ts";
 import type { ChatSettings } from "./contracts/chat.ts";
 import { canonicalModelRef } from "./contracts/claude-code.ts";
+import { canonicalAntigravitySelection } from "./contracts/antigravity.ts";
 import type { SearchEngineId } from "./search.ts";
 import {
 	BACKGROUND_MODEL_ROLES,
@@ -131,11 +132,14 @@ export function resolveConversationSpec(
 ): EffectiveModelSpec | null {
 	const chosen = chat?.model ?? (strong ? { provider: strong.provider, id: strong.id } : undefined);
 	if (!chosen) return null;
-	const model = canonicalModelRef(chosen);
+	const { model, thinkingLevel } = canonicalAntigravitySelection(
+		canonicalModelRef(chosen),
+		chat?.thinkingLevel ?? strong?.thinkingLevel,
+	);
 	return {
 		provider: model.provider,
 		id: model.id,
-		thinkingLevel: chat?.thinkingLevel ?? strong?.thinkingLevel,
+		thinkingLevel,
 		...((chat?.fastMode ?? strong?.fastMode) ? { fastMode: true } : {}),
 	};
 }

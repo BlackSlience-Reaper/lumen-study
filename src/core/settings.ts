@@ -32,7 +32,7 @@ import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import type { CacheRetention } from "@earendil-works/pi-ai";
 import { AUTH_PROVIDER_KEYS } from "./auth-keys.ts";
 import { CLAUDE_CODE_PROVIDER, CLAUDE_CODE_ROUTED_PROVIDER, canonicalModelRef } from "./contracts/claude-code.ts";
-import { ANTIGRAVITY_PROVIDER } from "./contracts/antigravity.ts";
+import { ANTIGRAVITY_PROVIDER, canonicalAntigravityModelRef, canonicalAntigravitySelection } from "./contracts/antigravity.ts";
 import type { ModelRole } from "../../config.ts";
 import type { ChatSettings } from "./contracts/chat.ts";
 import { isSearchEngineId, type SearchEngineId } from "./search.ts";
@@ -795,6 +795,9 @@ function sanitizeRoleOverride(raw: unknown): RoleModelOverride | undefined {
 	if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
 	const r = raw as Record<string, unknown>;
 	const out: RoleModelOverride = {};
+	if (typeof r.thinkingLevel === "string" && THINKING_LEVELS.includes(r.thinkingLevel as ThinkingLevel)) {
+		out.thinkingLevel = r.thinkingLevel as ThinkingLevel;
+	}
 	if (
 		typeof r.model === "object" &&
 		r.model !== null &&
@@ -802,13 +805,15 @@ function sanitizeRoleOverride(raw: unknown): RoleModelOverride | undefined {
 		typeof (r.model as Record<string, unknown>).provider === "string" &&
 		typeof (r.model as Record<string, unknown>).id === "string"
 	) {
-		out.model = canonicalModelRef({
-			provider: (r.model as { provider: string }).provider,
-			id: (r.model as { id: string }).id,
-		});
-	}
-	if (typeof r.thinkingLevel === "string" && THINKING_LEVELS.includes(r.thinkingLevel as ThinkingLevel)) {
-		out.thinkingLevel = r.thinkingLevel as ThinkingLevel;
+		const canonical = canonicalAntigravitySelection(
+			canonicalModelRef({
+				provider: (r.model as { provider: string }).provider,
+				id: (r.model as { id: string }).id,
+			}),
+			out.thinkingLevel,
+		);
+		out.model = canonical.model;
+		if (canonical.thinkingLevel !== undefined) out.thinkingLevel = canonical.thinkingLevel;
 	}
 	return Object.keys(out).length ? out : undefined;
 }
@@ -1101,7 +1106,7 @@ function sanitizeModelShortlist(raw: unknown): ModelShortlistSettings {
 		if (entry === null || typeof entry !== "object" || Array.isArray(entry)) continue;
 		const raw = entry as Record<string, unknown>;
 		if (typeof raw.provider !== "string" || !raw.provider || typeof raw.id !== "string" || !raw.id) continue;
-		const { provider, id } = canonicalModelRef({ provider: raw.provider, id: raw.id });
+		const { provider, id } = canonicalAntigravityModelRef(canonicalModelRef({ provider: raw.provider, id: raw.id }));
 		const key = JSON.stringify([provider, id]);
 		if (seen.has(key)) continue;
 		seen.add(key);

@@ -62,6 +62,7 @@ import { CLAUDE_CODE_PROVIDER } from "../agent/claude-code/constants.ts";
 import { CUSTOM_AUTH_BINDING } from "../core/custom-provider-auth.ts";
 import { configureModelRouter } from "../agent/models.ts";
 import { CLAUDE_CODE_ROUTED_PROVIDER, canonicalModelRef } from "../core/contracts/claude-code.ts";
+import { canonicalAntigravitySelection } from "../core/contracts/antigravity.ts";
 
 // Shared HMR-stable provenance lets external CLIs exclude file-only injections
 // without importing this store-backed module into the agent layer.
@@ -225,7 +226,14 @@ export function routesThroughClaudeCode(provider: string): boolean {
 }
 
 configureModelRouter((spec) => {
-	const canonical = canonicalModelRef(spec);
+	const claudeCanonical = canonicalModelRef(spec);
+	const agyCanonical = canonicalAntigravitySelection(claudeCanonical, claudeCanonical.thinkingLevel);
+	const canonical = {
+		...claudeCanonical,
+		provider: agyCanonical.model.provider,
+		id: agyCanonical.model.id,
+		...(agyCanonical.thinkingLevel !== undefined ? { thinkingLevel: agyCanonical.thinkingLevel } : {}),
+	};
 	return routesThroughClaudeCode(canonical.provider) ? { ...canonical, provider: CLAUDE_CODE_PROVIDER } : canonical;
 });
 

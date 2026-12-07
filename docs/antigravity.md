@@ -7,7 +7,7 @@ Lumen Study can use an externally installed **Antigravity CLI** (`agy`) as a mod
 1. [Install the Antigravity CLI](https://antigravity.google/docs/install/) on **the machine running the Lumen Study server**, under its OS user. On Windows the installer puts `agy.exe` in `%LOCALAPPDATA%\agy\bin`; elsewhere in `~/.local/bin`. Lumen Study looks on `PATH` and then in those folders, so a desktop launch that lacks the terminal's `PATH` entry still finds it.
 2. Sign in by running `agy` in a terminal once (it shares the sign-in of the Antigravity desktop app when that is installed).
 3. Enable **Settings → Providers → Antigravity**. This app-wide opt-in is **off by default**. **Check again** re-reads the installation, the sign-in state, the quota, and the model list.
-4. Select one of the Antigravity models, for example **Gemini 4 Neon (High)**.
+4. Select one of the Antigravity models, for example **Gemini 4 Neon**, and choose its **Effort** level.
 
 The minimum version is **1.5.25** ([contract](../src/core/contracts/antigravity.ts)), the version the adapter was verified against. The check runs only `agy --version`. Fresh model processes check again and refuse old or unverifiable versions. Update with `agy update`.
 
@@ -15,7 +15,7 @@ Disabling the opt-in blocks future requests without changing saved model selecti
 
 ## Models
 
-The model list is whatever `agy models` reports for the signed-in account, read when Settings or the model picker loads (at most once every ten minutes; **Check again** reads it immediately) and kept in the data folder so saved choices resolve after a restart. Each entry is a model **with its reasoning effort already chosen**, such as `gemini-4-neon-high` or `claude-opus-5-5-medium`, so these models have no separate thinking-level control.
+The model list is whatever `agy models` reports for the signed-in account, read when Settings or the model picker loads (at most once every ten minutes; **Check again** reads it immediately) and kept in the data folder so saved choices resolve after a restart. Effort variants of the same base model (such as `gemini-4-neon-low`, `gemini-4-neon-medium`, `gemini-4-neon-high`, `gemini-4-neon-xhigh`) are grouped into a single model entry (**Gemini 4 Neon**) whose **Effort** menu offers only the levels the CLI reports; requests map `(model, effort)` back to the matching CLI `--model` id.
 
 The CLI reports no limits. Each model takes the context window and output limit of the bundled catalog model its id extends (`gemini-4-neon`, `claude-opus-5-5`). A model with no such counterpart, including the multi-agent **Orchestrator** entries, is not offered.
 

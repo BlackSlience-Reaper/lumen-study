@@ -8,9 +8,9 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import type { Api, Model } from "@earendil-works/pi-ai";
+import { getSupportedThinkingLevels, type Api, type Model } from "@earendil-works/pi-ai";
 import { resolveAgyBinary } from "../src/agent/antigravity/binary.ts";
-import { antigravityModels, configureAntigravityModelStorage, parseAgyModels, refreshAntigravityModels, resetAntigravityCatalog, toAntigravityModels, type AgyModelRow } from "../src/agent/antigravity/catalog.ts";
+import { antigravityModels, configureAntigravityModelStorage, parseAgyModels, refreshAntigravityModels, resetAntigravityCatalog, resolveAntigravityCliModelId, toAntigravityModels, type AgyModelRow } from "../src/agent/antigravity/catalog.ts";
 import { inspectAgyInstallation } from "../src/agent/antigravity/installation.ts";
 import { parseAgyUsage, readAgyUsage } from "../src/agent/antigravity/usage.ts";
 import { ANTIGRAVITY_MINIMUM_VERSION } from "../src/core/contracts/antigravity.ts";
@@ -63,19 +63,40 @@ test("only id/name lines of `agy models` are read", () => {
 	assert.deepEqual(parseAgyModels("a\tA\na\tAgain\nbad id\tX\nno-name\t \nthree\tparts\there\r\nok.1\tOK\r\n"), [{ id: "a", name: "A" }, { id: "ok.1", name: "OK" }]);
 });
 
-test("a model takes the limits of the longest bundled id it extends; one with no twin is not offered", () => {
+test("effort variants collapse into one model per base id with supported levels; one with no twin is not offered", () => {
 	const models = toAntigravityModels(parseAgyModels(MODELS_OUTPUT), TWINS);
-	assert.deepEqual(models.map((model) => [model.id, model.name, model.contextWindow, model.maxTokens]), [
-		["gemini-4-neon-high", "Gemini 4 Neon (High)", 1_048_576, 65_536],
-		["gemini-4-neon-low", "Gemini 4 Neon (Low)", 1_048_576, 65_536],
-		["claude-opus-5-5-medium", "Claude Opus 5.5 (Medium)", 1_000_000, 128_000],
+	assert.deepEqual(models.map((model) => [model.id, model.name, model.contextWindow, model.maxTokens, getSupportedThinkingLevels(model)]), [
+		["gemini-4-neon", "Gemini 4 Neon", 1_048_576, 65_536, ["low", "high"]],
+		["claude-opus-5-5", "Claude Opus 5.5", 1_000_000, 128_000, ["medium"]],
 	]);
 	for (const model of models) {
 		assert.equal(model.provider, "antigravity");
 		assert.deepEqual(model.input, ["text"]);
-		assert.equal(model.reasoning, false);
+		assert.equal(model.reasoning, true);
 		assert.deepEqual(model.cost, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
 	}
+	assert.equal(resolveAntigravityCliModelId(models[0]!, "low"), "gemini-4-neon-low");
+	assert.equal(resolveAntigravityCliModelId(models[0]!, "high"), "gemini-4-neon-high");
+	assert.equal(resolveAntigravityCliModelId(models[1]!, "medium"), "claude-opus-5-5-medium");
+});
+
+test("legacy effort-suffixed Antigravity settings and shortlist entries normalize to base model + effort", () => {
+	const sanitized = sanitizeUserSettings({
+		version: 1,
+		models: {
+			strong: { model: { provider: "antigravity", id: "gemini-4-neon-high" }, thinkingLevel: "off" },
+			cheap: { model: { provider: "antigravity", id: "claude-opus-5-5-low" } },
+		},
+		modelShortlist: {
+			models: [
+				{ provider: "antigravity", id: "gemini-4-neon-high" },
+				{ provider: "antigravity", id: "gemini-4-neon-low" },
+			],
+		},
+	});
+	assert.deepEqual(sanitized?.models?.strong, { model: { provider: "antigravity", id: "gemini-4-neon" }, thinkingLevel: "high" });
+	assert.deepEqual(sanitized?.models?.cheap, { model: { provider: "antigravity", id: "claude-opus-5-5" }, thinkingLevel: "low" });
+	assert.deepEqual(sanitized?.modelShortlist?.models, [{ provider: "antigravity", id: "gemini-4-neon" }]);
 });
 
 test("the model list is refreshed from the CLI, saved, and read back after a restart", async () => {
@@ -86,7 +107,7 @@ test("the model list is refreshed from the CLI, saved, and read back after a res
 	let runs = 0;
 	const run = async (_binary: string, args: string[]) => { runs++; assert.deepEqual(args, ["models"]); return MODELS_OUTPUT; };
 	await refreshAntigravityModels(false, () => "/bin/agy", run);
-	assert.ok(antigravityModels().some((model) => model.id === "gemini-4-neon-high"));
+	assert.ok(antigravityModels().some((model) => model.id === "gemini-4-neon"));
 	assert.equal(saved.length, 4);
 	await refreshAntigravityModels(false, () => "/bin/agy", run);
 	assert.equal(runs, 1, "a fresh list is not read again within the interval");
@@ -95,7 +116,7 @@ test("the model list is refreshed from the CLI, saved, and read back after a res
 
 	resetAntigravityCatalog();
 	configureAntigravityModelStorage(storage);
-	assert.ok(antigravityModels().some((model) => model.id === "claude-opus-5-5-medium"), "the saved list serves until the CLI is asked again");
+	assert.ok(antigravityModels().some((model) => model.id === "claude-opus-5-5"), "the saved list serves until the CLI is asked again");
 	await refreshAntigravityModels(true, () => "/bin/agy", async () => { throw new Error("signed out"); });
 	assert.ok(antigravityModels().length > 0, "a failed read keeps the last list");
 });

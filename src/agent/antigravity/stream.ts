@@ -29,6 +29,7 @@ import { createToolBridge, type BridgeIdentity, type PendingToolCall, type ToolB
 import { replayLength, toClaudeInput } from "../claude-code/transcript.ts";
 import { offerWorkerContinuation } from "../worker-request-admission.ts";
 import { getAgyBinary } from "./binary.ts";
+import { resolveAntigravityCliModelId } from "./catalog.ts";
 import { inspectAgyInstallation, runAgy, type RunAgy } from "./installation.ts";
 
 /**
@@ -555,7 +556,7 @@ async function startProcess(
 	runProcess: RunAgyProcess,
 	cleanConversation: CleanAgyConversation,
 	turn: AgyTurn,
-	model: Model<Api>,
+	cliModel: string,
 	context: TranscriptContext,
 	options: SimpleStreamOptions | undefined,
 	owner: symbol,
@@ -585,7 +586,7 @@ async function startProcess(
 
 	let child: AgyChild;
 	try {
-		child = await runProcess(toAgyArgs({ model: model.id, hasTools: input.tools.length > 0 }), { cwd: files.cwd, env, signal: options?.signal });
+		child = await runProcess(toAgyArgs({ model: cliModel, hasTools: input.tools.length > 0 }), { cwd: files.cwd, env, signal: options?.signal });
 	} catch (error) {
 		await removeTurnResources(bridge, files);
 		throw error;
@@ -607,11 +608,13 @@ export function createAntigravityStreamFunction(runProcess: RunAgyProcess, clean
 		const turn = new AgyTurn(stream, model);
 		// External CLIs own their authentication: Lumen Study's saved keys are never passed.
 		const env = externalCliEnv();
-		// An existing child must not retain stale authentication/routing after env changes.
-		const configuration = { request: configurationForReuse(model, context, ""), env };
+		// Map the grouped catalog model + chosen effort back to the CLI's real `--model` id.
+		const cliModel = resolveAntigravityCliModelId(model, options?.reasoning);
+		// An existing child must not retain stale authentication/routing or a different effort.
+		const configuration = { request: configurationForReuse(model, context, cliModel), env };
 		if (continueLiveProcess(turn, owner, options?.sessionId, configuration, context.messages, options?.signal)) return stream;
 
-		startProcess(runProcess, cleanConversation, turn, model, context, options, owner, configuration, env).catch((error: unknown) => {
+		startProcess(runProcess, cleanConversation, turn, cliModel, context, options, owner, configuration, env).catch((error: unknown) => {
 			console.error("agy CLI turn failed:", error);
 			turn.fail(options?.signal?.aborted ? ABORT_MESSAGE : error instanceof AgyLaunchError ? error.message : START_FAILED_MESSAGE, options?.signal?.aborted ? "aborted" : "error");
 		});

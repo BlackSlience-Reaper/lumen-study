@@ -96,10 +96,10 @@
 	--lh-settings-row-hover: color-mix(in oklab, var(--foreground) 4%, transparent);
 	--lh-settings-control-bg: color-mix(in oklab, var(--background) 82%, var(--card));
 	--lh-settings-shadow: 0 24px 64px -14px rgba(0, 0, 0, 0.6), 0 0 0 1px color-mix(in oklab, var(--foreground) 7%, transparent);
-	/* Turn-activity fold group & answered card elevation ladder (dark). */
-	--lh-run-group-bg: color-mix(in oklab, var(--card) 58%, var(--background));
-	--lh-run-group-border: color-mix(in oklab, var(--foreground) 12%, var(--border));
-	--lh-run-group-divider: color-mix(in oklab, var(--foreground) 9%, var(--border));
+	/* Turn-activity fold group (Claude-style flush canvas) & answered card elevation ladder (dark). */
+	--lh-run-group-bg: transparent;
+	--lh-run-group-border: color-mix(in oklab, var(--foreground) 11%, transparent);
+	--lh-run-group-divider: color-mix(in oklab, var(--foreground) 8%, transparent);
 	--lh-run-group-row-hover: color-mix(in oklab, var(--foreground) 4.5%, transparent);
 	--lh-answer-card-bg: color-mix(in oklab, var(--foreground) 3.5%, var(--card));
 	--lh-answer-card-border: color-mix(in oklab, var(--foreground) 14%, var(--border));
@@ -152,10 +152,10 @@
 	--lh-settings-row-hover: color-mix(in oklab, var(--foreground) 3.5%, transparent);
 	--lh-settings-control-bg: color-mix(in oklab, var(--card) 65%, var(--background));
 	--lh-settings-shadow: 0 24px 60px -14px rgba(0, 0, 0, 0.16), 0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent);
-	/* Turn-activity fold group & answered card elevation ladder (light). */
-	--lh-run-group-bg: color-mix(in oklab, var(--card) 72%, var(--background));
-	--lh-run-group-border: color-mix(in oklab, var(--foreground) 13%, var(--border));
-	--lh-run-group-divider: color-mix(in oklab, var(--foreground) 10%, var(--border));
+	/* Turn-activity fold group (Claude-style flush canvas) & answered card elevation ladder (light). */
+	--lh-run-group-bg: transparent;
+	--lh-run-group-border: color-mix(in oklab, var(--foreground) 12%, transparent);
+	--lh-run-group-divider: color-mix(in oklab, var(--foreground) 9%, transparent);
 	--lh-run-group-row-hover: color-mix(in oklab, var(--foreground) 3.5%, transparent);
 	--lh-answer-card-bg: var(--background);
 	--lh-answer-card-border: color-mix(in oklab, var(--foreground) 14%, var(--border));
@@ -1403,7 +1403,6 @@ body {
 .lh-run-group-panel {
 	background-color: var(--lh-run-group-bg);
 	border-color: var(--lh-run-group-border);
-	box-shadow: 0 8px 24px -16px rgba(0, 0, 0, 0.38);
 	transform-origin: top center;
 	animation: lh-run-panel-in 210ms cubic-bezier(0.23, 1, 0.32, 1) both;
 }

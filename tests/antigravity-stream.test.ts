@@ -126,6 +126,18 @@ test("a text reply streams as one text block, with usage, and the CLI's saved co
 	assert.deepEqual(fake.cleaned, ["conv-1"]);
 });
 
+test("grouped Antigravity models map chosen reasoning effort to the matching CLI --model id", async (t) => {
+	const grouped = toAntigravityModels([
+		{ id: "gemini-4-neon-low", name: "Gemini 4 Neon (Low)" },
+		{ id: "gemini-4-neon-xhigh", name: "Gemini 4 Neon (XHigh)" },
+	])[0]!;
+	const fake = createFake(t, [init, text(1, "ok\n", true, usage(10, 2)), result()]);
+	await collect(fake.stream(grouped, normalizeContext({ messages: [HI], tools: [] }), { reasoning: "xhigh" }));
+	const [run] = fake.records();
+	const modelIdx = run!.args.indexOf("--model");
+	assert.equal(run!.args[modelIdx + 1], "gemini-4-neon-xhigh");
+});
+
 test("a tool call is admitted only through the bridge, and its result continues the same process", async (t) => {
 	const fake = createFake(t, [
 		init, text(1, "", true, usage(200, 20)), toolStep(2, harness("read_file"), { path: "a.txt" }),
