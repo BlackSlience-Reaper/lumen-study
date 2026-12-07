@@ -1,9 +1,10 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
-import { PLUGIN_ID_PATTERN, parsePluginManifest } from "../core/plugins.ts";
+import { PLUGIN_ID_PATTERN } from "../core/plugins.ts";
+import { pluginRoot, readPluginPackage, regularFile, safeSegment } from "./plugin-package.ts";
 import { validatePluginSchema } from "../core/plugin-validation.ts";
 import { createPluginQuestionParameters, preparePluginQuestionType } from "../core/plugin-questions.ts";
 import type { PluginQuestionVariant } from "../core/plugin-questions.ts";
@@ -103,7 +104,6 @@ function targets(agents: PluginAgentKind[]): Set<PluginAgentKind> {
 	if (!Array.isArray(agents) || !agents.length || !agents.every(agent => agentKinds.includes(agent))) throw new Error("Plugin contributions require explicit nonempty prober/teacher/practice targets");
 	return new Set(agents);
 }
-const safeSegment = (p: string) => /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(p);
 
 function readState(filename: string): State {
 	if (!exists(filename)) return { version: 1, enabled: Object.create(null) };
@@ -125,50 +125,12 @@ function writeState(filename: string, state: State): void {
 		fs.renameSync(temp, filename);
 	} finally { if (exists(temp)) fs.unlinkSync(temp); }
 }
-function regularFile(root: string, relative: string): string {
-	const segments = relative.split("/");
-	if (!segments.every(safeSegment)) throw new Error("Invalid plugin file path");
-	let current = root;
-	if (!fs.lstatSync(root).isDirectory() || fs.lstatSync(root).isSymbolicLink()) throw new Error("Unsafe plugin directory");
-	const realRoot = fs.realpathSync(/* turbopackIgnore: true */ root);
-	for (let i = 0; i < segments.length; i++) {
-		current = path.join(current, segments[i]!);
-		const stat = fs.lstatSync(current);
-		if (stat.isSymbolicLink() || (i === segments.length - 1 ? !stat.isFile() : !stat.isDirectory())) throw new Error("Symlinks and non-files are not plugin assets");
-		const real = fs.realpathSync(/* turbopackIgnore: true */ current);
-		if (!real.startsWith(realRoot + path.sep)) throw new Error("Plugin file escapes its package");
-	}
-	return current;
-}
-function pluginRoot(directory: string): void {
-	const stat = fs.lstatSync(directory);
-	if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error("Unsafe plugin directory");
-}
 function snapshot(rootDirectory: string, id: string, appVersion: string, origin: "core" | "community"): Package {
 	pluginRoot(rootDirectory);
 	const directory = origin === "core" ? rootDirectory : path.join(/* turbopackIgnore: true */ rootDirectory, "dist");
 	if (!exists(directory)) throw new Error("Missing plugin build: expected dist/manifest.json. Build the plugin into dist/ or install a built package there.");
-	pluginRoot(directory);
-	const files = new Map<string, Buffer>();
-	const manifestBytes = fs.readFileSync(/* turbopackIgnore: true */ regularFile(directory, "manifest.json"));
-	const manifest = Object.freeze(parsePluginManifest(JSON.parse(manifestBytes.toString("utf8")), id, appVersion));
-	function collect(relative: string): void {
-		for (const name of fs.readdirSync(/* turbopackIgnore: true */ path.join(/* turbopackIgnore: true */ directory, relative)).sort()) {
-			if (!safeSegment(name) || (!relative && name === "data")) continue;
-			const file = relative ? `${relative}/${name}` : name;
-			const stat = fs.lstatSync(path.join(directory, file));
-			if (stat.isSymbolicLink()) throw new Error(`Symlinks are not allowed in plugin package files: ${file}`);
-			if (stat.isDirectory()) {
-				if (file === "assets" || file.startsWith("assets/")) collect(file);
-			} else if (stat.isFile()) files.set(file, fs.readFileSync(/* turbopackIgnore: true */ regularFile(directory, file)));
-			else throw new Error(`Invalid plugin file: ${file}`);
-		}
-	}
-	collect("");
-	for (const entry of [manifest.main, manifest.backend, manifest.styles]) if (entry && !files.has(entry)) throw new Error(`Missing plugin entry: ${entry}`);
-	const hash = createHash("sha256");
-	for (const [file, bytes] of files) { hash.update(`${file.length}:${file}:${bytes.length}:`); hash.update(bytes); }
-	return { rootDirectory, directory, files, info: { id, origin, manifest, enabled: false, status: "disabled", revision: hash.digest("hex") } };
+	const { manifest, files, revision } = readPluginPackage(directory, id, appVersion);
+	return { rootDirectory, directory, files, info: { id, origin, manifest, enabled: false, status: "disabled", revision } };
 }
 const mimeTypes: Record<string, string> = {
 	".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8",
