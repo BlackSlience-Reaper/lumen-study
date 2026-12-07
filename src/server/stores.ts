@@ -6,7 +6,7 @@
  * file (and the adapter implementations in src/store/).
  */
 
-import { graphPaths, REPLAY_ENDS_FILE } from "../../config.ts";
+import { ANTIGRAVITY_MODELS_FILE, graphPaths, REPLAY_ENDS_FILE } from "../../config.ts";
 import { chatStore } from "../store/chats.ts";
 import { createGraphStore } from "../store/graph.ts";
 import { createSourceOrganizationStore } from "../store/source-organization.ts";
@@ -21,6 +21,8 @@ import { syncCustomProvider } from "./custom-provider.ts";
 import { configureWorkerRequestAdmission } from "../agent/worker-request-admission.ts";
 import { configureReplayEndsStorage } from "../agent/claude-code/reuse-context.ts";
 import { replayEndsFileStorage } from "../store/replay-ends.ts";
+import { configureAntigravityModelStorage } from "../agent/antigravity/catalog.ts";
+import { antigravityModelsFileStorage } from "../store/antigravity-models.ts";
 /** The wired adapters. The graph and its folders are per project — see
  *  graphStoreFor / sourceOrganizationStoreFor below. */
 export const stores = {
@@ -74,6 +76,7 @@ configureWorkerRequestAdmission(() => effectiveSettings().agent.workerRequestCon
 // Claude Code replay ends live on disk, so an app restart does not cost every
 // session one full prompt-cache write. Tests keep them in memory.
 if (process.env.NODE_ENV !== "test") configureReplayEndsStorage(replayEndsFileStorage(REPLAY_ENDS_FILE));
+if (process.env.NODE_ENV !== "test") configureAntigravityModelStorage(antigravityModelsFileStorage(ANTIGRAVITY_MODELS_FILE));
 
 // Boot: register the custom endpoint (when configured) into piModels(); the
 // POST /api/custom-provider route re-syncs after every connect.

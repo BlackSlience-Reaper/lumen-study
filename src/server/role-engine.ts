@@ -12,6 +12,7 @@ import type { ModelRole } from "../../config.ts";
 import { piEngineForSpec, type PiEngine } from "../agent/models.ts";
 import { connectionBackgroundAllowed as subscriptionBackgroundAllowed, isSubscriptionProvider } from "../agent/subscription-connections.ts";
 import { CLAUDE_CODE_PROVIDER } from "../core/contracts/claude-code.ts";
+import { ANTIGRAVITY_PROVIDER } from "../core/contracts/antigravity.ts";
 import { resolveRoleSpec } from "../core/settings-resolution.ts";
 import { modelsNotConfigured, providerKeyMissing, ROLE_SLOT, type ModelsNotConfigured, type ProviderKeyMissing } from "../core/settings.ts";
 import { providerKeyPresent } from "./keys.ts";
@@ -21,7 +22,7 @@ import { stores } from "./stores.ts";
 /** Fresh check only at new background-run admission; never cancel a run
  * already in progress when the opt-in is switched off. */
 export function connectionBackgroundAllowed(provider: string): boolean {
-	return subscriptionBackgroundAllowed(provider) && (provider !== CLAUDE_CODE_PROVIDER || providerKeyPresent(provider));
+	return subscriptionBackgroundAllowed(provider) && ((provider !== CLAUDE_CODE_PROVIDER && provider !== ANTIGRAVITY_PROVIDER) || providerKeyPresent(provider));
 }
 
 export type RoleEngineRefusal = ModelsNotConfigured | ProviderKeyMissing | { error: string; code: "background_use_off" | "model_unavailable" };

@@ -191,6 +191,11 @@ export const SETTINGS_FILE = path.join(/* turbopackIgnore: true */ DATA_ROOT, "s
  * Replaced on every reading; never secrets. */
 export const CLAUDE_CODE_USAGE_FILE = path.join(/* turbopackIgnore: true */ DATA_ROOT, "claude-code-usage.json");
 
+/** The model list the Antigravity CLI last reported (`agy models`): ids and
+ * display names only, so saved model choices resolve after a restart without
+ * running the CLI first. Replaced on every successful reading; never secrets. */
+export const ANTIGRAVITY_MODELS_FILE = path.join(/* turbopackIgnore: true */ DATA_ROOT, "antigravity-models.json");
+
 /** The learner's avatar (Settings → General → Profile, the identity check's
  * name screen): one 256×256 WebP, its version stamp in settings profile.avatar. */
 export const PROFILE_AVATAR_FILE = path.join(/* turbopackIgnore: true */ DATA_ROOT, "profile", "avatar.webp");

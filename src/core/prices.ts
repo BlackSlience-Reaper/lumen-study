@@ -1,5 +1,6 @@
 /** Client-safe accounting folds. Rates and calculation live on the server,
  * using Pi's catalog and calculateCost; no copied pricing table lives here. */
+import { ANTIGRAVITY_PROVIDER } from "./contracts/antigravity.ts";
 import type { CallUsage, ChatRecord, JobRecord, TurnUsage } from "./contracts.ts";
 import { canonicalModelRef } from "./contracts/claude-code.ts";
 import { NATIVE_SUBSCRIPTIONS } from "./contracts/subscriptions.ts";
@@ -25,6 +26,8 @@ export function isChatGPTPlan(model: string | undefined): boolean {
 }
 export function subscriptionLabel(model: string | undefined): string | undefined {
 	if (isChatGPTPlan(model)) return "ChatGPT";
+	// The Antigravity CLI runs on the plan's quota; there is no per-token price.
+	if (model?.startsWith(`${ANTIGRAVITY_PROVIDER}:`)) return "Antigravity";
 	return NATIVE_SUBSCRIPTIONS.find((p) => model?.startsWith(`${p.logicalId}:`))?.label;
 }
 export function isSubscriptionModel(model: string | undefined): boolean { return subscriptionLabel(model) !== undefined; }

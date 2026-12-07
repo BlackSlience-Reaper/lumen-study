@@ -31,10 +31,13 @@ export async function refreshConnectionCatalog(provider?: string): Promise<void>
 		// The subscription bridge still trusts only the bundled OpenAI catalog.
 		!provider || provider === "chatgpt" ? refreshChatGPTModels(getBuiltinModels("openai").filter((m): m is Model<"openai-responses"> => m.api === "openai-responses")) : Promise.resolve(),
 		!provider || nativeSubscriptionId(provider) ? refreshSubscriptionModels() : Promise.resolve(),
+		// The CLI's own model list; at most one run per ten minutes (agent/antigravity/catalog.ts).
+		(!provider || provider === ANTIGRAVITY_PROVIDER) && antigravityAvailable() ? refreshAntigravityModels() : Promise.resolve(),
 	]);
 }
 function connectionModel(provider: string, id: string): Model<Api> | undefined {
 	if (provider === CLAUDE_CODE_PROVIDER && !claudeCodeAvailable()) return undefined;
+	if (provider === ANTIGRAVITY_PROVIDER && !antigravityAvailable()) return undefined;
 	return provider === "chatgpt" ? chatGPTModel(id) : nativeSubscriptionId(provider) ? nativeSubscriptionModel(provider, id) : piModels().getModel(provider, id);
 }
 function connectionProviderIds(): string[] { return [...piModels().getProviders().map((p) => p.id), "chatgpt", ...NATIVE_SUBSCRIPTIONS.map((p) => p.logicalId)]; }
@@ -53,6 +56,9 @@ import type {
 import type { EffectiveModelSpec, EffectiveSlot } from "../core/settings-resolution.ts";
 import { AUTH_PROVIDER_KEYS, CUSTOM_PROVIDER } from "../core/auth-keys.ts";
 import { claudeCodeAvailable } from "./claude-code-config.ts";
+import { antigravityAvailable } from "./antigravity-config.ts";
+import { ANTIGRAVITY_PROVIDER } from "../core/contracts/antigravity.ts";
+import { refreshAntigravityModels } from "../agent/antigravity/catalog.ts";
 import { CLAUDE_CODE_PROVIDER } from "../agent/claude-code/constants.ts";
 import { fastModeSupported } from "../core/fast-mode.ts";
 import { canonicalModelRef, claudeCodeFastMode } from "../core/contracts/claude-code.ts";
@@ -160,6 +166,7 @@ export function catalogProviders(): CatalogProvider[] {
 	})).concat([
 		{ id: "chatgpt", envVar: "", keyPresent: chatGPTConnected() },
 		{ id: CLAUDE_CODE_PROVIDER, envVar: "", keyPresent: claudeCodeAvailable() },
+		{ id: ANTIGRAVITY_PROVIDER, envVar: "", keyPresent: antigravityAvailable() },
 		...NATIVE_SUBSCRIPTIONS.map((p) => ({ id: p.logicalId, envVar: "", keyPresent: nativeSubscriptionConnected(p.providerId) })),
 		// The custom endpoint: a row only when usable (base URL set). keyPresent
 		// reflects usability, not key presence (keyless local servers are allowed).
@@ -194,7 +201,8 @@ function projectModel(model: Model<Api>, viaClaudeCode: boolean): ModelDto {
 	// Claude Code models show the Anthropic API's rates for the same model; the
 	// adapter's own zero rates are placeholders. Custom endpoints have no price.
 	const twin = canonicalModelRef({ provider: model.provider, id: model.id });
-	const priced = model.provider === CUSTOM_PROVIDER.id ? undefined : model.provider === CLAUDE_CODE_PROVIDER ? piModels().getModel(twin.provider, twin.id) : model;
+	// Antigravity runs on the plan's quota: there is no per-token price to show.
+	const priced = model.provider === CUSTOM_PROVIDER.id || model.provider === ANTIGRAVITY_PROVIDER ? undefined : model.provider === CLAUDE_CODE_PROVIDER ? piModels().getModel(twin.provider, twin.id) : model;
 	return {
 		id: model.id,
 		name: model.name,

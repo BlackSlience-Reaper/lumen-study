@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { useChatGPTUI } from "./chatgpt-connection";
 import { emptySubscriptionStatus, useNativeSubscriptionUI } from "./subscription-connections";
 import { ClaudeCodeInstallationStatus } from "./claude-code-status";
+import { AntigravityInstallationStatus } from "./antigravity-status";
 import { useSettingsStrings } from "./strings";
 import { SubscriptionRow } from "./subscription-row";
 import { UsageMeters, UsageUnavailable } from "./usage-meters";
@@ -90,6 +91,7 @@ export function SubscriptionList() {
 	return <div data-testid="subscription-connections">
 		<ChatGPTRow />
 		<ClaudeCodeInstallationStatus />
+		<AntigravityInstallationStatus />
 		{NATIVE_SUBSCRIPTIONS.map((p) => <NativeRow key={p.providerId} providerId={p.providerId} />)}
 	</div>;
 }

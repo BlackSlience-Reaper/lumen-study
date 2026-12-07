@@ -44,6 +44,7 @@ function buildIndex(s: SettingsStrings): SettingEntry[] {
 		{ title: "Ollama", section: "keys", sub: "api-keys", keywords: "web search key 联网 搜索 密钥" },
 		{ title: "ChatGPT", section: "keys", keywords: "subscription openai account plan usage limit sign in 订阅 登录 用量" },
 		{ title: "Claude", section: "keys", keywords: "claude code subscription anthropic cli max pro usage limit sign in 订阅 登录 用量" },
+		{ title: "Antigravity", section: "keys", keywords: "antigravity agy google gemini subscription cli usage limit sign in 订阅 登录 用量" },
 		{ title: "GitHub Copilot", section: "keys", keywords: "subscription copilot premium requests usage sign in 订阅 登录 用量" },
 		{ title: "Grok", section: "keys", keywords: "xai subscription usage sign in 订阅 登录 用量" },
 		// Tutor

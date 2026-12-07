@@ -27,8 +27,24 @@ type BridgeCallbacks = { onCall(): void; onError(error: Error): void; onCancel?(
 
 export const MCP_IDENTITY_ERROR = "claude CLI compatibility error: MCP calls must include a unique claudecode/toolUseId";
 
+/** How one CLI names a tool call on its MCP request, and what a request without
+ *  a usable name is told. The default is the claude CLI's. */
+export type BridgeIdentity = {
+	callId(meta: Record<string, unknown> | undefined): unknown;
+	identityError: string;
+	undeclaredError: string;
+};
+
+const CLAUDE_IDENTITY: BridgeIdentity = {
+	callId: (meta) => meta?.["claudecode/toolUseId"],
+	identityError: MCP_IDENTITY_ERROR,
+	undeclaredError: "claude CLI requested an undeclared harness tool",
+};
+
 export type ToolBridge = {
 	mcpConfig: string;
+	/** The loopback endpoint and its bearer credential, for a CLI with its own config format. */
+	endpoint: { url: string; authorization: string };
 	allowedTools: string[];
 	waitForToolCalls(count: number): Promise<PendingToolCall[]>;
 	resolveToolCall(call: PendingToolCall, result: ToolResultMessage): void;
@@ -131,21 +147,21 @@ class ToolCallQueue {
 
 // Low-level Server on purpose: McpServer.registerTool only takes zod schemas, and pi tools carry
 // JSON Schema that must reach the CLI unchanged.
-function createMcpServer(tools: Tool[], queue: ToolCallQueue, callbacks?: BridgeCallbacks): Server {
+function createMcpServer(tools: Tool[], queue: ToolCallQueue, callbacks: BridgeCallbacks | undefined, identity: BridgeIdentity): Server {
 	const server = new Server({ name: BRIDGE_SERVER_NAME, version: "1.0.0" }, { capabilities: { tools: {} } });
 
 	server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: tools.map(toMcpTool) }));
 
 	const seenIds = new Set<string>();
 	server.setRequestHandler(CallToolRequestSchema, (request, extra) => {
-		const id = request.params._meta?.["claudecode/toolUseId"];
+		const id = identity.callId(request.params._meta);
 		if (typeof id !== "string" || !id.trim() || seenIds.has(id)) {
-			const error = new McpError(ErrorCode.InvalidParams, MCP_IDENTITY_ERROR);
+			const error = new McpError(ErrorCode.InvalidParams, identity.identityError);
 			callbacks?.onError(error);
 			throw error;
 		}
 		if (!tools.some((tool) => tool.name === request.params.name)) {
-			const error = new McpError(ErrorCode.InvalidParams, "claude CLI requested an undeclared harness tool");
+			const error = new McpError(ErrorCode.InvalidParams, identity.undeclaredError);
 			callbacks?.onError(error);
 			throw error;
 		}
@@ -202,17 +218,17 @@ function closeHttpServer(server: http.Server): Promise<void> {
 	});
 }
 
-function toMcpConfig(port: number, authorization: string): string {
-	const server = { type: "http", url: `http://${LOOPBACK_HOST}:${port}/mcp`, headers: { Authorization: authorization } };
+function toMcpConfig(url: string, authorization: string): string {
+	const server = { type: "http", url, headers: { Authorization: authorization } };
 
 	return JSON.stringify({ mcpServers: { [BRIDGE_SERVER_NAME]: server } });
 }
 
-export async function createToolBridge(tools: Tool[], callbacks?: BridgeCallbacks): Promise<ToolBridge> {
+export async function createToolBridge(tools: Tool[], callbacks?: BridgeCallbacks, identity: BridgeIdentity = CLAUDE_IDENTITY): Promise<ToolBridge> {
 	const authorization = `Bearer ${randomBytes(TOKEN_BYTES).toString("hex")}`;
 
 	const queue = new ToolCallQueue();
-	const mcpServer = createMcpServer(tools, queue, callbacks);
+	const mcpServer = createMcpServer(tools, queue, callbacks, identity);
 	const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: () => randomUUID() });
 	await mcpServer.connect(transport);
 
@@ -225,8 +241,10 @@ export async function createToolBridge(tools: Tool[], callbacks?: BridgeCallback
 		throw error;
 	}
 
+	const url = `http://${LOOPBACK_HOST}:${port}/mcp`;
 	return {
-		mcpConfig: toMcpConfig(port, authorization),
+		mcpConfig: toMcpConfig(url, authorization),
+		endpoint: { url, authorization },
 		allowedTools: tools.map((tool) => `${MCP_TOOL_PREFIX}${tool.name}`),
 		waitForToolCalls: (count) => queue.waitFor(count),
 		resolveToolCall: (call, result) => queue.resolve(call, result),
