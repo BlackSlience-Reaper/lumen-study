@@ -28,6 +28,7 @@ import { MoveToProjectItems } from "@/components/move-to-project-menu";
 import { batchMoveNotice, runBatchMove } from "@/components/batch-move";
 import { dragSessionIds } from "@/components/session-drag";
 import { SESSION_MOVED_EVENT, announceSessionMoved, type SessionMovedDetail } from "@/components/session-moved";
+import { archiveRedirect } from "@/components/session-archive";
 import { pruneSelection, rangeSelection, rowClickAction, selectedInOrder, toggleSelection } from "@/components/session-selection";
 import { SESSION_SEEN_KEY, dropSeenMarks, isUnread, markSeen, mergeSeenMarks, parseSeenMarks, reconcileSeenMarks, type SeenMarks } from "@/components/session-seen";
 import { NewFolderRow, SidebarFolderRow, SidebarFolderRule, SIDEBAR_COMPACT_ROW, sidebarNameFont, sidebarRail, sidebarRowBox, useOpenFolders, useSidebarDrop } from "@/components/sidebar-folders";
@@ -852,7 +853,8 @@ function SessionsSidebar() {
 	}, []);
 
 	// Archive / Unarchive (one session or the selection): the rows switch tabs
-	// at once (the events channel is the backstop); an open session stays open.
+	// at once (the events channel is the backstop); archiving the open session
+	// takes the window to the new-session page, any other leaves it as it is.
 	const archiveSessions = useCallback(async (ids: readonly string[], archived: boolean) => {
 		setArchiveFailure(null);
 		const results = await Promise.all(ids.map(async (id) => {
@@ -874,7 +876,9 @@ function SessionsSidebar() {
 		setChats((prev) => prev && prev.map((c) => done.has(c.id) ? { ...c, archivedAt: done.get(c.id) } : c));
 		const failed = ids.length - done.size;
 		if (failed > 0) setArchiveFailure(`Could not ${archived ? "archive" : "unarchive"} ${failed === 1 ? "the session" : `${failed} sessions`}. Try again.`);
-	}, []);
+		const redirect = archiveRedirect(pathnameRef.current, done.keys(), archived);
+		if (redirect) router.push(redirect);
+	}, [router]);
 
 	// Delete success: patch the list instantly (the poll is the backstop),
 	// navigate home if the open session died (the chat view unmounts —
