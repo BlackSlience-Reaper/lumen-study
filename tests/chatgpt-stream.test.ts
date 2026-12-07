@@ -243,6 +243,31 @@ test("SSE error events the OpenAI SDK throws on still yield their code, never th
 	assert(![named.errorMessage, unnamed.errorMessage, ...lines].some((text) => text?.includes(privateText)));
 });
 
+test("a usage-limit SSE error is named even when the reply carries no content-type header", async (t) => {
+	const logged = t.mock.method(console, "error", () => {});
+	const privateText = "The ChatGPT user has reached their Subscription Sharing usage limit.";
+	const engine = piEngineForSpec({ provider: "chatgpt", id: model.id }, false);
+	const encoder = new TextEncoder();
+	const blocks = [
+		`event: response.created\ndata: ${JSON.stringify({ type: "response.created", response: { id: "resp_scratch_limit", status: "in_progress" } })}\n\n`,
+		`event: response.metadata\ndata: ${JSON.stringify({ type: "response.metadata", response_id: "resp_scratch_limit", metadata: {} })}\n\n`,
+		`event: error\ndata: ${JSON.stringify({ type: "error", error: { type: "invalid_request_error", code: "subscription_sharing_usage_limit_exceeded", message: privateText } })}\n\n`,
+	];
+	// A byte stream body: Response adds no content-type of its own, as on the live endpoint.
+	const fetch = async () => new Response(new ReadableStream<Uint8Array>({
+		pull(controller) {
+			const next = blocks.shift();
+			if (next) controller.enqueue(encoder.encode(next));
+			else controller.close();
+		},
+	}));
+	const result = await engine.streamFn(engine.model, context(), { fetch }).result();
+	assert.equal(result.stopReason, "error");
+	assert.equal(result.errorMessage, "ChatGPT plan usage limit reached. Manage usage at https://chatgpt.com/settings/usage. No API-key fallback was used.");
+	const lines = logged.mock.calls.map((call) => call.arguments.map(String).join(" "));
+	assert.deepEqual(lines, [`[chatgpt] request failed: model=${model.id} code=subscription_sharing_usage_limit_exceeded status=200 transport=none responseId=resp_scratch_limit dispatched=true stop=error`]);
+});
+
 test("a connection dropped mid-stream logs its transport code; the opt-in recorder gets the error text", async (t) => {
 	const logged = t.mock.method(console, "error", () => {});
 	const engine = piEngineForSpec({ provider: "chatgpt", id: model.id }, false);

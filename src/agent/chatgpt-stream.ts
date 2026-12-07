@@ -100,9 +100,11 @@ type SSEErrorData = { code?: unknown; error?: { code?: unknown } };
 
 /** Pass an SSE body through unchanged, reporting each error event (`event: error`,
  * or data with an `error` field). The OpenAI SDK throws on those while parsing,
- * so its stream consumers never see them. */
+ * so its stream consumers never see them. ChatGPT sign-in replies stream SSE
+ * with no content-type header at all, so only a body declared as another type is skipped. */
 export function watchSSEErrors(response: Response, onError: (data: SSEErrorData) => void, onBodyError?: (error: unknown) => void): Response {
-	if (!response.body || !/text\/event-stream/i.test(response.headers.get("content-type") ?? "")) return response;
+	const contentType = response.headers.get("content-type");
+	if (!response.body || (contentType !== null && !/text\/event-stream/i.test(contentType))) return response;
 	const decoder = new TextDecoder();
 	let buffer = "";
 	const scan = (block: string) => {
