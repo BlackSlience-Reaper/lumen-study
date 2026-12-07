@@ -96,6 +96,16 @@
 	--lh-settings-row-hover: color-mix(in oklab, var(--foreground) 4%, transparent);
 	--lh-settings-control-bg: color-mix(in oklab, var(--background) 82%, var(--card));
 	--lh-settings-shadow: 0 24px 64px -14px rgba(0, 0, 0, 0.6), 0 0 0 1px color-mix(in oklab, var(--foreground) 7%, transparent);
+	/* Turn-activity fold group & answered card elevation ladder (dark). */
+	--lh-run-group-bg: color-mix(in oklab, var(--card) 58%, var(--background));
+	--lh-run-group-border: color-mix(in oklab, var(--foreground) 12%, var(--border));
+	--lh-run-group-divider: color-mix(in oklab, var(--foreground) 9%, var(--border));
+	--lh-run-group-row-hover: color-mix(in oklab, var(--foreground) 4.5%, transparent);
+	--lh-answer-card-bg: color-mix(in oklab, var(--foreground) 3.5%, var(--card));
+	--lh-answer-card-border: color-mix(in oklab, var(--foreground) 14%, var(--border));
+	--lh-answer-card-shadow: 0 10px 26px -14px rgba(0, 0, 0, 0.5), inset 0 1px 0 color-mix(in oklab, var(--foreground) 7%, transparent);
+	--lh-answer-callout-bg: color-mix(in oklab, var(--background) 62%, var(--card));
+	--lh-answer-callout-border: color-mix(in oklab, var(--foreground) 12%, var(--border));
 	/* THE READING SIZE = the ladder's 16px rung (--text-lg). Can't be
 	   var()-linked: @theme inline inlines literals into utilities without
 	   emitting runtime vars — so this is the one documented duplication:
@@ -142,6 +152,16 @@
 	--lh-settings-row-hover: color-mix(in oklab, var(--foreground) 3.5%, transparent);
 	--lh-settings-control-bg: color-mix(in oklab, var(--card) 65%, var(--background));
 	--lh-settings-shadow: 0 24px 60px -14px rgba(0, 0, 0, 0.16), 0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent);
+	/* Turn-activity fold group & answered card elevation ladder (light). */
+	--lh-run-group-bg: color-mix(in oklab, var(--card) 72%, var(--background));
+	--lh-run-group-border: color-mix(in oklab, var(--foreground) 13%, var(--border));
+	--lh-run-group-divider: color-mix(in oklab, var(--foreground) 10%, var(--border));
+	--lh-run-group-row-hover: color-mix(in oklab, var(--foreground) 3.5%, transparent);
+	--lh-answer-card-bg: var(--background);
+	--lh-answer-card-border: color-mix(in oklab, var(--foreground) 14%, var(--border));
+	--lh-answer-card-shadow: 0 8px 22px -14px rgba(0, 0, 0, 0.15), 0 1px 2px rgba(0, 0, 0, 0.05);
+	--lh-answer-callout-bg: color-mix(in oklab, var(--card) 75%, var(--background));
+	--lh-answer-callout-border: color-mix(in oklab, var(--foreground) 11%, var(--border));
 }
 
 /* CMU Serif bold (titles) — bundled local file, no CDN dependency. */
@@ -1310,6 +1330,205 @@ body {
 	.lh-answer-tint,
 	.lh-badge-pop {
 		animation: none;
+	}
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Turn-activity fold group, thinking rows, and answered cards:
+   lifted surfaces, readable contrast, and crisp GPU-composited reveals.
+   ───────────────────────────────────────────────────────────────────────── */
+@keyframes lh-run-panel-in {
+	from {
+		opacity: 0;
+		transform: translateY(-4px) scale(0.992);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0) scale(1);
+	}
+}
+
+@keyframes lh-run-row-in {
+	from {
+		opacity: 0;
+		transform: translateY(-3px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+@keyframes lh-disclosure-in {
+	from {
+		opacity: 0;
+		transform: translateY(-4px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+@keyframes lh-retry-pulse {
+	0%,
+	100% {
+		opacity: 0.45;
+		transform: scale(0.9);
+	}
+	50% {
+		opacity: 1;
+		transform: scale(1.1);
+	}
+}
+
+.lh-run-trigger {
+	transition: color 160ms ease-out, background-color 160ms ease-out, transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.lh-run-trigger:active {
+	transform: scale(0.992);
+}
+.lh-run-trigger .lh-chevron {
+	transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1), opacity 160ms ease-out;
+}
+@media (hover: hover) and (pointer: fine) {
+	.lh-run-trigger:hover {
+		background-color: var(--lh-run-group-row-hover);
+	}
+	.lh-run-trigger:hover .lh-chevron {
+		opacity: 0.92;
+	}
+}
+
+.lh-run-group-panel {
+	background-color: var(--lh-run-group-bg);
+	border-color: var(--lh-run-group-border);
+	box-shadow: 0 8px 24px -16px rgba(0, 0, 0, 0.38);
+	transform-origin: top center;
+	animation: lh-run-panel-in 210ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+.lh-run-group-panel > div {
+	border-color: var(--lh-run-group-divider);
+	animation: lh-run-row-in 190ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+.lh-run-group-panel > div:nth-child(2) {
+	animation-delay: 24ms;
+}
+.lh-run-group-panel > div:nth-child(3) {
+	animation-delay: 48ms;
+}
+.lh-run-group-panel > div:nth-child(4) {
+	animation-delay: 72ms;
+}
+.lh-run-group-panel > div:nth-child(5) {
+	animation-delay: 96ms;
+}
+.lh-run-group-panel > div:nth-child(n + 6) {
+	animation-delay: 112ms;
+}
+
+.lh-thinking-row-btn {
+	transition: color 160ms ease-out, background-color 160ms ease-out;
+}
+.lh-thinking-row-btn .lh-chevron {
+	transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1), opacity 160ms ease-out;
+}
+@media (hover: hover) and (pointer: fine) {
+	.lh-thinking-row-btn:hover {
+		background-color: var(--lh-run-group-row-hover);
+	}
+	.lh-thinking-row-btn:hover .lh-chevron {
+		opacity: 0.95;
+		transform: translateX(2px);
+	}
+}
+
+.lh-disclosure-reveal {
+	animation: lh-disclosure-in 190ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+.lh-disclosure-toggle {
+	transition: color 160ms ease-out, background-color 160ms ease-out, transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.lh-disclosure-toggle:active {
+	transform: scale(0.97);
+}
+.lh-disclosure-toggle .lh-chevron {
+	transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1), opacity 160ms ease-out;
+}
+@media (hover: hover) and (pointer: fine) {
+	.lh-disclosure-toggle:hover {
+		background-color: var(--lh-run-group-row-hover);
+	}
+}
+
+.lh-answered-card {
+	background-color: var(--lh-answer-card-bg);
+	border-color: var(--lh-answer-card-border);
+	box-shadow: var(--lh-answer-card-shadow);
+}
+.lh-answered-card[data-verdict="correct"] {
+	border-color: color-mix(in oklab, var(--lh-success) 34%, var(--lh-answer-card-border));
+	box-shadow: var(--lh-answer-card-shadow), inset 0 2px 0 color-mix(in oklab, var(--lh-success) 52%, transparent);
+}
+.lh-answered-card[data-verdict="incorrect"] {
+	border-color: color-mix(in oklab, var(--lh-error) 36%, var(--lh-answer-card-border));
+	box-shadow: var(--lh-answer-card-shadow), inset 0 2px 0 color-mix(in oklab, var(--lh-error) 55%, transparent);
+}
+.lh-answered-card[data-verdict="dont-know"] {
+	border-color: color-mix(in oklab, var(--lh-warning) 34%, var(--lh-answer-card-border));
+	box-shadow: var(--lh-answer-card-shadow), inset 0 2px 0 color-mix(in oklab, var(--lh-warning) 50%, transparent);
+}
+.lh-answered-card [data-slot="status-badge"] {
+	font-size: 12px;
+	line-height: 1.3;
+	padding: 2.5px 8px;
+	border-radius: 6px;
+	font-weight: 600;
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 28%, transparent);
+}
+
+.lh-answer-box {
+	background-color: var(--lh-answer-callout-bg);
+	border: 1px solid var(--lh-answer-callout-border);
+	color: color-mix(in oklab, var(--foreground) 94%, transparent);
+}
+
+.lh-why-box {
+	background-color: var(--lh-answer-callout-bg);
+	border: 1px solid var(--lh-answer-callout-border);
+	border-left: 2.5px solid color-mix(in oklab, var(--lh-accent) 78%, transparent);
+	color: color-mix(in oklab, var(--foreground) 90%, transparent);
+}
+
+.lh-retry-dot {
+	width: 6px;
+	height: 6px;
+	border-radius: 9999px;
+	background-color: var(--lh-warning);
+	animation: lh-retry-pulse 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.lh-run-group-panel,
+	.lh-run-group-panel > div,
+	.lh-disclosure-reveal,
+	.lh-retry-dot {
+		animation: none;
+	}
+	.lh-run-trigger,
+	.lh-run-trigger .lh-chevron,
+	.lh-thinking-row-btn,
+	.lh-thinking-row-btn .lh-chevron,
+	.lh-disclosure-toggle,
+	.lh-disclosure-toggle .lh-chevron {
+		transition: none;
+	}
+	.lh-run-trigger:active,
+	.lh-disclosure-toggle:active,
+	.lh-thinking-row-btn:hover .lh-chevron {
+		transform: none;
 	}
 }
 

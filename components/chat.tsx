@@ -289,8 +289,9 @@ function SystemLine({ children, testId }: { children: React.ReactNode; testId?: 
 	return (
 		<div
 			data-testid={testId}
-			className="flex items-center justify-center gap-1.5 py-1 text-xs text-muted-foreground"
+			className="flex items-center justify-center gap-2 py-1 text-[13px] font-medium text-foreground/75"
 		>
+			{testId === "tool-retry" && <span aria-hidden className="lh-retry-dot shrink-0" />}
 			{children}
 		</div>
 	);

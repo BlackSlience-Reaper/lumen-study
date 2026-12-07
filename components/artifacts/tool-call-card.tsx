@@ -56,43 +56,43 @@ export function ToolCallCard({ part }: ArtifactPartProps) {
 			data-tool={tool}
 			className="group my-1 w-full max-w-2xl select-none"
 		>
-			<summary className="flex min-w-0 cursor-pointer list-none items-center gap-2 text-xs text-muted-foreground [&::-webkit-details-marker]:hidden">
-				<span data-testid="tool-call-verb" className={`shrink-0 ${failed ? "text-error" : ""}`}>{verb}</span>
-				{target && <span data-testid="tool-call-target" className="truncate text-foreground">{target}</span>}
-				<ChevronRight className="size-3 shrink-0 opacity-50 transition-transform group-open:rotate-90" />
+			<summary className="lh-thinking-row-btn -mx-2 flex min-w-0 cursor-pointer list-none items-center gap-2 rounded-lg px-2 py-0.5 text-[13.5px] text-foreground/78 hover:text-foreground [&::-webkit-details-marker]:hidden">
+				<span data-testid="tool-call-verb" className={failed ? "shrink-0 text-error" : "shrink-0"}>{verb}</span>
+				{target && <span data-testid="tool-call-target" className="truncate font-medium text-foreground">{target}</span>}
+				<ChevronRight className="lh-chevron size-3.5 shrink-0 opacity-65 group-open:rotate-90 group-open:opacity-95" />
 			</summary>
-			<div className="mt-2 space-y-2 rounded-xl border bg-card p-3 text-xs">
+			<div className="lh-disclosure-reveal lh-answer-box mt-2 space-y-2.5 rounded-xl p-3.5 text-[13px]">
 				{p.input != null && (
 					<div>
-						<div className="mb-1 font-medium uppercase tracking-wide text-muted-foreground">
+						<div className="mb-1 text-[12px] font-semibold uppercase tracking-wide text-foreground/70">
 							Input
 						</div>
-						<pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all font-mono text-[11px] leading-relaxed">
+						<pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all font-mono text-[12.5px] leading-relaxed text-foreground/90">
 							{JSON.stringify(p.input, null, 2)}
 						</pre>
 					</div>
 				)}
 				{typeof p.errorText === "string" ? (
 					<div>
-						<div className="mb-1 font-medium uppercase tracking-wide text-muted-foreground">
+						<div className="mb-1 text-[12px] font-semibold uppercase tracking-wide text-foreground/70">
 							Error
 						</div>
-						<pre className="whitespace-pre-wrap break-all font-mono text-[11px] text-error">
+						<pre className="whitespace-pre-wrap break-all font-mono text-[12.5px] leading-relaxed text-error">
 							{p.errorText}
 						</pre>
 					</div>
 				) : out != null ? (
 					<div>
-						<div className="mb-1 font-medium uppercase tracking-wide text-muted-foreground">
+						<div className="mb-1 text-[12px] font-semibold uppercase tracking-wide text-foreground/70">
 							Output
 						</div>
-						<pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all font-mono text-[11px] leading-relaxed">
+						<pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all font-mono text-[12.5px] leading-relaxed text-foreground/90">
 							{out}
 						</pre>
 					</div>
 				) : (
 					p.state !== "output-available" && (
-						<div className="text-muted-foreground italic">running…</div>
+						<div className="text-foreground/70 italic">running…</div>
 					)
 				)}
 			</div>

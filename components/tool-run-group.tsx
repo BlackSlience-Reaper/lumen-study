@@ -44,7 +44,7 @@ function SummaryWords({ summary }: { summary: RunSummary }) {
 					{verdicts?.length ? <> ({verdicts.map(({ verdict, count }, i) => (
 						<Fragment key={verdict}>
 							{i > 0 && ", "}
-							<span style={VERDICT_COLORS[verdict] ? { color: VERDICT_COLORS[verdict] } : undefined}>{count} {verdict}</span>
+							<span className={VERDICT_COLORS[verdict] ? "font-medium" : undefined} style={VERDICT_COLORS[verdict] ? { color: VERDICT_COLORS[verdict] } : undefined}>{count} {verdict}</span>
 						</Fragment>
 					))})</> : null}
 				</Fragment>
@@ -89,23 +89,23 @@ export function ToolRunGroup({ summary, live, liveText: action, startedAt, durat
 				type="button"
 				aria-expanded={open}
 				onClick={(event) => { setOpen((v) => !v); blurAfterPointerClick(event); }}
-				className="flex w-full min-w-0 cursor-pointer select-none items-center gap-2 text-left text-sm text-muted-foreground transition-colors hover:text-foreground"
+				className="lh-run-trigger -mx-2 flex w-[calc(100%+1rem)] min-w-0 cursor-pointer select-none items-center gap-2 rounded-lg px-2 py-1 text-left text-base font-medium text-foreground/80 hover:text-foreground"
 			>
 				{live ? <>
 					<WorkingDots />
 					{/* A slow, narrow shimmer (owner, 2026-12-05: the fast wide one was too strong). */}
-					<Shimmer duration={3} spread={0.4} className="min-w-0 truncate text-sm">{liveText}</Shimmer>
+					<Shimmer duration={3} spread={0.4} className="min-w-0 truncate text-base">{liveText}</Shimmer>
 					{startedAt !== undefined && <Elapsed since={startedAt} />}
 				</> : <>
 					<SummaryWords summary={summary} />
-					{summary.steps > 0 && durationMs !== undefined && <span data-testid="tool-run-duration" className="shrink-0 tabular-nums">{formatElapsed(durationMs)}</span>}
-				</>}
-				<ChevronRight aria-hidden className={`size-3 shrink-0 opacity-50 transition-transform ${open ? "rotate-90" : ""}`} />
+					{summary.steps > 0 && durationMs !== undefined && <span data-testid="tool-run-duration" className="shrink-0 font-normal tabular-nums text-foreground/65">{formatElapsed(durationMs)}</span>}
+				</> }
+				<ChevronRight aria-hidden className={`lh-chevron size-3.5 shrink-0 opacity-65 ${open ? "rotate-90 opacity-90" : ""}`} />
 			</button>
 			{/* A row that renders nothing is an empty wrapper: hidden, and no
 			    hairline for it (only a shown row after a shown row gets one). */}
 			{open && (
-				<div data-testid="tool-run-rows" className="mt-2 overflow-hidden rounded-xl border border-border [&>:not(:empty)~:not(:empty)]:border-t [&>:not(:empty)~:not(:empty)]:border-border">
+				<div data-testid="tool-run-rows" className="lh-run-group-panel mt-2 overflow-hidden rounded-xl border [&>:not(:empty)~:not(:empty)]:border-t">
 					<InToolRunGroupContext.Provider value={true}>{children}</InToolRunGroupContext.Provider>
 				</div>
 			)}
@@ -174,7 +174,7 @@ export function ToolRunRows({ parts, rows, live, turnStartedAt, stepTime, stepCa
 				liveText={running ? liveActionText(row.indices.map((index) => ({ ...item(index), index }))) : undefined}
 				durationMs={running || row.indices.some((index) => roles[index] === "asking") ? undefined : runDurationMs(parts, row.indices, (id) => stepTime?.(id)?.durationMs)}
 				startedAt={running ? turnStartedAt : undefined}>
-				{row.indices.map(cell).map(({ index, content }) => content == null ? null : <div key={`row-${index}`} className="px-3 py-2 empty:hidden *:my-0">{content}</div>)}
+				{row.indices.map(cell).map(({ index, content }) => content == null ? null : <div key={`row-${index}`} className="px-3.5 py-2.5 empty:hidden *:my-0">{content}</div>)}
 			</ToolRunGroup>
 		);
 	})}</>;

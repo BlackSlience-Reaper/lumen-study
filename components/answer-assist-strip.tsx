@@ -55,22 +55,22 @@ export function AnswerAssistStrip({ attempts, letterOf, children, className, sou
 	if (attempts.length === 0 && !children) return null;
 	const source = sourceMessageId ? { [SOURCE_ATTRIBUTE]: sourceMessageId } : {};
 	return (
-		<div data-testid="challenge-attempts" className={className ?? "border-t border-border/60 px-4 py-2 text-sm"}>
+		<div data-testid="challenge-attempts" className={className ?? "border-t border-border/70 px-4 py-2.5 text-[14.5px]"}>
 			{attempts.length > 0 && (
-				<ol className="flex flex-col gap-2">
+				<ol className="flex flex-col gap-2.5">
 					{attempts.map((attempt, i) => (
 						<li key={`${attempt.at}-${i}`} data-testid="challenge-attempt">
-							<div className="flex flex-wrap items-baseline gap-x-1.5 text-sm">
-								<span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Attempt {i + 1}</span>
-								<span className="text-muted-foreground">·</span>
+							<div className="flex flex-wrap items-baseline gap-x-1.5 text-[14.5px]">
+								<span className="text-[12.5px] font-semibold uppercase tracking-wide text-foreground/72">Attempt {i + 1}</span>
+								<span className="text-foreground/50">·</span>
 								<AttemptAnswer answer={attempt.answer} letterOf={letterOf} />
-								<span className="text-xs text-error">— not correct</span>
+								<span className="text-[13px] font-medium text-error">— not correct</span>
 							</div>
-							{attempt.feedback && <div data-testid="challenge-attempt-feedback" className="text-xs text-muted-foreground" {...source}><GraderFeedback>{attempt.feedback}</GraderFeedback></div>}
+							{attempt.feedback && <div data-testid="challenge-attempt-feedback" className="mt-1 text-[14px] leading-relaxed text-foreground/85" {...source}><GraderFeedback>{attempt.feedback}</GraderFeedback></div>}
 							{attempt.hint && (
-								<div data-testid="challenge-attempt-hint" className="mt-0.5">
-									<span className="mr-1 font-medium text-muted-foreground">Hint:</span>
-									<span {...source}><ToolContentResponse className="inline [&>p:first-child]:inline [&>p:first-child]:m-0">{attempt.hint}</ToolContentResponse></span>
+								<div data-testid="challenge-attempt-hint" className="mt-1 text-[14.5px] leading-relaxed text-foreground/90">
+									<span className="mr-1 font-semibold text-foreground/80">Hint:</span>
+									<span {...source}><ToolContentResponse className="inline [font-size:inherit]! [line-height:inherit]! [&>p:first-child]:inline [&>p:first-child]:m-0">{attempt.hint}</ToolContentResponse></span>
 								</div>
 							)}
 						</li>

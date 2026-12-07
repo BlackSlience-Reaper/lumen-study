@@ -1,6 +1,7 @@
 "use client";
 
 import { QuestionAttachmentList } from "@/components/question-attachments";
+import { ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ConfidenceRail } from "@/components/confidence-rail";
 import { GlyphMark, markDrawMs, type MarkKind } from "@/components/ui/glyph-mark";
@@ -48,21 +49,22 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
 function HintsUsed({ hints, source }: { hints: QuestionHintSnapshot[]; source: SourceMark }) {
 	const [open, setOpen] = useState(false);
 	return (
-		<div className="mt-2" data-testid="hints-used">
+		<div className="mt-2.5" data-testid="hints-used">
 			<button
 				type="button"
 				aria-expanded={open}
 				onClick={() => setOpen((v) => !v)}
-				className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+				className="lh-disclosure-toggle -ml-1.5 inline-flex cursor-pointer select-none items-center gap-1.5 rounded-md px-1.5 py-1 text-[13.5px] font-medium text-foreground/78 hover:text-foreground"
 			>
-				{open ? "Hide hints" : `Hints used (${hints.length})`}
+				<ChevronRight aria-hidden className={cn("lh-chevron size-3.5 opacity-75", open && "rotate-90 opacity-100")} />
+				<span>{open ? "Hide hints" : `Hints used (${hints.length})`}</span>
 			</button>
 			{open && (
-				<ol className="mt-1.5 flex flex-col gap-2 rounded-lg bg-muted px-3 py-2 text-sm text-foreground/80">
+				<ol className="lh-why-box lh-disclosure-reveal mt-2 flex flex-col gap-2 rounded-lg px-3.5 py-2.5 text-[14.5px] leading-[1.65]">
 					{hints.map((hint, i) => (
 						<li key={`${hint.at}-${i}`} data-testid="used-hint">
-							<span className="mr-1 font-medium text-muted-foreground">Hint {i + 1}:</span>
-							<span {...source}><ToolContentResponse className="inline [&>p:first-child]:inline [&>p:first-child]:m-0">{hint.text}</ToolContentResponse></span>
+							<span className="mr-1 font-semibold text-foreground">Hint {i + 1}:</span>
+							<span {...source}><ToolContentResponse className="inline [font-size:inherit]! [line-height:inherit]! [&>p:first-child]:inline [&>p:first-child]:m-0">{hint.text}</ToolContentResponse></span>
 						</li>
 					))}
 				</ol>
@@ -93,7 +95,7 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 	/** Its place in a question set posed together ("Question 2 of 4"). */
 	setPosition?: { index: number; total: number } | null;
 }) {
-	const setLabel = setPosition ? <span data-testid="question-set-label" className="font-ui text-xs font-medium normal-case tracking-normal text-muted-foreground">Question {setPosition.index} of {setPosition.total}</span> : null;
+	const setLabel = setPosition ? <span data-testid="question-set-label" className="font-ui text-[13px] font-medium normal-case tracking-normal text-foreground/70">Question {setPosition.index} of {setPosition.total}</span> : null;
 	const answer = answerForPresentation(savedAnswer, input);
 	// The question's fill-in form: its submitted text shows as the filled form.
 	const rawTemplate = (input as { thinkingTemplate?: unknown } | undefined)?.thinkingTemplate;
@@ -161,7 +163,7 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 	// The question helper's part: a challenge's attempts, its give-up, a grade.
 	const assist = savedAnswer.assist;
 	const attemptsStrip = assist?.attempts?.length
-		? <AnswerAssistStrip attempts={assist.attempts} letterOf={(index) => optionLetters.get(index)} className="mt-3 text-sm" sourceMessageId={sourceMessageId} />
+		? <AnswerAssistStrip attempts={assist.attempts} letterOf={(index) => optionLetters.get(index)} className="mt-3.5 border-t border-border/70 pt-3 text-[14.5px]" sourceMessageId={sourceMessageId} />
 		: null;
 	const layout = useQuestionLayout({
 		cacheId: `answered|${toolCallId ?? ""}`,
@@ -195,9 +197,9 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 
 	if (answer.dismissed) {
 		return (
-			<div className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">
-				{setLabel && <div className="mb-1">{setLabel}</div>}
-				<span className="font-medium" {...source}>{answer.questionText}</span> — skipped
+			<div className="lh-answered-card rounded-xl border p-4 text-[14.5px] text-foreground/80">
+				{setLabel && <div className="mb-1.5">{setLabel}</div>}
+				<span className="font-medium text-foreground" {...source}>{answer.questionText}</span> — skipped
 				{attemptsStrip}
 				{answer.hints?.length ? <HintsUsed hints={answer.hints} source={source} /> : null}
 			</div>
@@ -208,9 +210,9 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 	// verdict or confidence — never in the record, never on the card.
 	if (answer.aside) {
 		return (
-			<div className="rounded-xl border bg-card p-4 text-sm text-muted-foreground" data-testid="paused-card">
-				{setLabel && <div className="mb-1">{setLabel}</div>}
-				<span className="font-medium" {...source}>{answer.questionText}</span> — paused{answer.aside.role === "asked" ? ": you asked the teacher" : ""}
+			<div className="lh-answered-card rounded-xl border p-4 text-[14.5px] text-foreground/80" data-testid="paused-card">
+				{setLabel && <div className="mb-1.5">{setLabel}</div>}
+				<span className="font-medium text-foreground" {...source}>{answer.questionText}</span> — paused{answer.aside.role === "asked" ? ": you asked the teacher" : ""}
 				{answer.hints?.length ? <HintsUsed hints={answer.hints} source={source} /> : null}
 			</div>
 		);
@@ -255,6 +257,11 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 	const askInput = answer.kind === "ask" ? parseAskInput(input) : undefined;
 	const parsedDetails = askInput?.details ?? (answer.kind === "quiz" ? parseQuizInput(input)?.details : undefined);
 	const descByIndex = new Map((askInput?.options ?? []).map((o, i) => [i + 1, o.description]));
+	const cardVerdict = gaveUp
+		? "showed"
+		: (isQuiz || (isExplain && typeof answer.correct === "boolean"))
+			? (answer.dontKnow ? "dont-know" : answer.correct ? "correct" : "incorrect")
+			: undefined;
 
 	return (
 		<>
@@ -272,9 +279,10 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 		    the bottom rhythm when a row ends the card. */}
 		<div
 			ref={cardRef}
-			className="rounded-xl border bg-card p-4 text-card-foreground [&>*:last-child]:mb-0"
+			className="lh-answered-card rounded-xl border p-4 sm:p-5 text-card-foreground [&>*:last-child]:mb-0"
 			data-testid="answered-card"
 			data-question-layout={columns ? "columns" : "stacked"}
+			data-verdict={cardVerdict}
 		>
 			{/* Two columns (Adapt question layout): question left; options,
 			    confidence and the answer right, centered; everything else full
@@ -282,7 +290,7 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 			    card is exactly the stacked one. */}
 			<div className={columns ? "grid" : "contents"} style={columnStyle}>
 			<div ref={questionColRef} className={columns ? "min-w-0 [&>*:last-child]:mb-0" : "contents"}>
-			<div className="mb-1 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+			<div className="mb-2 flex items-center gap-2.5 text-[13px] font-semibold uppercase tracking-wide text-foreground/75">
 				{/* The tool's OWN name first (owner 2026-10-09): probe-phase
 			    cards label Probe/Recall — the phase boundary visible in the
 			    transcript. No `tool` on old records: kind labels as before. */}
@@ -302,13 +310,13 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 			{/* The question's attachments (owner 2026-12-02): above its text,
 			    re-rendered from the original call and the session's snapshots. */}
 			{toolCallId && <QuestionAttachmentList toolCallId={toolCallId} input={input} variant="answered" sourceMessageId={sourceMessageId} />}
-			<div ref={questionTextRef} className="mb-3 font-medium" {...source}>
+			<div ref={questionTextRef} className="mb-3.5 text-[16px] font-medium leading-[1.6] text-foreground [&_.lh-prose]:text-[16px] [&_.lh-prose]:leading-[1.6]" {...source}>
 				<ToolContentResponse>{answer.questionText}</ToolContentResponse>
 			</div>
 			{parsedDetails && (
 				// The details line, same paint as the pending dock (owner,
 				// 2026-10-12): full markdown, LaTeX included.
-				<div ref={detailsRef} className="mb-3 text-sm text-muted-foreground" {...source}>
+				<div ref={detailsRef} className="mb-3 text-[14.5px] leading-relaxed text-foreground/78" {...source}>
 					<ToolContentResponse>{parsedDetails}</ToolContentResponse>
 				</div>
 			)}
@@ -316,7 +324,7 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 			<div className={columns ? "flex min-w-0 flex-col justify-center" : "contents"}>
 
 			{((answer.options?.length ?? 0) > 0 || answer.other) && (
-				<div ref={optionsRef} className="flex flex-col gap-1.5 text-sm">
+				<div ref={optionsRef} className="flex flex-col gap-2 text-[15px]">
 					{answer.options?.map((opt) => {
 						const sel = selectedIdx.has(opt.index);
 						const key = isQuiz && correctIdx.has(opt.index);
@@ -326,16 +334,16 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 							<div
 								key={opt.index}
 								className={cn(
-									"flex items-center gap-2 rounded-lg border px-3 py-1.5",
-									sel && key && "border-success/60 bg-success/10",
-									sel && !key && isQuiz && "border-error/60 bg-error/10",
+									"flex items-center gap-2.5 rounded-lg border border-border/80 px-3.5 py-2 transition-colors",
+									sel && key && "border-success/65 bg-success/12",
+									sel && !key && isQuiz && "border-error/65 bg-error/12",
 									sel && !isQuiz && "border-primary bg-accent",
-									!sel && key && "border-success/40",
+									!sel && key && "border-success/50 bg-success/[0.05]",
 									delay !== undefined && "lh-answer-tint",
 								)}
 								style={delay !== undefined ? { "--lh-tint-delay": `${delay + 160}ms` } as CSSProperties : undefined}
 							>
-								{letter && <span data-option-letter={letter} className="w-3 shrink-0 text-center text-xs font-medium text-muted-foreground/70">{letter}</span>}
+								{letter && <span data-option-letter={letter} className="w-3.5 shrink-0 text-center text-[13px] font-semibold text-foreground/65">{letter}</span>}
 								{isQuiz && (
 									// Zapf-Dingbats-derived SVG outlines — the exact LaTeX \ding{51}/
 									// \ding{55} hand-drawn shapes (owner, round 6); see ui/glyph-mark.
@@ -351,16 +359,16 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 									>
 										{/* Owner round 8: a touch smaller than the text (size-4→size-3.5,
 											   ≈14px vs the 16px row) while centered. */}
-										{(key || sel) && <GlyphMark kind={key ? "check" : "x"} className="size-3.5" drawDelayMs={delay} />}
+										{(key || sel) && <GlyphMark kind={key ? "check" : "x"} className="size-4" drawDelayMs={delay} />}
 									</span>
 								)}
-								<span data-answered-option-label="" className={cn(!sel && "text-muted-foreground")} {...source}>
+								<span data-answered-option-label="" className={cn(sel || key ? "text-foreground" : "text-foreground/75")} {...source}>
 									<ToolContentResponse>{opt.label}</ToolContentResponse>
 									{descByIndex.get(opt.index) && (
 										// Ask-option subtext (owner, 2026-10-12): same markdown path
 										// as the pending dock — LaTeX included. Quiz options carry
 										// none (owner ruling 2026-09-26); the map stays empty for them.
-										<ToolContentResponse className="lh-prose block text-xs text-muted-foreground">
+										<ToolContentResponse className="lh-prose block text-[13.5px] text-foreground/72">
 											{descByIndex.get(opt.index)}
 										</ToolContentResponse>
 									)}
@@ -374,7 +382,7 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 					{answer.other && (
 						<div
 							data-testid="answered-other"
-							className="flex items-center gap-2 rounded-lg border border-primary bg-accent px-3 py-1.5"
+							className="flex items-center gap-2 rounded-lg border border-primary bg-accent px-3.5 py-2 text-foreground"
 						>
 							<span>“<PathText text={answer.other} />”</span>
 						</div>
@@ -384,15 +392,15 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 
 			{answer.text && (explainMark ? (
 				// A graded typed answer carries its verdict mark, like a quiz option (owner, 2026-12-05).
-				<div className="mt-2 flex items-start gap-2">
+				<div className="mt-2.5 flex items-start gap-2.5">
 					<span aria-hidden data-mark={explainMark} className={cn("flex h-[1lh] shrink-0 items-center", explainMark === "check" ? "text-success" : "text-error")}>
-						<GlyphMark kind={explainMark} className="size-3.5" drawDelayMs={fresh ? 0 : undefined} />
+						<GlyphMark kind={explainMark} className="size-4" drawDelayMs={fresh ? 0 : undefined} />
 					</span>
-					<div className="lh-prose min-w-0 whitespace-pre-wrap">{typedAnswer(answer.text)}</div>
+					<div className="lh-prose min-w-0 whitespace-pre-wrap text-[15.5px] font-medium leading-[1.6] text-foreground">{typedAnswer(answer.text)}</div>
 				</div>
-			) : <div className="lh-prose mt-2 whitespace-pre-wrap">{typedAnswer(answer.text)}</div>)}
-			{graded?.feedback && <div data-testid="grader-feedback" className="mt-1.5 text-sm text-muted-foreground" {...source}><GraderFeedback>{graded.feedback}</GraderFeedback></div>}
-			{grade && "error" in grade && <div data-testid="not-graded" className="mt-1.5 text-xs text-muted-foreground">Not graded automatically</div>}
+			) : <div className="lh-prose mt-2.5 whitespace-pre-wrap text-[15.5px] leading-[1.6] text-foreground">{typedAnswer(answer.text)}</div>)}
+			{graded?.feedback && <div data-testid="grader-feedback" className="mt-2.5 text-[14.5px] leading-[1.65] text-foreground/90" {...source}><GraderFeedback>{graded.feedback}</GraderFeedback></div>}
+			{grade && "error" in grade && <div data-testid="not-graded" className="mt-2 text-[13px] text-foreground/70">Not graded automatically</div>}
 			<SubmittedImages images={answer.images?.answer} />
 
 			{/* The confidence record (owner round 6): the slider's rail, disc
@@ -403,16 +411,16 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 			    ask never had one, and records from before the feature carry no
 			    field — nothing to show, nothing rendered. */}
 			{isQuiz && answer.confidence != null && (
-				<div className="mt-3 flex items-center gap-3" data-testid="answered-confidence">
+				<div className="mt-3.5 flex items-center gap-3" data-testid="answered-confidence">
 					<ConfidenceRail value={answer.confidence} className="min-w-0 flex-1" />
 					{/* Sized for "100%", shorter values centered (as on the question card). */}
-					<span className="w-[4ch] shrink-0 text-center font-mono text-sm tabular-nums text-muted-foreground">
+					<span className="w-[4ch] shrink-0 text-center font-mono text-[14px] tabular-nums text-foreground/80">
 						{answer.confidence}%
 					</span>
 				</div>
 			)}
 			{answer.dontKnow && isQuiz && (
-				<div className="mt-2 text-sm text-muted-foreground">Answered “I don't know”.</div>
+				<div className="mt-2.5 text-[14.5px] text-foreground/80">Answered “I don't know”.</div>
 			)}
 			</div>
 			</div>
@@ -434,29 +442,28 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 				/>
 			)}
 
-			{/* px-3→removed: card p-4 + box px-3 double-inset sat the "Why" label deeper
-			    than the option box edges (owner, round 3). Sides flush with everything
-			    else; py-2 stays for vertical air. */}
 			{isQuiz && answer.explanation && (
 				/* The TUCKED explanation — ALL questions (owner, 2026-10-07): the
 				   verdict shows, the explanation sits behind the Why toggle —
 				   viewable, never center stage, unless Appearance → Start
 				   expanded opens it. Identical to the prediction pattern it
 				   generalizes (owner, 2026-10-03). */
-				<div className="mt-2" data-testid="tucked-explanation">
+				<div className="mt-3" data-testid="tucked-explanation">
 					<button
 						type="button"
+						aria-expanded={whyOpen}
 						onClick={() => setWhyOpen((v) => !v)}
-						className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+						className="lh-disclosure-toggle -ml-1.5 inline-flex cursor-pointer select-none items-center gap-1.5 rounded-md px-1.5 py-1 text-[13.5px] font-medium text-foreground/78 hover:text-foreground"
 					>
-						{whyOpen ? "Hide why" : "Why"}
+						<ChevronRight aria-hidden className={cn("lh-chevron size-3.5 opacity-75", whyOpen && "rotate-90 opacity-100")} />
+						<span>{whyOpen ? "Hide why" : "Why"}</span>
 					</button>
 					{whyOpen && (
-						<div className="mt-1.5 rounded-lg bg-muted py-2 text-sm text-foreground/50">
-							<span className="font-medium text-muted-foreground">Why: </span>
+						<div className="lh-why-box lh-disclosure-reveal mt-2 rounded-lg px-3.5 py-2.5 text-[14.5px] leading-[1.68]">
+							<span className="font-semibold text-foreground">Why: </span>
 							{/* Keep the first paragraph beside the label, not every paragraph:
 							   later paragraphs must retain their recovered document structure. */}
-							<span {...source}><ToolContentResponse className="inline [&>p:first-child]:inline [&>p:first-child]:m-0">{answer.explanation}</ToolContentResponse></span>
+							<span {...source}><ToolContentResponse className="inline [font-size:inherit]! [line-height:inherit]! [&>p:first-child]:inline [&>p:first-child]:m-0">{answer.explanation}</ToolContentResponse></span>
 						</div>
 					)}
 				</div>
@@ -466,24 +473,26 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 			    — one field, reasoning included — shown on submit; no verdict,
 			    the model's next reply IS the grading. */}
 			{isExplain && finalAnswer && (
-				<div data-testid="numeric-reveal" className="mt-3">
-					<div className="rounded-lg bg-muted py-2 text-sm text-muted-foreground">
-						<span className="font-medium text-foreground">The answer: </span>
-						<span {...source}><ToolContentResponse className="inline [&>p:first-child]:inline [&>p:first-child]:m-0">{finalAnswer}</ToolContentResponse></span>
+				<div data-testid="numeric-reveal" className="mt-3.5">
+					<div className="lh-answer-box rounded-lg px-3.5 py-2.5 text-[15px] leading-[1.6]">
+						<span className="font-semibold text-foreground">The answer: </span>
+						<span className="font-medium text-foreground" {...source}><ToolContentResponse className="inline [font-size:inherit]! [line-height:inherit]! [&>p:first-child]:inline [&>p:first-child]:m-0">{finalAnswer}</ToolContentResponse></span>
 					</div>
 					{answer.committed && (
-						<div className="mt-2">
+						<div className="mt-2.5">
 							<button
 								type="button"
+								aria-expanded={whyOpen}
 								onClick={() => setWhyOpen((v) => !v)}
-								className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+								className="lh-disclosure-toggle -ml-1.5 inline-flex cursor-pointer select-none items-center gap-1.5 rounded-md px-1.5 py-1 text-[13.5px] font-medium text-foreground/78 hover:text-foreground"
 							>
-								{whyOpen ? "Hide why" : "Why"}
+								<ChevronRight aria-hidden className={cn("lh-chevron size-3.5 opacity-75", whyOpen && "rotate-90 opacity-100")} />
+								<span>{whyOpen ? "Hide why" : "Why"}</span>
 							</button>
 							{whyOpen && (
-								<div className="mt-1.5 rounded-lg bg-muted py-2 text-sm text-foreground/50">
-									<span className="font-medium text-muted-foreground">Why: </span>
-									<span {...source}><ToolContentResponse className="inline [&>p:first-child]:inline [&>p:first-child]:m-0">{answer.committed}</ToolContentResponse></span>
+								<div className="lh-why-box lh-disclosure-reveal mt-2 rounded-lg px-3.5 py-2.5 text-[14.5px] leading-[1.68]">
+									<span className="font-semibold text-foreground">Why: </span>
+									<span {...source}><ToolContentResponse className="inline [font-size:inherit]! [line-height:inherit]! [&>p:first-child]:inline [&>p:first-child]:m-0">{answer.committed}</ToolContentResponse></span>
 								</div>
 							)}
 						</div>
@@ -491,9 +500,9 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 				</div>
 			)}
 			{isExplain && !finalAnswer && answer.committed && (
-				<div className="mt-3 rounded-lg bg-muted py-2 text-sm text-muted-foreground">
-					<span className="font-medium text-foreground">The answer: </span>
-					<span {...source}><ToolContentResponse className="inline [&>p:first-child]:inline [&>p:first-child]:m-0">{answer.committed}</ToolContentResponse></span>
+				<div className="lh-answer-box mt-3.5 rounded-lg px-3.5 py-2.5 text-[15px] leading-[1.6]">
+					<span className="font-semibold text-foreground">The answer: </span>
+					<span {...source}><ToolContentResponse className="inline [font-size:inherit]! [line-height:inherit]! [&>p:first-child]:inline [&>p:first-child]:m-0">{answer.committed}</ToolContentResponse></span>
 				</div>
 			)}
 		</div>

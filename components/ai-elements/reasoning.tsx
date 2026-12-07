@@ -255,17 +255,17 @@ function ThinkingRow({ text }: { text: string }) {
         data-testid="thinking-row"
         aria-expanded={false}
         onClick={(event) => { setIsOpen(true); blurAfterPointerClick(event); }}
-        className="flex w-full min-w-0 cursor-pointer select-none items-center gap-2 text-left font-sans text-sm text-muted-foreground transition-colors hover:text-foreground"
+        className="lh-thinking-row-btn -mx-2 flex w-[calc(100%+1rem)] min-w-0 cursor-pointer select-none items-center gap-2 rounded-lg px-2 py-0.5 text-left font-sans text-base text-foreground/80 hover:text-foreground"
       >
         <span className="min-w-0 flex-1 truncate">
           {preview || (isStreaming ? <Shimmer duration={1}>Thinking…</Shimmer> : "Thought")}
         </span>
-        <ChevronRightIcon aria-hidden className="size-4 shrink-0 opacity-50" />
+        <ChevronRightIcon aria-hidden className="lh-chevron size-4 shrink-0 opacity-65" />
       </button>
     );
   }
   return (
-    <div className="relative font-sans text-sm">
+    <div className="lh-disclosure-reveal relative font-sans text-[14.5px] leading-relaxed">
       {/* The open thought's first line is its fold button (owner,
           2026-12-06): a click anywhere on it folds the thought back, and
           hovering lights the whole line, not only the chevron. */}
@@ -276,11 +276,11 @@ function ThinkingRow({ text }: { text: string }) {
         aria-controls={contentId}
         aria-label="Fold thinking"
         onClick={(event) => { setIsOpen(false); blurAfterPointerClick(event); }}
-        className="absolute -inset-x-1.5 top-0 z-10 flex h-[1lh] cursor-pointer items-center justify-end rounded-md px-1.5 text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground"
+        className="absolute -inset-x-1.5 top-0 z-10 flex h-[1lh] cursor-pointer items-center justify-end rounded-md px-1.5 text-foreground/75 transition-colors hover:bg-foreground/[0.07] hover:text-foreground"
       >
-        <ChevronDownIcon aria-hidden className="size-4 opacity-50" />
+        <ChevronDownIcon aria-hidden className="size-4 opacity-75" />
       </button>
-      <div id={contentId} className="pr-6 text-muted-foreground">
+      <div id={contentId} className="pr-7 text-foreground/88">
         <ThinkingMarkdown>{text}</ThinkingMarkdown>
       </div>
     </div>
