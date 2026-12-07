@@ -52,7 +52,12 @@ export type ProviderKeyInfo = AuthProviderInfo;
 interface KeysResponse {
 	keys: AuthKeyStatus[];
 	providers?: ProviderKeyInfo[];
+	/** The desktop app can copy an OpenCode Zen / Go key from the local OpenCode CLI. */
+	openCodeImport?: boolean;
 }
+
+/** OpenCode Zen and Go share this key; it is the one the import fills. */
+const OPENCODE_KEY_VAR = "OPENCODE_API_KEY";
 
 /** The custom endpoint's non-secret status (GET /api/custom-provider). */
 interface CustomStatus {
@@ -172,6 +177,7 @@ function KeyTableRow({
 	onSave,
 	onDelete,
 	onCancel,
+	onImport,
 	testid,
 }: {
 	label: string;
@@ -185,6 +191,8 @@ function KeyTableRow({
 	/** Folds the editor (owner, fix wave: the way OUT of a paste prompt
 	 *  must be visible — Cancel beside Save/Delete, not only Esc). */
 	onCancel: () => void;
+	/** Copies the key from the local OpenCode CLI (OpenCode row, desktop only). */
+	onImport?: () => Promise<string | null>;
 	testid: string;
 }) {
 	const s = useSettingsStrings();
@@ -198,6 +206,16 @@ function KeyTableRow({
 		setBusy(true);
 		setError(null);
 		const err = await onSave(value);
+		if (err) setError(err);
+		else setValue("");
+		setBusy(false);
+	}
+
+	async function importKey() {
+		if (busy || !onImport) return;
+		setBusy(true);
+		setError(null);
+		const err = await onImport();
 		if (err) setError(err);
 		else setValue("");
 		setBusy(false);
@@ -244,6 +262,17 @@ function KeyTableRow({
 					>
 						{s.save}
 					</button>
+					{onImport && (
+						<button
+							type="button"
+							onClick={() => void importKey()}
+							disabled={busy}
+							data-testid={`${testid}-import`}
+							className="shrink-0 text-xs text-foreground underline-offset-2 hover:underline disabled:text-muted-foreground/40 disabled:no-underline"
+						>
+							{busy ? s.openCodeImporting : s.openCodeImport}
+						</button>
+					)}
 					<button
 						type="button"
 						onClick={onCancel}
@@ -387,6 +416,7 @@ export function KeysSection({
 	const [statuses, setStatuses] = useState<AuthKeyStatus[] | null>(null);
 	const [providers, setProviders] = useState<ProviderKeyInfo[] | undefined>(undefined);
 	const [loading, setLoading] = useState(true);
+	const [openCodeImport, setOpenCodeImport] = useState(false);
 	/** The unfolded row (its id), null = all folded. Seeded by the
 	 *  deep-link (initialRow) and re-followed when it retargets. */
 	const [openRow, setOpenRow] = useState<string | null>(initialRow ?? null);
@@ -422,6 +452,7 @@ export function KeysSection({
 			const body = (await fetch("/api/keys").then((r) => r.json())) as KeysResponse;
 			setStatuses(body.keys ?? []);
 			if (body.providers) setProviders(body.providers);
+			setOpenCodeImport(body.openCodeImport === true);
 		} catch {
 			setStatuses([]);
 		} finally {
@@ -466,6 +497,23 @@ export function KeysSection({
 		return null;
 	}
 
+	/** Copy the Zen / Go key the local OpenCode CLI holds into the key store. */
+	async function importOpenCodeKey(): Promise<string | null> {
+		const strings = currentSettingsStrings();
+		const res = await fetch("/api/keys/opencode-import", { method: "POST" }).catch(() => null);
+		if (!res) return strings.keysSaveUnconfirmed;
+		if (!res.ok) {
+			const body = (await res.json().catch(() => null)) as { error?: unknown; code?: unknown } | null;
+			if (body?.code === "no-credential") return strings.openCodeImportNone;
+			if (body?.code === "not-found") return strings.openCodeImportNotFound;
+			if (body?.code === "failed") return strings.openCodeImportFailed;
+			return typeof body?.error === "string" ? body.error : strings.keysSaveFailed(res.status);
+		}
+		await reload();
+		notifySettingsSaved("keys");
+		return null;
+	}
+
 	async function deleteKey(id: string): Promise<string | null> {
 		const res = await fetch(`/api/keys/${id}`, { method: "DELETE" }).catch(() => null);
 		if (!res) return currentSettingsStrings().keysDeleteUnconfirmed;
@@ -495,6 +543,15 @@ export function KeysSection({
 
 	const { providerRows, toolRows, unknownRows, addable } = classifyKeys(statuses, providers);
 
+	async function importNewProvider(p: ProviderKeyInfo) {
+		const err = await importOpenCodeKey();
+		if (err) setAddError(err);
+		else {
+			discardProviderEditor(p.id);
+			setAddError(null);
+		}
+	}
+
 	async function saveNewProvider(p: ProviderKeyInfo, value: string) {
 		const err = await saveKey(p.envVar, value);
 		if (err) setAddError(err);
@@ -522,6 +579,11 @@ export function KeysSection({
 						}}
 						onCancel={() => setOpenRow(null)}
 						onDelete={() => deleteKey(status.id)}
+						onImport={openCodeImport && status.id === OPENCODE_KEY_VAR ? async () => {
+							const err = await importOpenCodeKey();
+							if (!err) setOpenRow(null);
+							return err;
+						} : undefined}
 						testid={`key-${status.id.toLowerCase()}`}
 					/>
 				))}
@@ -582,7 +644,7 @@ export function KeysSection({
 						style={{ display: adding?.id === provider.id ? undefined : "none" }}
 						className="flex items-center gap-2 rounded-sm px-1 py-1.5" data-testid={`key-${provider.id}-editor`}>
 						<span className="shrink-0 font-prose text-sm text-foreground">{provider.label}</span>
-						<AddProviderEditor provider={provider} active={adding?.id === provider.id} onSave={(v) => void saveNewProvider(provider, v)} onCancel={() => discardProviderEditor(provider.id)} error={addError} />
+						<AddProviderEditor provider={provider} active={adding?.id === provider.id} onSave={(v) => void saveNewProvider(provider, v)} onImport={openCodeImport && provider.envVar === OPENCODE_KEY_VAR ? () => importNewProvider(provider) : undefined} onCancel={() => discardProviderEditor(provider.id)} error={addError} />
 					</div>
 				))}
 				{unknownRows.length > 0 && <div data-testid="group-unknown-keys">
@@ -635,17 +697,21 @@ function AddProviderEditor({
 	provider,
 	active,
 	onSave,
+	onImport,
 	onCancel,
 	error,
 }: {
 	provider: ProviderKeyInfo;
 	active: boolean;
 	onSave: (value: string) => void;
+	/** Copies the key from the local OpenCode CLI (OpenCode Zen / Go, desktop only). */
+	onImport?: () => Promise<void>;
 	onCancel: () => void;
 	error: string | null;
 }) {
 	const s = useSettingsStrings();
 	const [value, setValue] = useState("");
+	const [importing, setImporting] = useState(false);
 	const inputRef = useRef<HTMLInputElement>(null);
 	const interactions = useInteractionLayers();
 	useEffect(() => {
@@ -676,6 +742,21 @@ function AddProviderEditor({
 			>
 				{s.save}
 			</button>
+			{onImport && (
+				<button
+					type="button"
+					onClick={() => {
+						if (importing) return;
+						setImporting(true);
+						void onImport().finally(() => setImporting(false));
+					}}
+					disabled={importing}
+					data-testid={`key-${provider.id}-import`}
+					className="shrink-0 text-xs text-foreground underline-offset-2 hover:underline disabled:text-muted-foreground/40 disabled:no-underline"
+				>
+					{importing ? s.openCodeImporting : s.openCodeImport}
+				</button>
+			)}
 			<button
 				type="button"
 				onClick={onCancel}

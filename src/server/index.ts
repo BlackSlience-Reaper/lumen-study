@@ -46,6 +46,7 @@ export { effectivePromptSegments, allSegmentPaths, readPromptOverride } from "..
 // Importing this module runs the idempotent boot fill-gap — every consumer
 // keeps its plain process.env reads (that seam is the point).
 export * from "./keys.ts";
+export { openCodeImportAvailable, openCodeImportResponse } from "./opencode-import.ts";
 export * from "./search.ts";
 export { authStore, AuthStorageError } from "../store/auth.ts";
 export * from "./settings-body.ts";

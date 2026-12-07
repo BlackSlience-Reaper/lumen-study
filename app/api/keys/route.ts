@@ -16,11 +16,14 @@
  * value comes from the environment (dev .env.local / launch env) or the
  * file, and `shadowedByEnv` explains why a saved key is not the live one
  * (env always wins).
+ *
+ * `openCodeImport` is true when the desktop app can copy an OpenCode Zen / Go
+ * key from the local OpenCode CLI (POST /api/keys/opencode-import).
  */
-import { keyStatuses, providerKeyList } from "@/src/server";
+import { keyStatuses, openCodeImportAvailable, providerKeyList } from "@/src/server";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-	return Response.json({ keys: keyStatuses(), providers: providerKeyList() });
+	return Response.json({ keys: keyStatuses(), providers: providerKeyList(), openCodeImport: openCodeImportAvailable() });
 }
