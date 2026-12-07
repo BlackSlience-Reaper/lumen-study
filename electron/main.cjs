@@ -24,7 +24,7 @@
  *     would shadow every settings-page key change until restart.
  */
 
-const { app, BrowserWindow, Menu, Notification, ipcMain, nativeTheme, session, shell, dialog } = require("electron");
+const { app, BrowserWindow, Menu, Notification, ipcMain, nativeTheme, net: electronNet, powerMonitor, session, shell, dialog } = require("electron");
 const { pickAttachmentPath } = require("./attachment-picker.cjs");
 const { createChatGPT, fileStore } = require("./chatgpt.cjs");
 const { attachChatGPTChild, trustedSender, chatGPTControl } = require("./chatgpt-ipc.cjs");
@@ -32,9 +32,12 @@ const { createSubscriptions, loadSubscriptionSDK } = require("./subscriptions.cj
 const { attachSubscriptionChild, subscriptionControl } = require("./subscription-ipc.cjs");
 const { desktopAPIHeaders } = require("./desktop-api.cjs");
 const { openWebSubscriptionBrowser } = require("./web-subscription-browser.cjs");
-const { createAttention } = require("./attention.cjs");
+const { createAttention, attentionSettings } = require("./attention.cjs");
+const { createHubClient, gateApplies, hubUrlEnv, hubBaseUrl, SESSION_FILE } = require("./hub-auth.cjs");
+const { createHubGate, callbackPage } = require("./hub-gate.cjs");
 const { randomBytes } = require("node:crypto");
 const { spawn } = require("node:child_process");
+const os = require("node:os");
 const fs = require("node:fs");
 const http = require("node:http");
 const net = require("node:net");
@@ -176,6 +179,8 @@ let subscriptionChild = null;
 let desktopAPISecret = null;
 let reopenWindow = null;
 const trustedAppWindows = new Set();
+// The Lumen Hub admission gate — official release builds only (createHubGateIfApplies).
+let hubGate = null;
 
 /** The settings.json general section — the same data directory the
  * packaged server uses; re-read per use so a saved toggle needs no restart. */
@@ -737,6 +742,62 @@ function installMenu() {
 	Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
+/** The display language of shell-owned text: settings.json's general
+ * language, else the system's (attention.cjs's rule). */
+function shellLanguage() {
+	return attentionSettings(readGeneralSettings(), app.getLocale()).language;
+}
+
+/* ── Lumen Hub admission (spec v2 §2.5–2.6, owner 2026-12-07) ─────────────
+ * Official release builds (packaged, not lhLocalBuild, not the dev shell)
+ * must be signed in to Lumen Hub and admitted before the main window opens;
+ * LH_HUB_GATE=1 forces the gate on in any build, LH_HUB_URL points it at
+ * another Hub everywhere except an official release (hubUrlEnv). Protocol: hub-auth.cjs; window: hub-gate.cjs. Every Hub call
+ * goes through Electron's net.fetch, which follows the system proxy. */
+function createHubGateIfApplies(devUrl) {
+	if (!gateApplies({ devUrl, isPackaged: app.isPackaged, localBuild: isLocalForkBuild(), env: process.env })) return null;
+	let hubUrl;
+	try {
+		const env = hubUrlEnv({ devUrl, isPackaged: app.isPackaged, localBuild: isLocalForkBuild(), env: process.env });
+		hubUrl = hubBaseUrl(env, require("../package.json").lumenHubUrl);
+	} catch (err) {
+		// A bad override must not open the app ungated: fall back to the default.
+		log(`hub: ${err?.message ?? err}; using the built-in Hub URL`);
+		hubUrl = hubBaseUrl({}, require("../package.json").lumenHubUrl);
+	}
+	log(`hub: admission gate on (${hubUrl})`);
+	const client = createHubClient({
+		fetch: (target, init) => electronNet.fetch(target, init),
+		hubUrl,
+		file: path.join(app.getPath("userData"), SESSION_FILE),
+		openExternal: (target) => shell.openExternal(target),
+		hostname: os.hostname(),
+		platform: process.platform,
+		appVersion: app.getVersion(),
+		callbackPage: (kind) => callbackPage(shellLanguage(), kind),
+		log,
+	});
+	return createHubGate({
+		client, hubUrl, productName: PRODUCT_NAME, platform: process.platform,
+		BrowserWindow, ipcMain, session, powerMonitor, dialog,
+		openExternal: (target) => openExternalLink(target),
+		language: shellLanguage,
+		appearance: () => appearance,
+		chromeColors,
+		log,
+		quit: () => app.quit(),
+		reopenMain: () => reopenWindow?.(),
+		closeMainWindows: () => {
+			for (const win of [...trustedAppWindows]) {
+				if (win.isDestroyed()) continue;
+				win.close();
+				// A vetoed close must not leave the app reachable.
+				setTimeout(() => { if (!win.isDestroyed()) win.destroy(); }, 2000);
+			}
+		},
+	});
+}
+
 async function main() {
 	app.on("window-all-closed", () => {
 		chatgpt?.pause();
@@ -764,6 +825,22 @@ async function main() {
 	// spawn, no packaging, full HMR. The rest of this shell still applies
 	// (guards, menu, single instance).
 	const devUrl = process.env.LH_DEV_URL;
+	// Lumen Hub admission runs first. With no stored sign-in nothing else
+	// starts — no server, no learning data — until the gate admits this
+	// install; a stored sign-in is re-checked while the server starts, and the
+	// main window still waits for the verdict.
+	hubGate = createHubGateIfApplies(devUrl);
+	let admission = null;
+	if (hubGate) {
+		await hubGate.ready();
+		const pending = hubGate.admit();
+		admission = pending.catch((err) => {
+			log(`hub: admission failed: ${err?.stack ?? err}`);
+			app.quit();
+			return new Promise(() => {}); // never opens the app
+		});
+		if (!hubGate.signedInAtLaunch()) await admission;
+	}
 	const url = devUrl ?? `http://127.0.0.1:${await freePort()}`;
 	if (!devUrl) {
 		desktopAPISecret = randomBytes(32).toString("hex");
@@ -815,6 +892,8 @@ async function main() {
 			app.removeListener("before-quit", cancelStartup);
 		}
 	}
+	// The main window opens only for an admitted install.
+	if (admission) await admission;
 
 	// Renderer controls contain no token/URL/code operation. The separate server
 	// child is the only recipient of credential leases over inherited IPC.
@@ -844,6 +923,19 @@ async function main() {
 	ipcMain.handle("lh:attachment:pick", (event, mode) => pickAttachmentPath(event, mode, {
 		BrowserWindow, dialog, trustedAppWindows, origin: new URL(url).origin,
 	}));
+
+	// The account menu's Lumen Hub row: the signed-in name, and sign-out.
+	// Both null/false whenever the gate does not apply (dev, local builds).
+	ipcMain.handle("lh:hub:account", (event) => {
+		if (!trustedAppWindows.has(BrowserWindow.fromWebContents(event.sender)) || !trustedSender(event, new URL(url).origin, BrowserWindow)) throw new Error("Untrusted desktop request.");
+		const account = hubGate?.account();
+		return account ? { name: account.name ?? null, email: account.email ?? null } : null;
+	});
+	ipcMain.handle("lh:hub:sign-out", async (event) => {
+		if (!trustedAppWindows.has(BrowserWindow.fromWebContents(event.sender)) || !trustedSender(event, new URL(url).origin, BrowserWindow)) throw new Error("Untrusted desktop request.");
+		if (!hubGate) return false;
+		return hubGate.signOutFromApp(BrowserWindow.fromWebContents(event.sender));
+	});
 
 	installMenu();
 
@@ -893,7 +985,11 @@ async function main() {
 		nativeTheme.themeSource = themeSourceFor(appearance.mode);
 		for (const win of BrowserWindow.getAllWindows()) applyChrome(win);
 	});
-	reopenWindow = () => { chatgpt?.resume(); subscriptions?.resume(); return createWindow(url); };
+	reopenWindow = () => {
+		// Never around the gate: a locked app shows the gate instead.
+		if (hubGate?.locked()) return hubGate.show();
+		chatgpt?.resume(); subscriptions?.resume(); return createWindow(url);
+	};
 	app.on("activate", () => {
 		if (BrowserWindow.getAllWindows().length === 0) reopenWindow();
 	});
@@ -909,6 +1005,10 @@ async function main() {
 		ipcMain.handle("lh:startup-message:dismiss", (event, id) => !!messages && fromFirstWindow(event) && messages.dismiss(id));
 	});
 	log(`window open: ${url}`);
+	if (hubGate) {
+		hubGate.dismiss();
+		hubGate.startPeriodic();
+	}
 	// Startup + 24h checks stay main-owned and read the current preference.
 	// No renderer subscription is required; late loads retrieve the snapshot.
 	if (autoUpdater) {

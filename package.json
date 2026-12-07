@@ -13,6 +13,7 @@
 		}
 	],
 	"homepage": "https://github.com/BlackSlience-Reaper/lumen-study",
+	"lumenHubUrl": "https://hub.lumenstudy.dpdns.org",
 	"desktopName": "lumen-study.desktop",
 	"description": "An agent harness for learning: adaptive teaching, practice, and a persistent knowledge graph.",
 	"type": "module",

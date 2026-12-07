@@ -5,10 +5,14 @@
  * modelled on Claude's): avatar + name + the main model's plan; a click
  * opens a menu above it — Settings, Usage, Language ▸, Edit profile,
  * Keyboard shortcuts. Replaces the plain "Settings" row.
+ *
+ * Official desktop builds add the Lumen Hub account at the bottom (owner
+ * 2026-12-07): who is signed in, and Sign out (the main process confirms,
+ * then returns the app to its sign-in gate).
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckIcon, ChevronRightIcon, CircleGaugeIcon, GlobeIcon, KeyboardIcon, SettingsIcon, UserRoundPenIcon } from "lucide-react";
+import { CheckIcon, ChevronRightIcon, CircleGaugeIcon, GlobeIcon, KeyboardIcon, LogOutIcon, SettingsIcon, UserRoundPenIcon } from "lucide-react";
 import type { AppLanguage, ClaudeCodeAuthStatus } from "@/src/core";
 import { bindingForAction, formatBinding } from "@/src/core";
 import { MenuShell } from "@/components/menu-shell";
@@ -32,6 +36,8 @@ const STRINGS = {
 		editProfile: "Edit profile",
 		shortcuts: "Keyboard shortcuts",
 		languageFailed: "The language could not be saved.",
+		hubAccount: "Lumen Hub: {name}",
+		hubSignOut: "Sign out",
 	},
 	zh: {
 		account: "账户",
@@ -45,10 +51,26 @@ const STRINGS = {
 		editProfile: "编辑个人资料",
 		shortcuts: "快捷键",
 		languageFailed: "语言没能保存。",
+		hubAccount: "Lumen Hub：{name}",
+		hubSignOut: "退出登录",
 	},
 } satisfies Record<AppLanguage, Record<string, string>>;
 
 const ITEM = "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm text-foreground transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none";
+
+/** The Lumen Hub account of an official desktop build, re-read whenever the
+ *  menu opens; null in the browser, dev and local builds. */
+function useHubAccount(open: boolean): string | null {
+	const [account, setAccount] = useState<string | null>(null);
+	useEffect(() => {
+		const bridge = typeof window === "undefined" ? undefined : window.lh?.hubAccount;
+		if (!bridge || !open) return;
+		let live = true;
+		bridge.get().then((value) => { if (live) setAccount(value ? value.name ?? value.email ?? "" : null); }).catch(() => { if (live) setAccount(null); });
+		return () => { live = false; };
+	}, [open]);
+	return account;
+}
 
 /** "plus" → "Plus", "pro" → "Pro". */
 function planWord(plan: string): string {
@@ -97,6 +119,7 @@ export function AccountMenu() {
 	const [languageOpen, setLanguageOpen] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const close = useCallback(() => { setOpen(false); setLanguageOpen(false); }, []);
+	const hubAccount = useHubAccount(open);
 
 	// Any pointerdown outside the menu (and its trigger) closes it.
 	useEffect(() => {
@@ -188,6 +211,14 @@ export function AccountMenu() {
 						<KeyboardIcon className="size-4 text-muted-foreground" />
 						<span className="flex-1">{t.shortcuts}</span>
 					</button>
+					{hubAccount !== null && <>
+						<div role="separator" className="my-1 border-t border-border" />
+						{hubAccount && <div data-testid="account-hub-name" className="truncate px-2.5 pt-0.5 pb-1 text-xs text-muted-foreground">{t.hubAccount.replace("{name}", hubAccount)}</div>}
+						<button type="button" role="menuitem" data-testid="account-hub-sign-out" className={ITEM} onClick={() => { close(); void window.lh?.hubAccount?.signOut().catch(() => {}); }}>
+							<LogOutIcon className="size-4 text-muted-foreground" />
+							<span className="flex-1">{t.hubSignOut}</span>
+						</button>
+					</>}
 				</div>
 			</MenuShell>
 		)}

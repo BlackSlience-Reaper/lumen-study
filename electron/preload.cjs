@@ -30,6 +30,11 @@
  *   window.lh.onOpenChat(cb) — a clicked desktop notification (attention
  *   wave, 2026-12-06) asks to open its session; buffered like onOpenSettings.
  *
+ *   window.lh.hubAccount — the Lumen Hub sign-in (owner, 2026-12-07):
+ *   get() resolves { name, email } or null (always null where the
+ *   admission gate does not apply); signOut() asks to confirm, revokes and
+ *   returns the app to the sign-in gate.
+ *
  *   window.lh.setAppearance(a) — the active theme's { mode, background }
  *   (theme wave, 2026-11-04): main sets nativeTheme.themeSource and
  *   repaints the native window background / control overlay to match.
@@ -94,6 +99,10 @@ contextBridge.exposeInMainWorld("lh", {
 			ipcRenderer.on("lh:subscriptions:changed", listener);
 			return () => ipcRenderer.removeListener("lh:subscriptions:changed", listener);
 		},
+	},
+	hubAccount: {
+		get: () => ipcRenderer.invoke("lh:hub:account"),
+		signOut: () => ipcRenderer.invoke("lh:hub:sign-out"),
 	},
 	expandWindow: () => ipcRenderer.send("lh:expand-window"),
 	setAppearance: (a) => ipcRenderer.send("lh:appearance", a),

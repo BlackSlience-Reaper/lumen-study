@@ -95,6 +95,11 @@ declare global {
 			openSubscriptionBrowser?: (action: string) => Promise<void>;
 			chatgpt?: ChatGPTControlBridge;
 			subscriptions?: NativeSubscriptionControlBridge;
+			/** Lumen Hub sign-in of official desktop builds; get() is null elsewhere. */
+			hubAccount?: {
+				get: () => Promise<{ name: string | null; email: string | null } | null>;
+				signOut: () => Promise<boolean>;
+			};
 			expandWindow: () => void;
 			/** Native chrome follows the active theme (theme wave): main sets
 			 *  themeSource and repaints the window background / overlay. */
