@@ -7,7 +7,6 @@ const STRINGS = {
 		reason: "To keep accounts secure, Lumen Study needs you to sign in with a Lumen Hub account.",
 		checking: "Verifying your account…",
 		signIn: "Sign in in browser",
-		providers: "Google and GitHub may need a proxy on mainland China networks; Linux.do works directly.",
 		waitingTitle: "Continue in your browser",
 		waitingBody: "Finish signing in on the page that just opened, then come back here.",
 		cancel: "Cancel",
@@ -23,7 +22,6 @@ const STRINGS = {
 		appeal: "If you think this is a mistake, contact the Lumen Hub administrators through the Hub website to appeal. Your learning data stays on this computer.",
 		checkAgain: "Check again",
 		signOut: "Sign out",
-		privacyText: "Signing in records this device's name, system and app version to protect accounts.",
 		privacy: "Privacy",
 		errors: {
 			unreachable: "Can't reach Lumen Hub. Check your network or proxy, then try again.",
@@ -37,7 +35,6 @@ const STRINGS = {
 		reason: "为保障账号安全，使用 Lumen Study 需要登录 Lumen Hub 账号。",
 		checking: "正在验证账号…",
 		signIn: "在浏览器中登录",
-		providers: "国内网络下 Google、GitHub 可能需要代理；Linux.do 可直接使用。",
 		waitingTitle: "请在浏览器中继续",
 		waitingBody: "在刚打开的页面完成登录后，回到这里。",
 		cancel: "取消",
@@ -53,7 +50,6 @@ const STRINGS = {
 		appeal: "如有异议，请通过 Lumen Hub 网站联系管理员申诉。学习数据仍保留在这台电脑上。",
 		checkAgain: "重新检查",
 		signOut: "退出登录",
-		privacyText: "登录会记录本设备的名称、系统和客户端版本，用于账号安全。",
 		privacy: "隐私说明",
 		errors: {
 			unreachable: "无法连接 Lumen Hub，请检查网络或代理后重试。",
@@ -91,7 +87,6 @@ function render(state) {
 	text("reason", t.reason);
 	text("checking-text", t.checking);
 	text("sign-in", t.signIn);
-	text("providers", t.providers);
 	text("waiting-title", t.waitingTitle);
 	text("waiting-body", t.waitingBody);
 	text("cancel", t.cancel);
@@ -103,7 +98,6 @@ function render(state) {
 	text("banned-appeal", t.appeal);
 	text("retry-banned", t.checkAgain);
 	text("sign-out", t.signOut);
-	text("privacy-text", t.privacyText);
 	text("privacy", t.privacy);
 
 	const screen = ["checking", "signin", "waiting", "offline", "banned"].includes(state.screen) ? state.screen : "checking";
