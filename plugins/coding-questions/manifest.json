@@ -1,0 +1,17 @@
+{
+  "apiVersion": 1,
+  "id": "coding-questions",
+  "name": "Coding questions",
+  "version": "0.1.0",
+  "minAppVersion": "0.4.1",
+  "description": "Teaching questions and coding practice with syntax highlighting and automatic tests using your installed tools. Runs local code with your user permissions; not sandboxed.",
+  "main": "main.js",
+  "backend": "backend.cjs",
+  "styles": "styles.css",
+  "i18n": {
+    "zh": {
+      "name": "编程题",
+      "description": "教学题和编程练习，带语法高亮，并用你本机安装的工具自动跑测试。会以你的用户权限运行本地代码，没有沙箱隔离。"
+    }
+  }
+}

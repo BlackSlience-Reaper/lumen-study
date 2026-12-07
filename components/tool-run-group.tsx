@@ -1,0 +1,181 @@
+"use client";
+
+import { Fragment, useContext, useEffect, useState, type ReactNode } from "react";
+import { ChevronRight } from "lucide-react";
+import { WorkingDots } from "@/components/working-status-line";
+import { Shimmer } from "@/components/ai-elements/shimmer";
+import { blurAfterPointerClick } from "@/components/focus-hygiene";
+import { JobsContext } from "@/components/jobs-context";
+import { usePlugins } from "@/components/plugins";
+import { reservedToolRendererNames } from "@/components/plugin-renderers";
+import type { LhViewPart } from "@/src/core";
+import { InToolRunGroupContext } from "@/components/thinking-preview";
+import { displayOrder, formatElapsed, groupToolRuns, isRunningGroup, liveActionText, pluginCallDispatched, runDurationMs, runRoles, runSummary, stepsSuffix, type RunCheck, type RunContext, type RunSummary, type Verdict } from "@/components/tool-run-groups";
+
+/** The time since `since` (ms), ticking each second. */
+function Elapsed({ since }: { since: number }) {
+	const [now, setNow] = useState(() => Date.now());
+	useEffect(() => {
+		const timer = setInterval(() => setNow(Date.now()), 1000);
+		return () => clearInterval(timer);
+	}, []);
+	return <span data-testid="tool-run-elapsed" className="shrink-0 tabular-nums">{formatElapsed(now - since)}</span>;
+}
+
+/** Results in color (owner, 2026-12-06): correct green, incorrect red,
+ *  didn't know yellow; the rest stay muted. */
+const VERDICT_COLORS: Partial<Record<Verdict, string>> = {
+	correct: "var(--lh-success)",
+	incorrect: "var(--lh-error)",
+	"didn't know": "var(--lh-warning)",
+};
+
+/** "Thought, asked (1 correct, 1 incorrect) +1 in 5 steps", results colored;
+ *  "in N steps" only for two or more tool calls (stepsSuffix). */
+function SummaryWords({ summary }: { summary: RunSummary }) {
+	const { verbs, more, steps } = summary;
+	if (steps === 0) return null;
+	return (
+		<span data-testid="tool-run-summary" className="min-w-0 truncate">
+			{verbs.map(({ verb, verdicts }, index) => (
+				<Fragment key={verb}>
+					{index > 0 && ", "}
+					{index === 0 ? verb.charAt(0).toUpperCase() + verb.slice(1) : verb}
+					{verdicts?.length ? <> ({verdicts.map(({ verdict, count }, i) => (
+						<Fragment key={verdict}>
+							{i > 0 && ", "}
+							<span style={VERDICT_COLORS[verdict] ? { color: VERDICT_COLORS[verdict] } : undefined}>{count} {verdict}</span>
+						</Fragment>
+					))})</> : null}
+				</Fragment>
+			))}
+			{more > 0 && ` +${more}`}
+			{stepsSuffix(summary)}
+		</span>
+	);
+}
+
+/** One rendered row of a group, in its own cell; its own outer margins go. */
+export interface RunRowCell {
+	index: number;
+	content: ReactNode;
+}
+
+/** One collapsed group: the summary row and, once done, the teacher's own
+ *  time; open, every row flat in one rounded box with a hairline between
+ *  rows, each with its own fold, like Claude's (owner, 2026-12-06: no second
+ *  level of folding per agent step). Always starts collapsed. While it is the turn's live
+ *  tail the header is the working status line's clay "···", the newest
+ *  action in progress and the turn's time ("··· Reading notes.md 1m 12s"),
+ *  like Claude's: it is then the one live row, on the same clock as the
+ *  status line it stands in for, and still opens the rows. */
+export function ToolRunGroup({ summary, live, liveText: action, startedAt, durationMs, children }: {
+	summary: RunSummary;
+	/** The group is the turn's live tail. */
+	live: boolean;
+	/** The live header: the newest action in progress (liveActionText). */
+	liveText?: string;
+	/** When the turn started (ms): the live timer counts from it. */
+	startedAt?: number;
+	/** The teacher's own time on the finished group. */
+	durationMs?: number;
+	children: ReactNode;
+}) {
+	const [open, setOpen] = useState(false);
+	const liveText = live ? action || "Thinking" : "";
+	return (
+		<div data-testid="tool-run-group" className="my-1 w-full max-w-3xl">
+			<button
+				type="button"
+				aria-expanded={open}
+				onClick={(event) => { setOpen((v) => !v); blurAfterPointerClick(event); }}
+				className="flex w-full min-w-0 cursor-pointer select-none items-center gap-2 text-left text-sm text-muted-foreground transition-colors hover:text-foreground"
+			>
+				{live ? <>
+					<WorkingDots />
+					{/* A slow, narrow shimmer (owner, 2026-12-05: the fast wide one was too strong). */}
+					<Shimmer duration={3} spread={0.4} className="min-w-0 truncate text-sm">{liveText}</Shimmer>
+					{startedAt !== undefined && <Elapsed since={startedAt} />}
+				</> : <>
+					<SummaryWords summary={summary} />
+					{summary.steps > 0 && durationMs !== undefined && <span data-testid="tool-run-duration" className="shrink-0 tabular-nums">{formatElapsed(durationMs)}</span>}
+				</>}
+				<ChevronRight aria-hidden className={`size-3 shrink-0 opacity-50 transition-transform ${open ? "rotate-90" : ""}`} />
+			</button>
+			{/* A row that renders nothing is an empty wrapper: hidden, and no
+			    hairline for it (only a shown row after a shown row gets one). */}
+			{open && (
+				<div data-testid="tool-run-rows" className="mt-2 overflow-hidden rounded-xl border border-border [&>:not(:empty)~:not(:empty)]:border-t [&>:not(:empty)~:not(:empty)]:border-border">
+					<InToolRunGroupContext.Provider value={true}>{children}</InToolRunGroupContext.Provider>
+				</div>
+			)}
+		</div>
+	);
+}
+
+/** What the grouping reads from the plugins and the jobs; the rest of a
+ *  RunContext comes from the message. */
+export function useRunContextBase(): Pick<RunContext, "reserved" | "customRenderers" | "dispatched"> {
+	const { snapshot } = usePlugins();
+	const jobs = useContext(JobsContext);
+	return {
+		reserved: new Set(reservedToolRendererNames()),
+		customRenderers: new Set(snapshot.toolRenderers.map((entry) => entry.renderer.toolName)),
+		dispatched: (part) => pluginCallDispatched(part, jobs),
+	};
+}
+
+/** A teacher message's rows with its working runs folded into groups.
+ *  `rows` is chat.tsx's own rendering of each part, index-aligned with
+ *  `parts`; `renderChecks` draws the teaching-assistant checks placed at a
+ *  boundary (parts.length: the turn's end). */
+export function ToolRunRows({ parts, rows, live, turnStartedAt, stepTime, stepCarries, sideOnly, checksAt, renderChecks, malformed, laterQuestion }: {
+	parts: readonly LhViewPart[];
+	rows: readonly ReactNode[];
+	/** This message is the turn still streaming. */
+	live: boolean;
+	/** When the turn started (ms): a running group's timer counts from it,
+	 *  the working status line's clock (owner, 2026-12-06). */
+	turnStartedAt?: number;
+	/** A saved message's step: once done, how long it took (ms). */
+	stepTime?: (messageId: string) => { durationMs?: number } | undefined;
+	stepCarries: RunContext["stepCarries"];
+	sideOnly?: RunContext["sideOnly"];
+	checksAt: (index: number) => readonly RunCheck[] | undefined;
+	renderChecks: (index: number) => ReactNode;
+	malformed: RunContext["malformed"];
+	/** A later message holds an answered question (laterQuestionFlags). */
+	laterQuestion: boolean;
+}) {
+	const ctx: RunContext = {
+		...useRunContextBase(),
+		stepCarries, sideOnly, checksAt, malformed, laterQuestion, live,
+	};
+	const roles = runRoles(parts, ctx);
+	const end = parts.length;
+	// Outside a group: the part as chat renders it; the turn's end is its checks.
+	const single = (index: number) => index === end
+		? <Fragment key="end-checks">{renderChecks(end)}</Fragment>
+		: rows[index];
+	const item = (index: number) => ({ role: roles[index]!, part: parts[index], checks: roles[index] === "check" ? checksAt(index) : undefined });
+	// A boundary inside a group is just its checks: the step hairlines go,
+	// the rows stack as one list.
+	const cell = (index: number): RunRowCell => ({
+		index,
+		content: index === end || parts[index]!.type === "step-start"
+			? (roles[index] === "check" ? renderChecks(index) : null)
+			: rows[index],
+	});
+	return <>{groupToolRuns(roles, displayOrder(parts, roles)).map((row) => {
+		if (row.kind === "part") return single(row.index);
+		const running = isRunningGroup(row, parts, live);
+		return (
+			<ToolRunGroup key={`run-${row.indices[0]}`} live={running} summary={runSummary(row.indices.map(item))}
+				liveText={running ? liveActionText(row.indices.map((index) => ({ ...item(index), index }))) : undefined}
+				durationMs={running || row.indices.some((index) => roles[index] === "asking") ? undefined : runDurationMs(parts, row.indices, (id) => stepTime?.(id)?.durationMs)}
+				startedAt={running ? turnStartedAt : undefined}>
+				{row.indices.map(cell).map(({ index, content }) => content == null ? null : <div key={`row-${index}`} className="px-3 py-2 empty:hidden *:my-0">{content}</div>)}
+			</ToolRunGroup>
+		);
+	})}</>;
+}

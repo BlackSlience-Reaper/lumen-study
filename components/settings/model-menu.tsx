@@ -1,0 +1,293 @@
+"use client";
+/**
+ * The model menu (extracted 2026-09-20 from model-picker.tsx, owner ask:
+ * the agent settings' role selects use the EXACT same dropdown as the
+ * chat model selector — same look, same machine). The fuzzy search +
+ * arrow-walk + Enter pick machine lives here once; each mount owns only
+ * the popover shell (positioning, outside-click, Esc — the chat control
+ * opens UP from the bottom bar, the settings rows open DOWN inside the
+ * dialog).
+ *
+ * Keyboard machine (owner polish, 2026-09-17): focus STAYS in the search
+ * field — ↑/↓ walk the filtered results (clamped, no wrap), Enter picks
+ * the walked row (or the first result when nothing is walked).
+ * stopPropagation keeps these keys out of every other listener while the
+ * menu is open.
+ */
+
+import { useEffect, useRef, useState } from "react";
+import type { ModelCatalogEntry } from "@/src/core";
+import { CLAUDE_CODE_ROUTED_PROVIDER, CUSTOM_PROVIDER, fuzzyScore, subscriptionLabel } from "@/src/core";
+import { formatTokens, shortModelName } from "@/components/usage-format";
+import { THINKING_LABEL } from "@/components/thinking-default";
+import { MenuRowHint } from "@/components/menu-row-hint";
+import { EFFORT_HINTS } from "@/components/model-hints";
+import { shortlistKey, useModelShortlist } from "@/components/model-shortlist";
+import { SearchMenuList } from "./search-menu-list";
+import { useSettingsStrings, type SettingsStrings } from "./strings";
+
+function priceLabel(cost: ModelCatalogEntry["cost"], s: SettingsStrings): string {
+	if (!cost) return s.modelUnpriced;
+	const fmt = (n: number) => `$${n < 1 ? n.toFixed(2).replace(/0$/, "") : n.toFixed(2)}`;
+	return `${fmt(cost.input)}/${fmt(cost.output)}`;
+}
+
+/** The model dropdown body — fuzzy search + ranked list. `models ===
+ *  undefined` is the catalog-loading state; an empty result list gets
+ *  its own quiet line. */
+export function ModelMenuList({
+	models,
+	effectiveId,
+	effectiveProvider,
+	onPick,
+	footer,
+	vision,
+}: {
+	/** The full catalog — undefined while it loads. */
+	models: ModelCatalogEntry[] | undefined;
+	/** Currently effective id (the row gets the quiet highlight). */
+	effectiveId: string | undefined;
+	/** The effective id's provider (model-slots wave: the catalog
+	 *  federates multiple providers and ids can collide across them —
+	 *  the highlight must match BOTH coordinates or it lands on the
+	 *  wrong row). */
+	effectiveProvider?: string;
+	/** Receives the chosen entry. */
+	onPick: (entry: ModelCatalogEntry) => void;
+	/** Quiet footer note under the list (context-specific). */
+	footer?: string;
+	/** Vision slot: only image-capable models are selectable — plus every
+	 *  custom-endpoint model, whose capability the endpoint may not report.
+	 *  Image-capable ones float to the top. */
+	vision?: boolean;
+}) {
+	const s = useSettingsStrings();
+	// Vision slot: built-ins must report image input; custom-endpoint models
+	// stay selectable (the endpoint may not report a modality). Image-capable
+	// ones float to the top of the list.
+	const visionItems = vision
+		? models?.filter((m) => m.input.includes("image") || m.provider === CUSTOM_PROVIDER.id)
+		: models;
+	// The shortlist: ticked models are all the menu lists until the user
+	// searches or asks for everything. The ticks as they stood when this menu
+	// opened decide the order and stay listed, so rows neither jump nor vanish
+	// while ticking; the next opening starts from the saved ticks. The saved
+	// ticks are read from the settings record on a window's first opening —
+	// until they are known the menu is loading, like a catalog still on its way.
+	const { shortlist, toggle } = useModelShortlist();
+	const [openedWith, setOpenedWith] = useState(shortlist);
+	if (openedWith === undefined && shortlist) setOpenedWith(shortlist);
+	const items = openedWith && shortlist ? visionItems : undefined;
+	// Decided once the catalog and the ticks are known: this opening is short
+	// when a ticked model is on offer here, else it lists everything (nothing
+	// ticked, or none of them fits this list) and stays that way — the bar
+	// never appears mid-opening, so ticking the first models cannot shift the rows.
+	const [startedShort, setStartedShort] = useState<boolean>();
+	const [showAll, setShowAll] = useState(false);
+	if (startedShort === undefined && items && openedWith) setStartedShort(items.some((m) => openedWith.has(shortlistKey(m))));
+	const short = startedShort === true && !showAll;
+	const isSelected = (m: ModelCatalogEntry) => m.id === effectiveId && m.provider === (effectiveProvider ?? m.provider);
+	const isTicked = (m: ModelCatalogEntry) => shortlist?.has(shortlistKey(m)) ?? false;
+	const openedTicked = (m: ModelCatalogEntry) => openedWith?.has(shortlistKey(m)) ?? false;
+	const ticked = items?.filter(isTicked).length ?? 0;
+	return (
+		<>
+			<SearchMenuList
+				items={items}
+				itemKey={(m) => `${m.provider}/${m.id}`}
+				searchTerms={(m) => [m.provider, m.id, m.name]}
+				compare={(a, b) => a.id.localeCompare(b.id)}
+				prioritize={(m) => (openedTicked(m) ? 2 : 0) + (vision && m.input.includes("image") ? 1 : 0)}
+				// The model in use stays listed even when it is not ticked.
+				idleFilter={short ? (m) => isTicked(m) || openedTicked(m) || isSelected(m) : undefined}
+				isSelected={isSelected}
+				rowAction={(m) => (
+					<input
+						type="checkbox"
+						data-testid={`model-shortlist-${m.id.replace(/[^a-z0-9-]/gi, "_")}`}
+						aria-label={s.modelKeepInShortlist(m.name)}
+						checked={isTicked(m)}
+						onChange={() => toggle(m)}
+						// Focus stays in the search field (the keyboard machine's home).
+						onMouseDown={(e) => e.preventDefault()}
+						className="size-3.5 shrink-0 cursor-pointer accent-primary"
+					/>
+				)}
+				onPick={onPick}
+				searchTestid="model-search"
+				listTestid="model-list"
+				optionTestid={(m) => `model-option-${m.id.replace(/[^a-z0-9-]/gi, "_")}`}
+				placeholder={s.modelSearch}
+				loading={s.modelLoading}
+				empty={s.modelNoMatch}
+				renderItem={(m) => <>
+					<span className="flex items-center justify-between gap-2">
+						<span className="truncate text-card-foreground">{shortModelName(m.name, m.id)}</span>
+						<span className="shrink-0 tabular-nums text-muted-foreground" title={subscriptionLabel(`${m.provider}:${m.id}`) ? s.modelPriceSubscription : m.cost ? s.modelPriceUsd : s.modelPriceUnavailable}>
+							{subscriptionLabel(`${m.provider}:${m.id}`) ?? priceLabel(m.cost, s)}
+						</span>
+					</span>
+					<span className="flex items-center justify-between gap-2 text-muted-foreground">
+						{/* Claude models show one identity; their route is in the menu's hover hint. */}
+						<span className="truncate">{m.provider === CLAUDE_CODE_ROUTED_PROVIDER ? m.id : `${subscriptionLabel(`${m.provider}:${m.id}`) ? `${subscriptionLabel(`${m.provider}:${m.id}`)} ${s.modelSubscriptionSuffix}` : m.provider} · ${m.id}`}</span>
+						<span className="shrink-0 tabular-nums">{m.contextWindow === null ? "—" : formatTokens(m.contextWindow)}</span>
+					</span>
+				</>}
+			/>
+			{items && startedShort && (
+				<div data-testid="model-shortlist-bar" className="mt-1 flex items-center justify-between gap-2 border-t px-2 pt-1.5 text-xs text-muted-foreground">
+					<span>{short ? s.modelChecked(ticked) : s.modelShowingAll(items.length)}</span>
+					<button
+						type="button"
+						data-testid="model-shortlist-toggle"
+						onClick={() => setShowAll(!showAll)}
+						onMouseDown={(e) => e.preventDefault()}
+						className="transition-colors hover:text-foreground"
+					>{short ? s.modelShowAll(items.length) : s.modelCheckedOnly}</button>
+				</div>
+			)}
+			{footer && (
+				<div className={`px-2 pt-1.5 text-xs text-muted-foreground${items && startedShort ? "" : " mt-1 border-t"}`}>{footer}</div>
+			)}
+		</>
+	);
+}
+
+/** The thinking-level dropdown body — the levels this model actually
+ *  supports, ✓ on the effective one. Same shape as the chat selector's. */
+export function ThinkingMenuList({
+	levels,
+	effectiveLevel,
+	onPick,
+	empty,
+	footer,
+	hintSide,
+}: {
+	levels: string[];
+	effectiveLevel: string | undefined;
+	onPick: (level: string) => void;
+	/** Shown instead of the list when there are no levels. */
+	empty?: string;
+	footer?: string;
+	/** Hover hints per level (the model menu flyout), on this side of the menu. */
+	hintSide?: "left" | "right";
+}) {
+	const s = useSettingsStrings();
+	return (
+		<>
+			{levels.length === 0 ? (
+				<div className="px-2 py-3 text-center text-muted-foreground">{empty ?? s.noThinkingLevels}</div>
+			) : (
+				levels.map((level) => (
+					<MenuRowHint key={level} text={hintSide ? EFFORT_HINTS[level] : undefined} side={hintSide}>
+					<button
+						key={level}
+						type="button"
+						data-testid={`thinking-option-${level}`}
+						onClick={() => onPick(level)}
+						className={`flex items-center justify-between rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-accent ${
+							level === effectiveLevel ? "bg-muted/60 text-card-foreground" : "text-card-foreground"
+						}`}
+					>
+						<span>{s.thinkingLevels[level] ?? THINKING_LABEL[level] ?? level}</span>
+						{level === effectiveLevel && <span aria-hidden>✓</span>}
+					</button>
+					</MenuRowHint>
+				))
+			)}
+			{footer && (
+				<div className="mt-1 border-t px-2 pt-1.5 text-xs text-muted-foreground">{footer}</div>
+			)}
+		</>
+	);
+}
+
+/** The provider-picker dropdown body (keys wave-5 polish, 2026-09-21:
+ *  the owner wanted the Add-provider control to match the app's dropdown
+ *  language) — the same fuzzy-search + arrow-walk + Enter machine over
+ *  the pi-ai provider table. Rows read: provider label, its env var in
+ *  quiet mono on the right. */
+export function ProviderMenuList({
+	providers,
+	onPick,
+}: {
+	providers: { id: string; envVar: string; label: string }[];
+	onPick: (provider: { id: string; envVar: string; label: string }) => void;
+}) {
+	const s = useSettingsStrings();
+	const [query, setQuery] = useState("");
+	const [menuIdx, setMenuIdx] = useState<number | null>(null);
+	const searchRef = useRef<HTMLInputElement>(null);
+	const listRef = useRef<HTMLUListElement>(null);
+
+	useEffect(() => {
+		searchRef.current?.focus();
+	}, []);
+
+	useEffect(() => {
+		if (menuIdx === null) return;
+		listRef.current?.querySelector(`[data-idx="${menuIdx}"]`)?.scrollIntoView({ block: "nearest" });
+	}, [menuIdx]);
+
+	const results = providers
+		.map((p) => ({ p, s: fuzzyScore(query, p.id, p.envVar, p.label) }))
+		.filter((r) => r.s !== null)
+		.sort((a, b) => b.s! - a.s! || a.p.id.localeCompare(b.p.id))
+		.map((r) => r.p);
+
+	return (
+		<>
+			<input
+				ref={searchRef}
+				data-testid="provider-search"
+				value={query}
+				onChange={(e) => {
+					setQuery(e.target.value);
+					setMenuIdx(null);
+				}}
+				onKeyDown={(e) => {
+					if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+						e.preventDefault();
+						e.stopPropagation();
+						if (results.length === 0) return;
+						setMenuIdx((i) =>
+							e.key === "ArrowDown"
+								? Math.min((i ?? -1) + 1, results.length - 1)
+								: Math.max((i ?? results.length) - 1, 0),
+						);
+					} else if (e.key === "Enter") {
+						const chosen = results[menuIdx ?? 0];
+						if (chosen) {
+							e.preventDefault();
+							e.stopPropagation();
+							onPick(chosen);
+						}
+					}
+				}}
+				placeholder={s.providerSearch}
+				className="lh-input mb-1.5 w-full rounded-lg border bg-background px-2 py-1.5 text-foreground outline-none focus:ring-1 focus:ring-ring"
+			/>
+			{results.length === 0 && (
+				<div className="px-2 py-3 text-center text-muted-foreground">{s.providerNoMatch}</div>
+			)}
+			<ul ref={listRef} data-testid="provider-list" className="flex max-h-72 flex-col overflow-y-auto px-1">
+				{results.map((p, i) => (
+					<li key={p.id}>
+						<button
+							type="button"
+							data-testid={`provider-option-${p.id.replace(/[^a-z0-9-]/gi, "_")}`}
+							data-idx={i}
+							onClick={() => onPick(p)}
+							className={`flex w-full items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-left outline-none transition-colors hover:bg-muted ${
+								i === menuIdx ? "bg-accent/40 ring-1 ring-inset ring-border" : ""
+							}`}
+						>
+							<span className="truncate text-card-foreground">{p.label}</span>
+							<span className="shrink-0 font-mono text-[11px] text-muted-foreground">{p.envVar}</span>
+						</button>
+					</li>
+				))}
+			</ul>
+		</>
+	);
+}
