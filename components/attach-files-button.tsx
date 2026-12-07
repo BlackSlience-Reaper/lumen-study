@@ -2,7 +2,7 @@
 
 import { cloneElement, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactElement, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { PaperclipIcon, PlusIcon } from "lucide-react";
+import { FolderPlusIcon, PaperclipIcon, PlusIcon } from "lucide-react";
 import { directoryReferencePath, quoteFilePath } from "@/src/core";
 import { Hint } from "@/components/ui/hint";
 import { INSERT_FILE_PATHS_EVENT } from "@/components/path-input";
@@ -41,6 +41,26 @@ export function attachmentPopupPlacement(button: { left: number; right: number }
 		maxHeight: Math.max(0, Math.min(viewport.height * 0.6, composer.top - gap - edge)),
 	};
 }
+
+/** The + button's menu drops below it, left edges aligned (the stacked
+ * composer sits mid-page, so a menu above would cover the greeting). Null
+ * when the menu does not fit under the button: the caller places it above. */
+export function attachmentPopupPlacementBelow(button: { left: number; bottom: number }, popup: { width: number; height: number }, viewport: { width: number; height: number }) {
+	const edge = 8;
+	const gap = 6;
+	const maxWidth = Math.max(0, viewport.width - edge * 2);
+	const width = Math.min(popup.width, maxWidth);
+	const top = button.bottom + gap;
+	if (top + popup.height > viewport.height - edge) return null;
+	return {
+		left: Math.max(edge, Math.min(button.left, viewport.width - edge - width)),
+		top,
+		maxWidth,
+		maxHeight: Math.max(0, viewport.height - edge - top),
+	};
+}
+
+const MENU_ITEM = "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none";
 
 const noSubscribe = () => () => {};
 /** The bridge is fixed for the window's life; the server render is always
@@ -94,7 +114,7 @@ export function AttachFilesButton({ editorRef, variant = "paperclip" }: {
 	const choosingFolder = useRef(false);
 	const [open, setOpen] = useState(false);
 	const [notice, setNotice] = useState("");
-	const [placement, setPlacement] = useState<ReturnType<typeof attachmentPopupPlacement> | null>(null);
+	const [placement, setPlacement] = useState<ReturnType<typeof attachmentPopupPlacement> | NonNullable<ReturnType<typeof attachmentPopupPlacementBelow>> | null>(null);
 	const positioned = placement !== null;
 	// Like MenuShell, portal to body with viewport-capped, reanchored placement.
 	// The production chat/new-session docks deliberately clip their children.
@@ -106,8 +126,10 @@ export function AttachFilesButton({ editorRef, variant = "paperclip" }: {
 		if (!button || !popup) return;
 		const composer = button.closest<HTMLElement>("[data-attachment-composer]") ?? button;
 		const place = () => {
-			setPlacement(attachmentPopupPlacement(button.getBoundingClientRect(), composer.getBoundingClientRect(),
-				popup.getBoundingClientRect().width, { width: window.innerWidth, height: window.innerHeight }));
+			const viewport = { width: window.innerWidth, height: window.innerHeight };
+			const popupRect = popup.getBoundingClientRect();
+			const below = variant === "plus" ? attachmentPopupPlacementBelow(button.getBoundingClientRect(), popupRect, viewport) : null;
+			setPlacement(below ?? attachmentPopupPlacement(button.getBoundingClientRect(), composer.getBoundingClientRect(), popupRect.width, viewport));
 		};
 		place();
 		const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
@@ -116,7 +138,7 @@ export function AttachFilesButton({ editorRef, variant = "paperclip" }: {
 		window.addEventListener("scroll", place, true);
 		window.addEventListener("resize", place);
 		return () => { observer?.disconnect(); window.removeEventListener("scroll", place, true); window.removeEventListener("resize", place); };
-	}, [open, notice]);
+	}, [open, notice, variant]);
 	useEffect(() => { if (open && positioned && isInteractionScopeEligible(popupRef.current, controller)) popupRef.current?.querySelector<HTMLButtonElement>("button")?.focus(); }, [open, positioned, controller]);
 	useEffect(() => {
 		if (!open && !notice) return;
@@ -179,7 +201,7 @@ export function AttachFilesButton({ editorRef, variant = "paperclip" }: {
 				aria-label={open ? "Attach files or a folder" : undefined}
 				data-testid="attachment-popup"
 				style={{ position: "fixed", zIndex: 60, ...(placement ?? { left: 0, top: 0, visibility: "hidden" }), overflowY: "auto" }}
-				className={open ? "w-max rounded-lg border bg-card p-1 shadow-lg" : "w-64 rounded-lg border bg-card p-2 text-xs text-muted-foreground shadow-lg"}
+				className={open ? "w-max min-w-56 rounded-xl border bg-card p-1.5 shadow-lg" : "w-64 rounded-lg border bg-card p-2 text-xs text-muted-foreground shadow-lg"}
 				onKeyDown={(event) => {
 					const buttons = Array.from(popupRef.current?.querySelectorAll<HTMLButtonElement>("button") ?? []);
 					const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
@@ -187,10 +209,10 @@ export function AttachFilesButton({ editorRef, variant = "paperclip" }: {
 					if (next >= 0) { event.preventDefault(); buttons[next]?.focus(); }
 				}}>
 				{open ? <>
-					<button type="button" role="menuitem" className="block w-full rounded px-2 py-1 text-left text-xs hover:bg-accent"
-						onClick={() => { setOpen(false); pickerRef.current?.click(); }}>Files</button>
-					<button type="button" role="menuitem" className="block w-full rounded px-2 py-1 text-left text-xs hover:bg-accent"
-						onClick={() => { void chooseFolder(); }}>Folder</button>
+					<button type="button" role="menuitem" className={MENU_ITEM}
+						onClick={() => { setOpen(false); pickerRef.current?.click(); }}><PaperclipIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />Upload or add files</button>
+					<button type="button" role="menuitem" className={MENU_ITEM}
+						onClick={() => { void chooseFolder(); }}><FolderPlusIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />Add folder</button>
 				</> : notice}
 			</div></AttachmentPopup>}
 		</div>

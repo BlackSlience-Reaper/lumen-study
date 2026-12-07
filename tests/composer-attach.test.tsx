@@ -12,7 +12,7 @@ import { afterEach, describe, it } from "node:test";
 import { parseHTML } from "linkedom";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Composer } from "../components/composer.tsx";
-import { attachmentPopupPlacement, pathsForFiles } from "../components/attach-files-button.tsx";
+import { attachmentPopupPlacement, attachmentPopupPlacementBelow, pathsForFiles } from "../components/attach-files-button.tsx";
 import { restorePathSelection } from "../components/path-input-dom.ts";
 import { quoteFilePath } from "../src/core/file-paths.ts";
 import { InteractionLayersProvider, useInteractionLayers, type InteractionLayersController } from "../components/interaction-layers.tsx";
@@ -135,6 +135,15 @@ describe("attachment popup placement", () => {
 		assert.equal(placed.bottom, 734);
 		assert.equal(placed.maxWidth, 284);
 	});
+	it("the + menu drops below its button, left edges aligned, and stays inside the viewport", () => {
+		const placed = attachmentPopupPlacementBelow({ left: 150, bottom: 260 }, { width: 224, height: 80 }, { width: 1000, height: 800 })!;
+		assert.deepEqual({ left: placed.left, top: placed.top }, { left: 150, top: 266 });
+		const edge = attachmentPopupPlacementBelow({ left: 900, bottom: 260 }, { width: 224, height: 80 }, { width: 1000, height: 800 })!;
+		assert.equal(edge.left + 224, 992);
+	});
+	it("the + menu reports no room below a button near the bottom, so it opens above instead", () => {
+		assert.equal(attachmentPopupPlacementBelow({ left: 150, bottom: 760 }, { width: 224, height: 80 }, { width: 1000, height: 800 }), null);
+	});
 });
 
 describe("composer attach button", () => {
@@ -190,8 +199,8 @@ describe("composer attach button", () => {
 		f.caret(4);
 		await act(async () => { f.button.click(); });
 		assert.equal(f.pickerClicks, 0);
-		assert.deepEqual(Array.from(f.doc.querySelectorAll('[role="menuitem"]')).map((item) => item.textContent), ["Files", "Folder"]);
-		await f.choice("Files");
+		assert.deepEqual(Array.from(f.doc.querySelectorAll('[role="menuitem"]')).map((item) => item.textContent), ["Upload or add files", "Add folder"]);
+		await f.choice("Upload or add files");
 		assert.equal(f.pickerClicks, 1);
 		const paths = ["/course/week 3.pdf", "/photos/board.jpg"];
 		await f.pick([f.file("week 3.pdf", paths[0]), f.file("board.jpg", paths[1]), f.file("virtual.pdf")]);
@@ -204,7 +213,7 @@ describe("composer attach button", () => {
 		f.caret(4);
 		f.setFolderResult("/course/empty folder");
 		await act(async () => { f.button.click(); });
-		await f.choice("Folder");
+		await f.choice("Add folder");
 		assert.equal(f.value, "read `/course/empty folder/` this");
 		assert.ok(f.doc.querySelector(".lucide-folder"));
 		assert.equal(f.folderCalls, 1);
@@ -220,7 +229,7 @@ describe("composer attach button", () => {
 		f.caret(4);
 		f.setFolderResult(result);
 		await act(async () => { f.button.click(); });
-		await f.choice("Folder");
+		await f.choice("Add folder");
 		assert.equal(f.value, "readthis");
 		assert.equal(f.sends, 0);
 		assert.equal(f.pickerClicks, 0);
@@ -238,7 +247,7 @@ describe("composer attach button", () => {
 		assert.equal(menu.style.bottom, "204px");
 		assert.notEqual(menu.style.visibility, "hidden");
 		f.setFolderResult(new Error("fixture failure"));
-		await f.choice("Folder");
+		await f.choice("Add folder");
 		const notice = f.doc.querySelector<HTMLElement>('[role="status"]')!;
 		assert.equal(notice.parentElement, f.doc.body);
 		assert.equal(dock.contains(notice), false);
@@ -260,15 +269,15 @@ describe("composer attach button", () => {
 		const f = await fixture();
 		f.caret(4);
 		await act(async () => { f.button.click(); });
-		assert.equal(f.doc.activeElement!.textContent, "Files");
+		assert.equal(f.doc.activeElement!.textContent, "Upload or add files");
 		assert.equal((await f.key("ArrowDown")).defaultPrevented, true);
-		assert.equal(f.doc.activeElement!.textContent, "Folder");
+		assert.equal(f.doc.activeElement!.textContent, "Add folder");
 		await f.key("ArrowDown");
-		assert.equal(f.doc.activeElement!.textContent, "Files");
+		assert.equal(f.doc.activeElement!.textContent, "Upload or add files");
 		await f.key("End");
-		assert.equal(f.doc.activeElement!.textContent, "Folder");
+		assert.equal(f.doc.activeElement!.textContent, "Add folder");
 		await f.key("Home");
-		assert.equal(f.doc.activeElement!.textContent, "Files");
+		assert.equal(f.doc.activeElement!.textContent, "Upload or add files");
 		assert.equal((await f.key("Escape")).defaultPrevented, true);
 		assert.equal(f.doc.activeElement, f.button);
 		assert.equal(f.doc.querySelector('[role="menu"]'), null);
@@ -280,7 +289,7 @@ describe("composer attach button", () => {
 	it("cancelled Files selection preserves draft and opens no folder chooser", async () => {
 		const f = await fixture();
 		await act(async () => { f.button.click(); });
-		await f.choice("Files");
+		await f.choice("Upload or add files");
 		await f.pick([]);
 		assert.equal(f.value, "readthis");
 		assert.equal(f.folderCalls, 0);
