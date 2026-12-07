@@ -14,7 +14,7 @@ import { ClaudeCodeInstallationStatus } from "./claude-code-status";
 import { AntigravityInstallationStatus } from "./antigravity-status";
 import { useSettingsStrings } from "./strings";
 import { SubscriptionRow } from "./subscription-row";
-import { UsageMeters, UsageUnavailable } from "./usage-meters";
+import { OnlineDot, UsageMeters, UsageUnavailable } from "./usage-meters";
 import { useSubscriptionUsage } from "./subscription-usage-client";
 
 const USAGE_PAGE: Record<SubscriptionUsageProviderId, string> = {
@@ -52,12 +52,15 @@ function ChatGPTRow() {
 	const active = ui.status.accounts.find((a) => a.id === ui.status.activeId && a.connected);
 	const accounts = ui.status.accounts.filter((a) => a.connected);
 	const status = active
-		? accounts.length > 1
-			? <select aria-label={s.subAccount} value={active.id} disabled={ui.busy || ui.status.pending} onChange={(event) => ui.select(event.target.value)}
-				className="-ml-0.5 max-w-full rounded-sm border border-border bg-background px-1.5 py-0.5 text-[13px] text-foreground">
-				{accounts.map((a) => <option key={a.id} value={a.id}>{a.email || s.subAccount}</option>)}
-			</select>
-			: active.email || s.subConnected
+		? <span className="inline-flex items-center gap-2">
+			<OnlineDot />
+			{accounts.length > 1
+				? <select aria-label={s.subAccount} value={active.id} disabled={ui.busy || ui.status.pending} onChange={(event) => ui.select(event.target.value)}
+					className="-ml-0.5 max-w-full rounded-sm border border-border bg-background px-1.5 py-0.5 text-[13px] text-foreground">
+					{accounts.map((a) => <option key={a.id} value={a.id}>{a.email || s.subAccount}</option>)}
+				</select>
+				: <span>{active.email || s.subConnected}</span>}
+		</span>
 		: ui.status.pending ? s.subWaitingBrowser : ui.status.available ? s.subNotConnected : s.subNeedsDesktop;
 	return <SubscriptionRow icon="chatgpt" name="ChatGPT" status={status} testid="chatgpt-connection"
 		control={<ActionButton connected={!!active} testid={active ? undefined : "chatgpt-login"}
@@ -75,7 +78,7 @@ function NativeRow({ providerId }: { providerId: NativeSubscriptionProviderId })
 	const descriptor = NATIVE_SUBSCRIPTIONS.find((p) => p.providerId === providerId)!;
 	const status = ui.statuses.find((s) => s.providerId === providerId) ?? emptySubscriptionStatus(providerId);
 	const line = status.pending ? s.subWaiting
-		: status.connected ? s.subConnected
+		: status.connected ? <span className="inline-flex items-center gap-2"><OnlineDot /><span>{s.subConnected}</span></span>
 		: status.connectionId ? s.subNeedsAttention
 		: status.available ? s.subNotConnected : s.subNeedsDesktop;
 	return <SubscriptionRow icon={providerId} name={descriptor.label} status={line} testid={`${providerId}-connection`}

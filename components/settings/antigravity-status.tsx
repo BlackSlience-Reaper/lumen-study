@@ -7,7 +7,7 @@ import { claudeCodeStatusLabel } from "./claude-code-status";
 import { Toggle } from "./controls";
 import { useSettingsStrings, type SettingsStrings } from "./strings";
 import { SubscriptionRow } from "./subscription-row";
-import { UsageMeters } from "./usage-meters";
+import { OnlineDot, RefreshIcon, UsageMeters } from "./usage-meters";
 
 /**
  * The Antigravity CLI (`agy`) row in Settings › Providers: an app-wide opt-in
@@ -44,16 +44,28 @@ export function isAntigravityStatus(value: unknown): value is Status {
 		&& typeof account.models === "number" && Number.isSafeInteger(account.models) && account.models >= 0;
 }
 
-/** The CLI's model groups in the order it lists them, each with its weekly and
- *  five-hour windows named for what they are (the group is the heading above them). */
+const WINDOW_ORDER: Record<NonNullable<SubscriptionUsageWindow["kind"]>, number> = {
+	session: 0,
+	week: 1,
+};
+
+/** The CLI's model groups in the order it lists them, each ordered like Claude
+ *  (current session above this week) with localized headings and window labels. */
 export function antigravityUsageGroups(usage: readonly SubscriptionUsageWindow[], s: SettingsStrings): { name: string; windows: SubscriptionUsageWindow[] }[] {
-	const groups: { name: string; windows: SubscriptionUsageWindow[] }[] = [];
+	const groups: { raw: string; name: string; windows: SubscriptionUsageWindow[] }[] = [];
 	for (const { kind, label, ...window } of usage) {
-		let group = groups.find((candidate) => candidate.name === label);
-		if (!group) groups.push(group = { name: label, windows: [] });
-		group.windows.push({ ...window, label: kind === "week" ? s.agWeekly : s.agFiveHour });
+		let group = groups.find((candidate) => candidate.raw === label);
+		if (!group) groups.push(group = { raw: label, name: s.agGroupName(label), windows: [] });
+		group.windows.push({
+			...window,
+			kind,
+			label: kind === "week" ? s.ccThisWeek : kind === "session" ? s.ccCurrentSession : label,
+		});
 	}
-	return groups;
+	for (const group of groups) {
+		group.windows.sort((a, b) => (a.kind ? WINDOW_ORDER[a.kind] : 2) - (b.kind ? WINDOW_ORDER[b.kind] : 2));
+	}
+	return groups.map(({ name, windows }) => ({ name, windows }));
 }
 
 /** `compact`: the first-run setup's subscription list (see ClaudeCodeInstallationStatus). */
@@ -144,8 +156,10 @@ export function AntigravityInstallationStatus({ compact = false }: { compact?: b
 
 	const version = busy ? s.agChecking : `Antigravity CLI · ${claudeCodeStatusLabel(status, s, true)}`;
 	const account = status?.account;
+	const groups = account?.state === "signed-in" ? antigravityUsageGroups(account.usage, s) : [];
+	let staggerCursor = 0;
 	const control = <>
-		{enabled && <Button type="button" size="xs" variant="ghost" className="cursor-pointer text-muted-foreground hover:text-foreground disabled:cursor-not-allowed" disabled={busy} onClick={() => void refresh(true)} data-testid="antigravity-check-again">{s.subCheckAgain}</Button>}
+		{enabled && <Button type="button" size="xs" variant="ghost" className="cursor-pointer gap-1.5 text-muted-foreground hover:text-foreground disabled:cursor-not-allowed" disabled={busy} onClick={() => void refresh(true)} data-testid="antigravity-check-again"><RefreshIcon spinning={busy} />{s.subCheckAgain}</Button>}
 		<Toggle label="Antigravity" checked={enabled} disabled={!loaded || saving} onChange={(next) => void save(next)} />
 	</>;
 	const details = <>
@@ -153,12 +167,19 @@ export function AntigravityInstallationStatus({ compact = false }: { compact?: b
 		{enabled && !busy && status?.state === "not-found" && <p className="text-xs leading-relaxed text-muted-foreground" data-testid="antigravity-install-hint">{s.agInstallBefore}<code>agy</code>{s.agInstallAfter} <a href={INSTALL_URL} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">{s.agInstallLink}</a></p>}
 		{enabled && !busy && status?.state === "update-required" && <p className="text-xs leading-relaxed text-muted-foreground">{s.agUpdateBefore}<code>agy update</code>{s.agUpdateAfter}</p>}
 		{enabled && !busy && account?.state === "signed-in" && <>
-			<span role="status" className="text-[13px] text-foreground" data-testid="antigravity-account">{s.agSignedIn(account.models)}</span>
-			{account.usage.length > 0 && <div className="space-y-4" data-testid="antigravity-usage">
-				{antigravityUsageGroups(account.usage, s).map((group) => <div key={group.name} className="space-y-2.5">
-					<div className="text-xs text-muted-foreground">{group.name}</div>
-					<UsageMeters windows={group.windows} />
-				</div>)}
+			<span role="status" className="inline-flex items-center gap-2 text-[13px] text-foreground" data-testid="antigravity-account">
+				<OnlineDot />
+				<span>{s.agSignedIn(account.models)}</span>
+			</span>
+			{groups.length > 0 && <div className="space-y-4" data-testid="antigravity-usage">
+				{groups.map((group) => {
+					const offset = staggerCursor;
+					staggerCursor += group.windows.length;
+					return <div key={group.name} className="space-y-2">
+						<div className="text-xs font-medium text-muted-foreground">{group.name}</div>
+						<UsageMeters windows={group.windows} staggerOffset={offset} />
+					</div>;
+				})}
 			</div>}
 		</>}
 		{enabled && !busy && account?.state === "unknown" && <p className="text-xs leading-relaxed text-muted-foreground" data-testid="antigravity-sign-in-hint">{s.agSignInBefore}<code>agy</code>{s.agSignInAfter}</p>}

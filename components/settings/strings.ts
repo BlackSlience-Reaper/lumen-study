@@ -415,7 +415,7 @@ const en = {
 	ccSaveFailed: "Could not save Claude Code settings.",
 
 	// ── Antigravity CLI ─────────────────────────────────────────────────
-	agChecking: "Checking Antigravity…",
+	agChecking: "Checking Antigravity CLI…",
 	agSignedIn: (models: number) => `Signed in · ${models} ${models === 1 ? "model" : "models"}`,
 	agSignInBefore: "Sign-in could not be confirmed. Run ",
 	agSignInAfter: " in a terminal to sign in, then check again.",
@@ -424,8 +424,12 @@ const en = {
 	agInstallLink: "Install guide",
 	agUpdateBefore: "Run ",
 	agUpdateAfter: " in a terminal, then check again.",
-	agWeekly: "Weekly limit",
-	agFiveHour: "5-hour limit",
+	agGroupName: (name: string) => {
+		const key = name.trim().toLowerCase();
+		if (key === "gemini models") return "Gemini Models";
+		if (key === "claude and gpt models") return "Claude & GPT Models";
+		return name;
+	},
 	agLoadFailed: "Could not load Antigravity settings.",
 	agSaveFailed: "Could not save Antigravity settings.",
 	usageView: "View usage ↗",
@@ -989,7 +993,7 @@ const zh: SettingsStrings = {
 	ccLoadFailed: "无法加载 Claude Code 设置。",
 	ccSaveFailed: "无法保存 Claude Code 设置。",
 
-	agChecking: "正在检查 Antigravity…",
+	agChecking: "正在检查 Antigravity CLI…",
 	agSignedIn: (models) => `已登录 · ${models} 个模型`,
 	agSignInBefore: "无法确认登录状态。请在终端运行 ",
 	agSignInAfter: " 完成登录，然后重新检查。",
@@ -998,8 +1002,12 @@ const zh: SettingsStrings = {
 	agInstallLink: "安装说明",
 	agUpdateBefore: "请在终端运行 ",
 	agUpdateAfter: "，然后重新检查。",
-	agWeekly: "每周额度",
-	agFiveHour: "5 小时额度",
+	agGroupName: (name) => {
+		const key = name.trim().toLowerCase();
+		if (key === "gemini models") return "Gemini 模型";
+		if (key === "claude and gpt models") return "Claude 与 GPT 模型";
+		return name;
+	},
 	agLoadFailed: "无法加载 Antigravity 设置。",
 	agSaveFailed: "无法保存 Antigravity 设置。",
 	usageView: "查看用量 ↗",

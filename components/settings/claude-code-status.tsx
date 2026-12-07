@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Toggle } from "./controls";
 import { settingsStrings, useSettingsStrings, type SettingsStrings } from "./strings";
 import { SubscriptionRow } from "./subscription-row";
-import { UsageMeters, usageResetLabel, windowHasReset } from "./usage-meters";
+import { OnlineDot, RefreshIcon, UsageMeters, usageResetLabel, windowHasReset } from "./usage-meters";
 
 export function claudeCodeStatusLabel(status: ClaudeCodeStatus | null, s: SettingsStrings = settingsStrings("en"), bare = false): string {
 	switch (status?.state) {
@@ -203,7 +203,10 @@ function ClaudeCodeSignIn({ check }: { check: number }) {
 
 	return <div className="space-y-2" data-testid="claude-code-sign-in">
 		<div className="flex flex-wrap items-center gap-3">
-			<span role="status" className="text-[13px] text-foreground">{label}</span>
+			<span role="status" className="inline-flex items-center gap-2 text-[13px] text-foreground">
+				{signedIn && !pending && <OnlineDot />}
+				<span>{label}</span>
+			</span>
 			{auth?.controls && !confirmSignOut && <>
 				{pending && <Button type="button" size="xs" variant="outline" className="cursor-pointer disabled:cursor-not-allowed" disabled={busy} onClick={() => void control("cancel")} data-testid="claude-code-sign-in-cancel">{s.cancel}</Button>}
 				{!pending && auth.state !== "unavailable" && !subscription && <Button type="button" size="xs" variant="outline" className="cursor-pointer disabled:cursor-not-allowed" disabled={busy || reading} onClick={() => void control("login")} data-testid="claude-code-sign-in-start">{action === "login" ? s.ccOpeningBrowser : s.ccSignIn}</Button>}
@@ -318,7 +321,7 @@ export function ClaudeCodeInstallationStatus({ compact = false }: { compact?: bo
 	const s = useSettingsStrings();
 	const version = busy ? s.ccChecking : `Claude Code · ${claudeCodeStatusLabel(status, s, true)}`;
 	const control = <>
-		{enabled && <Button type="button" size="xs" variant="ghost" className="cursor-pointer text-muted-foreground hover:text-foreground disabled:cursor-not-allowed" disabled={busy} onClick={() => { void refresh(); setChecks((count) => count + 1); }} data-testid="claude-code-check-again">{s.subCheckAgain}</Button>}
+		{enabled && <Button type="button" size="xs" variant="ghost" className="cursor-pointer gap-1.5 text-muted-foreground hover:text-foreground disabled:cursor-not-allowed" disabled={busy} onClick={() => { void refresh(); setChecks((count) => count + 1); }} data-testid="claude-code-check-again"><RefreshIcon spinning={busy} />{s.subCheckAgain}</Button>}
 		<Toggle label="Claude Code" checked={enabled} disabled={!loaded || saving} onChange={(next) => void save(next)} />
 	</>;
 	const details = <>

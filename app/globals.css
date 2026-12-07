@@ -79,8 +79,15 @@
 	/* The sidebar's unread dot. Not a theme color: one blue per mode
 	   (.light below), so it reads as blue under every theme. */
 	--lh-unread: #3b82f6;
-	/* Claude Code plan-usage bars (Settings): blue under every theme, red at the limit. */
+	/* Plan-usage bars (Settings › AI providers): semantic gradient tiers
+	   (<65% blue→cyan, 65–89% amber→orange, ≥90% coral→red). */
 	--lh-usage: #60a5fa;
+	--lh-usage-low-start: #3b82f6;
+	--lh-usage-low-end: #38bdf8;
+	--lh-usage-mid-start: #f59e0b;
+	--lh-usage-mid-end: #fb923c;
+	--lh-usage-high-start: #f87171;
+	--lh-usage-high-end: #ef4444;
 	/* THE READING SIZE = the ladder's 16px rung (--text-lg). Can't be
 	   var()-linked: @theme inline inlines literals into utilities without
 	   emitting runtime vars — so this is the one documented duplication:
@@ -114,6 +121,12 @@
 	--lh-unread: #2563eb;
 	--lh-info: #3f72b8;
 	--lh-usage: #3b82f6;
+	--lh-usage-low-start: #2563eb;
+	--lh-usage-low-end: #0ea5e9;
+	--lh-usage-mid-start: #d97706;
+	--lh-usage-mid-end: #f97316;
+	--lh-usage-high-start: #ef4444;
+	--lh-usage-high-end: #dc2626;
 }
 
 /* CMU Serif bold (titles) — bundled local file, no CDN dependency. */
@@ -758,6 +771,131 @@ body {
 .settings-flash {
 	border-radius: 6px;
 	animation: settings-flash 1.4s ease-out;
+}
+
+/* Subscription usage meters & status indicators (Settings › AI providers):
+   GPU-composited translateX fill with staggered entrance, gentle breathing
+   online dot, pointer-gated row hover, and refresh icon spin. */
+.lh-usage-row {
+	transition: background-color 150ms ease;
+}
+.lh-usage-percent {
+	transition: color 150ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+	.lh-usage-row:hover {
+		background-color: color-mix(in oklab, var(--foreground) 4%, transparent);
+	}
+	.lh-usage-row:hover .lh-usage-percent[data-tier="low"] {
+		color: var(--foreground);
+	}
+}
+
+.lh-usage-fill {
+	transform: translateX(calc((var(--lh-usage-ratio, 0) - 1) * 100%));
+	transition:
+		transform 280ms cubic-bezier(0.23, 1, 0.32, 1) var(--lh-usage-delay, 0ms),
+		opacity 200ms ease var(--lh-usage-delay, 0ms);
+	will-change: transform;
+}
+@starting-style {
+	.lh-usage-fill {
+		transform: translateX(-100%);
+		opacity: 0;
+	}
+}
+.lh-usage-fill[data-tier="low"] {
+	background: linear-gradient(90deg, var(--lh-usage-low-start), var(--lh-usage-low-end));
+}
+.lh-usage-fill[data-tier="mid"] {
+	background: linear-gradient(90deg, var(--lh-usage-mid-start), var(--lh-usage-mid-end));
+}
+.lh-usage-fill[data-tier="high"] {
+	background: linear-gradient(90deg, var(--lh-usage-high-start), var(--lh-usage-high-end));
+}
+
+@keyframes lh-online-halo {
+	0% {
+		opacity: 0.4;
+		transform: scale(1);
+	}
+	70%,
+	100% {
+		opacity: 0;
+		transform: scale(2.2);
+	}
+}
+@keyframes lh-online-core {
+	0%,
+	100% {
+		opacity: 1;
+	}
+	50% {
+		opacity: 0.72;
+	}
+}
+.lh-online-dot {
+	position: relative;
+	display: inline-block;
+	width: 6px;
+	height: 6px;
+	border-radius: 9999px;
+	background-color: var(--lh-success);
+	animation: lh-online-core 2.6s ease-in-out infinite;
+}
+.lh-online-dot::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: 9999px;
+	background-color: var(--lh-success);
+	animation: lh-online-halo 2.6s cubic-bezier(0.23, 1, 0.32, 1) infinite;
+}
+
+@keyframes lh-refresh-spin {
+	from {
+		transform: rotate(0deg);
+	}
+	to {
+		transform: rotate(360deg);
+	}
+}
+.lh-refresh-icon {
+	transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@media (hover: hover) and (pointer: fine) {
+	button:not(:disabled):hover > .lh-refresh-icon {
+		transform: rotate(40deg);
+	}
+}
+.lh-refresh-icon[data-spinning="true"] {
+	animation: lh-refresh-spin 800ms linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.lh-usage-fill {
+		transition: opacity 150ms ease;
+		will-change: auto;
+	}
+	@starting-style {
+		.lh-usage-fill {
+			transform: translateX(calc((var(--lh-usage-ratio, 0) - 1) * 100%));
+			opacity: 0.4;
+		}
+	}
+	.lh-online-dot {
+		animation: none;
+	}
+	.lh-online-dot::after {
+		animation: none;
+		opacity: 0;
+	}
+	.lh-refresh-icon,
+	.lh-refresh-icon[data-spinning="true"] {
+		animation: none;
+		transition: none;
+		transform: none;
+	}
 }
 
 /* Graph chrome fade-in (empty-graph chrome wave, owner 2026-09-25): the
