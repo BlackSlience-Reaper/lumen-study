@@ -1,8 +1,8 @@
 "use strict";
 /**
  * The Lumen Hub gate window (spec v2 §2.6, owner 2026-12-07): a small local
- * page (electron/hub-gate/) shown before the main window in official
- * release builds, and again whenever a running app loses its admission
+ * page (electron/hub-gate/) shown before the main window when the gate is
+ * on (LH_HUB_GATE=1 only, while sign-in is optional), and again whenever a running app loses its admission
  * (banned, revoked, signed out, or offline beyond the grace period).
  *
  * The page is bundled with the app — no remote content — and runs

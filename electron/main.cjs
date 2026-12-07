@@ -749,9 +749,9 @@ function shellLanguage() {
 }
 
 /* ── Lumen Hub admission (spec v2 §2.5–2.6, owner 2026-12-07) ─────────────
- * Official release builds (packaged, not lhLocalBuild, not the dev shell)
- * must be signed in to Lumen Hub and admitted before the main window opens;
- * LH_HUB_GATE=1 forces the gate on in any build, LH_HUB_URL points it at
+ * Off by default in every build while sign-in is optional (owner,
+ * 2026-12-07; see gateApplies). With LH_HUB_GATE=1 the app must be signed in
+ * to Lumen Hub and admitted before the main window opens; LH_HUB_URL points it at
  * another Hub everywhere except an official release (hubUrlEnv). Protocol: hub-auth.cjs; window: hub-gate.cjs. Every Hub call
  * goes through Electron's net.fetch, which follows the system proxy. */
 function createHubGateIfApplies(devUrl) {
@@ -825,7 +825,7 @@ async function main() {
 	// spawn, no packaging, full HMR. The rest of this shell still applies
 	// (guards, menu, single instance).
 	const devUrl = process.env.LH_DEV_URL;
-	// Lumen Hub admission runs first. With no stored sign-in nothing else
+	// Lumen Hub admission (only with LH_HUB_GATE=1) runs first. With no stored sign-in nothing else
 	// starts — no server, no learning data — until the gate admits this
 	// install; a stored sign-in is re-checked while the server starts, and the
 	// main window still waits for the verdict.

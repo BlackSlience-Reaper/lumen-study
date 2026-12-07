@@ -629,8 +629,8 @@ describe("plugin frontend surface and native importer", () => {
 			assert.equal(activated, 1); assert.equal(activeSources, 1); assert.equal(settingsMounts, 0);
 			assert.ok(document.body.textContent?.includes("/fixture/writable/plugins"));
 			const ids = [...document.querySelectorAll('[data-testid]')].map(node => node.getAttribute("data-testid"));
-			assert.ok(ids.indexOf("plugin-install-help") < ids.indexOf("plugin-authoring-help"));
-			assert.ok(ids.indexOf("plugin-authoring-help") < ids.indexOf("plugin-directory"));
+			assert.ok(ids.indexOf("plugin-market") >= 0);
+			assert.ok(ids.indexOf("plugin-market") < ids.indexOf("plugin-directory"));
 			assert.ok(ids.indexOf("plugin-directory") < ids.indexOf("plugin-fixture"));
 			const refresh = document.querySelector<HTMLButtonElement>('[aria-label="Refresh plugins"]')!;
 			assert.ok(document.querySelector('[data-testid="plugin-directory"]')?.contains(refresh));
@@ -710,29 +710,24 @@ describe("plugin frontend surface and native importer", () => {
 	it("widgets safely render empty without a provider", () => {
 		assert.equal(renderToStaticMarkup(<PluginWidgets />), "");
 	});
-	it("Settings explains trusted local code, broad access, restart recovery and directory install/refresh", () => {
+	it("Settings explains trusted local code, the closed plugin marketplace, and the plugin directory with refresh", () => {
 		const html = renderToStaticMarkup(<PluginsSection />);
-		for (const copy of ["trusted local code", "broad file and network access", "not sandboxed", "restarting Lumen Study", "disabled by default", "Refresh plugins", "How to install a plugin", "Build a plugin", "Download authoring skill", "npm run build", "Prebuilt packages", "Preserve", "data/"]) assert.ok(html.includes(copy), copy);
+		for (const copy of ["trusted local code", "broad file and network access", "not sandboxed", "restarting Lumen Study", "Refresh plugins", "Plugin marketplace", "Lumen Study website", "Open plugin marketplace", "Not available during the beta."]) assert.ok(html.includes(copy), copy);
+		for (const gone of ["How to install a plugin", "Download authoring skill", "/plugin-authoring/"]) assert.equal(html.includes(gone), false, gone);
 		const document = parseHTML(html).document;
-		const help = document.querySelector('[data-testid="plugin-install-help"]')!;
-		assert.equal(help.hasAttribute("open"), false);
-		const trigger = help.querySelector("summary")!;
-		assert.equal(trigger.textContent, "How to install a plugin");
-		for (const style of ["list-none", "text-muted-foreground", "underline", "underline-offset-2", "hover:text-foreground", "[&::-webkit-details-marker]:hidden"]) assert.ok(trigger.classList.contains(style), style);
-		assert.equal(help.contains(document.querySelector('[data-testid="plugin-authoring-help"]')), false);
-		const download = document.querySelector('[data-testid="download-plugin-authoring"]')!;
-		assert.equal(download.tagName, "A");
-		assert.equal(download.getAttribute("href"), "/plugin-authoring/learnharness-plugins.zip");
-		assert.equal(download.hasAttribute("download"), true);
-		assert.equal(document.querySelector('[data-testid="plugin-authoring-help"]')?.querySelectorAll("p").length, 1);
-		assert.equal(document.querySelector('[data-testid="plugin-authoring-help"] p')?.textContent, "Download the authoring skill for your coding agent.");
+		assert.equal(document.querySelector('[data-testid="plugin-install-help"]'), null);
+		assert.equal(document.querySelector('[data-testid="download-plugin-authoring"]'), null);
+		const market = document.querySelector('[data-testid="open-plugin-market"]')!;
+		assert.equal(market.tagName, "BUTTON");
+		assert.equal(market.hasAttribute("disabled"), true, "closed during the beta");
+		assert.equal(document.querySelector('[data-testid="plugin-market"] a'), null, "no link while the marketplace is closed");
 		const refresh = document.querySelector('[aria-label="Refresh plugins"]')!;
 		assert.equal(refresh.textContent, "");
 		assert.equal(refresh.hasAttribute("disabled"), true, "no provider means disabled");
 		assert.ok(refresh.querySelector('svg[aria-hidden="true"]'));
 		assert.ok(document.querySelector('[data-testid="plugin-directory"]')?.contains(refresh));
 		const core = renderToStaticMarkup(<PluginsSection origin="core" />);
-		for (const text of ["How to install a plugin", "Build a plugin", "Download authoring skill", "Refresh plugins"]) assert.equal(core.includes(text), false, text);
+		for (const text of ["Plugin marketplace", "Open plugin marketplace", "Refresh plugins"]) assert.equal(core.includes(text), false, text);
 	});
 	it("native ESM wrapper is a public module, with no dynamic evaluation or bundled import escape hatch", async () => {
 		const script = await readFile(new URL("../public/plugin-loader.js", import.meta.url), "utf8");

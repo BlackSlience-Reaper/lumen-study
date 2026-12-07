@@ -6,9 +6,10 @@
  * opens a menu above it — Settings, Usage, Language ▸, Edit profile,
  * Keyboard shortcuts. Replaces the plain "Settings" row.
  *
- * Official desktop builds add the Lumen Hub account at the bottom (owner
- * 2026-12-07): who is signed in, and Sign out (the main process confirms,
- * then returns the app to its sign-in gate).
+ * A desktop app running the Lumen Hub gate (LH_HUB_GATE=1 only, while
+ * sign-in is optional — owner 2026-12-07) adds the Hub account at the
+ * bottom: who is signed in, and Sign out (the main process confirms, then
+ * returns the app to its sign-in gate).
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -58,8 +59,8 @@ const STRINGS = {
 
 const ITEM = "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm text-foreground transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none";
 
-/** The Lumen Hub account of an official desktop build, re-read whenever the
- *  menu opens; null in the browser, dev and local builds. */
+/** The Lumen Hub account of a gated desktop app, re-read whenever the menu
+ *  opens; null in the browser and whenever the gate is off. */
 function useHubAccount(open: boolean): string | null {
 	const [account, setAccount] = useState<string | null>(null);
 	useEffect(() => {

@@ -339,8 +339,13 @@ describe("main.cjs: which builds get the gate", () => {
 		const gate = runInContext(`createHubGateIfApplies(${JSON.stringify(env.LH_DEV_URL)})`, context);
 		return { gate, logs };
 	}
-	it("official packaged release: on, with the Hub URL from package.json", () => {
+	it("official packaged release without LH_HUB_GATE: off (sign-in optional, no Hub calls)", () => {
 		const { gate, logs } = gateFor({ packaged: true });
+		assert.equal(gate, null);
+		assert.equal(logs.some((l) => l.includes("hub: admission gate on")), false);
+	});
+	it("official packaged release with LH_HUB_GATE=1: on, with the Hub URL from package.json", () => {
+		const { gate, logs } = gateFor({ packaged: true, env: { LH_HUB_GATE: "1" } });
 		assert.ok(gate);
 		assert.ok(logs.some((l) => l.includes("hub: admission gate on (https://hub.lumenstudy.dpdns.org)")));
 	});
@@ -353,7 +358,7 @@ describe("main.cjs: which builds get the gate", () => {
 		const forced = gateFor({ packaged: false, env: { LH_DEV_URL: "http://localhost:3000", LH_HUB_GATE: "1", LH_HUB_URL: "http://127.0.0.1:4020" } });
 		assert.ok(forced.gate);
 		assert.ok(forced.logs.some((l) => l.includes("(http://127.0.0.1:4020)")));
-		const bad = gateFor({ packaged: true, env: { LH_HUB_URL: "http://hub.example.test" } });
+		const bad = gateFor({ packaged: true, env: { LH_HUB_GATE: "1", LH_HUB_URL: "http://hub.example.test" } });
 		assert.ok(bad.logs.some((l) => l.includes("(https://hub.lumenstudy.dpdns.org)")));
 	});
 	it("package.json carries the Hub URL", () => {

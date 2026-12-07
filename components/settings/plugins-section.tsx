@@ -18,19 +18,16 @@ export function PluginsSection({ onOpenSettings, origin = "community" }: { onOpe
 	return <SettingsSection title={core ? s.nav["core-plugins"] : s.nav.plugins} testid={core ? "section-core-plugins" : "section-plugins"}>
 		{!core && <>
 		<p className="font-prose text-sm text-muted-foreground">{s.pluginTrust}</p>
-		<details data-testid="plugin-install-help" className="text-xs text-muted-foreground">
-			<summary className="w-fit cursor-pointer list-none text-muted-foreground underline underline-offset-2 hover:text-foreground [&::-webkit-details-marker]:hidden">{s.pluginInstallHelp}</summary>
-			<ol className="mt-2 list-decimal space-y-2 pl-5">
-				<li>{s.pluginStepCopy}</li>
-				<li>{s.pluginStepBuild[0]}<code>npm run build</code>{s.pluginStepBuild[1]}<code>dist/manifest.json</code>{s.pluginStepBuild[2]}</li>
-				<li>{s.pluginStepEnable}</li>
-				<li>{s.pluginStepRestart[0]}<code>data/</code>{s.pluginStepRestart[1]}<code>dist/</code>{s.pluginStepRestart[2]}</li>
-			</ol>
-		</details>
-		<div data-testid="plugin-authoring-help" className="space-y-2 border-t border-border/60 pt-3">
-			<h3 className="text-[13px] font-medium">{s.pluginBuild}</h3>
-			<p className="font-prose text-sm text-muted-foreground">{s.pluginBuildHint}</p>
-			<Button variant="outline" size="sm" asChild><a href="/plugin-authoring/lumen-study-plugins.zip" download={`lumen-study-plugins-${process.env.LH_VERSION ?? "authoring"}.zip`} data-testid="download-plugin-authoring">{s.pluginDownload}</a></Button>
+		{/* The plugin marketplace and plugin development resources live on the
+		    website; both are closed during the internal beta (owner 2026-12-07),
+		    so the button stays disabled. It becomes a link when they open. */}
+		<div data-testid="plugin-market" className="space-y-2 border-t border-border/60 pt-3">
+			<h3 className="text-[13px] font-medium">{s.pluginMarket}</h3>
+			<p className="font-prose text-sm text-muted-foreground">{s.pluginMarketHint}</p>
+			<div className="flex flex-wrap items-center gap-3">
+				<Button variant="outline" size="sm" disabled data-testid="open-plugin-market">{s.pluginMarketOpen}</Button>
+				<span className="text-xs text-muted-foreground">{s.pluginMarketClosed}</span>
+			</div>
 		</div>
 		<div data-testid="plugin-directory" className="border-t border-border/60 pt-3">
 			<p className="text-xs text-muted-foreground">{s.pluginDirectory}</p>

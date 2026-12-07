@@ -18,16 +18,17 @@ const {
 
 const UUID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 
-describe("gateApplies: official release builds only", () => {
+describe("gateApplies: off unless LH_HUB_GATE=1 (sign-in optional)", () => {
 	const cases: [string, Record<string, unknown>, boolean][] = [
-		["packaged official release", { devUrl: undefined, isPackaged: true, localBuild: false, env: {} }, true],
+		["packaged official release", { devUrl: undefined, isPackaged: true, localBuild: false, env: {} }, false],
 		["packaged local fork build", { devUrl: undefined, isPackaged: true, localBuild: true, env: {} }, false],
 		["unpackaged run", { devUrl: undefined, isPackaged: false, localBuild: false, env: {} }, false],
 		["dev shell", { devUrl: "http://localhost:3000", isPackaged: false, localBuild: false, env: {} }, false],
+		["official release, forced", { devUrl: undefined, isPackaged: true, localBuild: false, env: { LH_HUB_GATE: "1" } }, true],
 		["dev shell, forced", { devUrl: "http://localhost:3000", isPackaged: false, localBuild: false, env: { LH_HUB_GATE: "1" } }, true],
 		["local build, forced", { devUrl: undefined, isPackaged: true, localBuild: true, env: { LH_HUB_GATE: "1" } }, true],
-		["other values do not force", { devUrl: "http://localhost:3000", isPackaged: false, localBuild: false, env: { LH_HUB_GATE: "true" } }, false],
-		["LH_HUB_GATE=0 does not switch a release off", { devUrl: undefined, isPackaged: true, localBuild: false, env: { LH_HUB_GATE: "0" } }, true],
+		["other values do not force", { devUrl: undefined, isPackaged: true, localBuild: false, env: { LH_HUB_GATE: "true" } }, false],
+		["no env", { devUrl: undefined, isPackaged: true, localBuild: false }, false],
 	];
 	for (const [label, input, expected] of cases) it(label, () => assert.equal(gateApplies(input), expected));
 });

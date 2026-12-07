@@ -44,11 +44,13 @@ const STATUSES = ["active", "banned", "revoked"];
 const failure = (code, message = code) => Object.assign(new Error(message), { code });
 const nonempty = (value) => typeof value === "string" && value.length > 0 && value.length <= 8192 && !/[\x00-\x20\x7f]/.test(value);
 
-/** Official release builds only: packaged, not stamped lhLocalBuild, not the
- * dev shell. LH_HUB_GATE=1 forces it on anywhere, for testing. */
-function gateApplies({ devUrl, isPackaged, localBuild, env }) {
-	if (env?.LH_HUB_GATE === "1") return true;
-	return !devUrl && isPackaged === true && !localBuild;
+/** Off in every build while sign-in is optional (owner, 2026-12-07: the
+ * internal beta needs no Lumen Hub account and the plugin marketplace is
+ * closed, so the desktop app makes no Hub calls). LH_HUB_GATE=1 turns it on
+ * anywhere, for testing. The other inputs stay so the release rule can come
+ * back without touching the callers. */
+function gateApplies({ env }) {
+	return env?.LH_HUB_GATE === "1";
 }
 
 /** The environment hubBaseUrl may read. An official release build (packaged,
