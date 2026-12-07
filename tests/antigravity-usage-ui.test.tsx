@@ -77,3 +77,10 @@ test("OnlineDot and RefreshIcon expose status and spinning attributes", () => {
 	const spinning = renderToStaticMarkup(<RefreshIcon spinning />);
 	assert.match(spinning, /data-spinning="true"/);
 });
+
+test("version labels omit meets-minimum boilerplate in both locales", () => {
+	assert.equal(settingsStrings("zh").ccMeets("1.5.25", true), "1.5.25");
+	assert.equal(settingsStrings("zh").ccMeets("2.1.333", false), "版本 2.1.333");
+	assert.equal(settingsStrings("en").ccMeets("1.5.25", true), "1.5.25");
+	assert.equal(settingsStrings("en").ccMeets("2.1.333", false), "Version 2.1.333");
+});

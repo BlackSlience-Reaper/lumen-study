@@ -196,6 +196,10 @@ export const CLAUDE_CODE_USAGE_FILE = path.join(/* turbopackIgnore: true */ DATA
  * running the CLI first. Replaced on every successful reading; never secrets. */
 export const ANTIGRAVITY_MODELS_FILE = path.join(/* turbopackIgnore: true */ DATA_ROOT, "antigravity-models.json");
 
+/** Last Antigravity CLI status and quota snapshot (`agy --version` + `agy usage`):
+ * version and utilization numbers only, never secrets. */
+export const ANTIGRAVITY_STATUS_FILE = path.join(/* turbopackIgnore: true */ DATA_ROOT, "antigravity-status.json");
+
 /** The learner's avatar (Settings → General → Profile, the identity check's
  * name screen): one 256×256 WebP, its version stamp in settings profile.avatar. */
 export const PROFILE_AVATAR_FILE = path.join(/* turbopackIgnore: true */ DATA_ROOT, "profile", "avatar.webp");

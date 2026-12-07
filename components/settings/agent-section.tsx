@@ -81,7 +81,7 @@ import {
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import { shortModelName } from "@/components/usage-format";
 import { cn } from "@/lib/utils";
-import { SettingsAdvanced, SettingsGroup, SettingsRow, SettingsMenuTrigger, SettingsSegmentedControl, Toggle, CommitInput } from "./controls.tsx";
+import { SettingsAdvanced, SettingsCard, SettingsGroup, SettingsRow, SettingsMenuTrigger, SettingsSegmentedControl, Toggle, CommitInput } from "./controls.tsx";
 import { settingsStrings, useSettingsStrings, type SettingsStrings } from "./strings.ts";
 import { ModelMenuList, ThinkingMenuList } from "./model-menu";
 import { ChatGPTBackgroundAccess } from "./chatgpt-connection";
@@ -989,21 +989,21 @@ export function AgentSection({
 									<Toggle checked={restricted} label={s.fileAccessRestrict} testid="toggle-restrict-to-listed-folders" onChange={(on) => onSectionChange(composeFileRestriction(effectiveAgent, on))} />
 								</div>
 							</SettingsRow>
-							{fileAccessError && <p role="alert" data-testid="file-access-config-error" className="text-xs text-error">{fileAccessError}</p>}
-							<div className="flex gap-2 pl-3">
+							{fileAccessError && <p role="alert" data-testid="file-access-config-error" className="px-4 text-xs text-error">{fileAccessError}</p>}
+							<div className="flex gap-2 px-4 pb-3">
 								<input value={folderInput} aria-label={s.fileAccessPath} data-testid="file-access-add" placeholder={s.fileAccessPlaceholder}
 									onChange={(event) => { setFolderInput(event.target.value); setFolderError(null); }}
 									onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addFolder(); } }}
-									className="min-w-0 flex-1 rounded-sm border border-border bg-background px-2 py-1 font-ui text-xs" />
-								<button type="button" data-testid="file-access-add-button" disabled={!folderInput.trim()} onClick={addFolder} className="rounded-sm border border-border px-2 text-xs disabled:opacity-40">{s.fileAccessAdd}</button>
+									className="min-w-0 flex-1 rounded-md border border-border bg-(--lh-settings-control-bg) px-2.5 py-1.5 font-ui text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-(--lh-accent)/75" />
+								<button type="button" data-testid="file-access-add-button" disabled={!folderInput.trim()} onClick={addFolder} className="lh-press cursor-pointer rounded-md border border-border bg-(--lh-settings-control-bg) px-3 text-xs text-foreground hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40">{s.fileAccessAdd}</button>
 							</div>
-							{folderError && <p role="alert" data-testid="file-access-input-error" className="pl-3 text-xs text-error">{folderError}</p>}
+							{folderError && <p role="alert" data-testid="file-access-input-error" className="px-4 pb-2 text-xs text-error">{folderError}</p>}
 							{folders.map((folder) => (
-								<div key={folder} data-testid="file-access-folder" className="flex items-center justify-between gap-4 pl-3 text-xs">
+								<div key={folder} data-testid="file-access-folder" className="flex items-center justify-between gap-4 px-4 pb-2.5 text-xs">
 									<span title={folder} className="min-w-0 truncate font-ui text-muted-foreground">{folder}</span>
 									<button type="button" aria-label={s.removeNamed(folder)} data-testid="file-access-remove"
 										onClick={() => onSectionChange(composeRemoveFolder(effectiveAgent, folder))}
-										className="rounded-sm px-1.5 text-muted-foreground hover:text-foreground">{s.remove}</button>
+										className="lh-press cursor-pointer rounded-md px-2 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground">{s.remove}</button>
 								</div>
 							))}
 						</div>
@@ -1060,68 +1060,70 @@ export function AgentSection({
 			{/* Advanced (owner 2026-12-06): the tuning knobs, folded by default.
 			    Open, it also shows each model row's cache control. */}
 			<SettingsAdvanced testid="models-advanced" open={advancedModels} onOpenChange={(open) => { setAdvancedModels(open); setOpenMenu(null); }}>
-				{/* The teaching assistant checks every teacher turn on the Cheap slot
-				    unless a model (or a thinking level) is set here; written to
-				    agent.models.teachingAssistant, not to the slots. */}
-				<RoleModelRow
-					role={ASSISTANT_ROLE}
-					label={s.assistant}
-					hint={s.assistantHint}
-					footer={s.assistantFooter}
-					agent={agent}
-					onSectionChange={onSectionChange}
-				/>
-				<ModelCatalogRefreshRow />
-				<SettingsRow
-					label={s.concurrency}
-					hint={`${s.concurrencyHint} ${s.now(String(resolvedAgent.workerRequestConcurrency))}`}
-					testid="worker-request-concurrency-row"
-				>
-					<div
-						className="flex flex-col items-end gap-1"
-						onChangeCapture={() => setWorkerConcurrencyError(null)}
-						onBlurCapture={(event) => {
-							// Browsers expose incomplete numeric input (e.g. "1e")
-							// as an empty value. It is INVALID, not a blank reset.
-							if (event.target instanceof HTMLInputElement && event.target.validity.badInput) {
-								event.stopPropagation();
-								setWorkerConcurrencyError(s.concurrencyInvalid);
-							}
-						}}
-					>
-						<CommitInput
-							type="number"
-							min={1}
-							step={1}
-							value={String(agent?.workerRequestConcurrency ?? "")}
-							placeholder={String(resolvedAgent.workerRequestConcurrency)}
-							ariaLabel={s.concurrency}
-							testid="input-worker-request-concurrency"
-							onCommit={(value) => {
-								const next = composeWorkerRequestConcurrency(agent, value, s);
-								setWorkerConcurrencyError(next.ok ? null : s.concurrencyInvalid);
-								return next.ok ? onSectionChange(next.settings) : false;
-							}}
-						/>
-						{workerConcurrencyError && <p role="alert" className="text-xs text-error">{workerConcurrencyError}</p>}
-					</div>
-				</SettingsRow>
-				{/* Keep-warm: absent = on; stored on the Main slot, so it needs
-				    that slot's model. */}
-				<SettingsRow
-					label={s.keepWarm}
-					hint={s.keepWarmHint}
-					testid="slot-keep-warm-strong"
-					dimmed={!models?.strong?.model}
-				>
-					<Toggle
-						checked={models?.strong?.keepWarm !== false}
-						disabled={!models?.strong?.model}
-						label={s.keepWarm}
-						testid="toggle-keep-cache-warm"
-						onChange={(on) => onModelsChange(composeStrongKeepWarm(models, on))}
+				<SettingsCard>
+					{/* The teaching assistant checks every teacher turn on the Cheap slot
+					    unless a model (or a thinking level) is set here; written to
+					    agent.models.teachingAssistant, not to the slots. */}
+					<RoleModelRow
+						role={ASSISTANT_ROLE}
+						label={s.assistant}
+						hint={s.assistantHint}
+						footer={s.assistantFooter}
+						agent={agent}
+						onSectionChange={onSectionChange}
 					/>
-				</SettingsRow>
+					<ModelCatalogRefreshRow />
+					<SettingsRow
+						label={s.concurrency}
+						hint={`${s.concurrencyHint} ${s.now(String(resolvedAgent.workerRequestConcurrency))}`}
+						testid="worker-request-concurrency-row"
+					>
+						<div
+							className="flex flex-col items-end gap-1"
+							onChangeCapture={() => setWorkerConcurrencyError(null)}
+							onBlurCapture={(event) => {
+								// Browsers expose incomplete numeric input (e.g. "1e")
+								// as an empty value. It is INVALID, not a blank reset.
+								if (event.target instanceof HTMLInputElement && event.target.validity.badInput) {
+									event.stopPropagation();
+									setWorkerConcurrencyError(s.concurrencyInvalid);
+								}
+							}}
+						>
+							<CommitInput
+								type="number"
+								min={1}
+								step={1}
+								value={String(agent?.workerRequestConcurrency ?? "")}
+								placeholder={String(resolvedAgent.workerRequestConcurrency)}
+								ariaLabel={s.concurrency}
+								testid="input-worker-request-concurrency"
+								onCommit={(value) => {
+									const next = composeWorkerRequestConcurrency(agent, value, s);
+									setWorkerConcurrencyError(next.ok ? null : s.concurrencyInvalid);
+									return next.ok ? onSectionChange(next.settings) : false;
+								}}
+							/>
+							{workerConcurrencyError && <p role="alert" className="text-xs text-error">{workerConcurrencyError}</p>}
+						</div>
+					</SettingsRow>
+					{/* Keep-warm: absent = on; stored on the Main slot, so it needs
+					    that slot's model. */}
+					<SettingsRow
+						label={s.keepWarm}
+						hint={s.keepWarmHint}
+						testid="slot-keep-warm-strong"
+						dimmed={!models?.strong?.model}
+					>
+						<Toggle
+							checked={models?.strong?.keepWarm !== false}
+							disabled={!models?.strong?.model}
+							label={s.keepWarm}
+							testid="toggle-keep-cache-warm"
+							onChange={(on) => onModelsChange(composeStrongKeepWarm(models, on))}
+						/>
+					</SettingsRow>
+				</SettingsCard>
 			<SettingsGroup label={s.context} testid="group-context">
 				<SettingsRow
 					label={s.compaction}
@@ -1223,8 +1225,7 @@ export function AgentSection({
 				)}
 			</SettingsGroup>
 
-			<SettingsGroup label={s.prompts} testid="group-prompts">
-				<p className="text-xs text-muted-foreground">{s.promptsHint}</p>
+			<SettingsGroup label={s.prompts} hint={s.promptsHint} testid="group-prompts" cardClassName="divide-y-0 p-4">
 				{promptListStatus !== "ready" && <div className="flex items-center gap-2">
 					{promptListStatus === "failed" ? <p role="alert" className="text-xs text-error">{s.promptsFailed}</p> :
 						<p role="status" className="text-xs text-muted-foreground">{prompts ? s.promptsRefreshing : s.promptsLoading}</p>}
@@ -1236,7 +1237,7 @@ export function AgentSection({
 						    each agent's own section in prompt-assembly order. */}
 						{sectionedSegments(prompts).map((section) => (
 							<div key={section.id} data-testid={`prompt-section-${section.id}`}>
-								<p className="mb-1 text-[13px] font-medium text-muted-foreground">
+								<p className="mb-1 text-xs font-medium text-muted-foreground">
 									{s.promptAgents[section.id] ?? section.label}
 								</p>
 								{section.segments.map((info) => <PromptSegmentRow key={info.path}

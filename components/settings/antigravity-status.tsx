@@ -21,6 +21,7 @@ type Status = AntigravityStatus & { account: AntigravityAccountStatus | null };
 const STATUS_URL = "/api/antigravity";
 const HEADERS = { "x-lumen-study-antigravity": "1" };
 const INSTALL_URL = "https://antigravity.google/docs/install/";
+let cachedStatus: Status | null = null;
 
 function isWindow(value: unknown): value is SubscriptionUsageWindow {
 	if (!value || typeof value !== "object" || Array.isArray(value)) return false;
@@ -75,9 +76,10 @@ export function AntigravityInstallationStatus({ compact = false }: { compact?: b
 	const [loaded, setLoaded] = useState(false);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const [status, setStatus] = useState<Status | null>(null);
+	const [status, setStatus] = useState<Status | null>(() => cachedStatus);
 	const [busy, setBusy] = useState(false);
 	const request = useRef<AbortController | null>(null);
+	const revalidateRequest = useRef<AbortController | null>(null);
 	const settingsRead = useRef<AbortController | null>(null);
 	const settingsWrite = useRef<AbortController | null>(null);
 
@@ -130,6 +132,7 @@ export function AntigravityInstallationStatus({ compact = false }: { compact?: b
 
 	const refresh = useCallback(async (check: boolean) => {
 		request.current?.abort();
+		revalidateRequest.current?.abort();
 		const controller = new AbortController();
 		request.current = controller;
 		setBusy(true);
@@ -138,23 +141,52 @@ export function AntigravityInstallationStatus({ compact = false }: { compact?: b
 			const value: unknown = await response.json();
 			if (!response.ok || !isAntigravityStatus(value)) throw new Error("status unavailable");
 			if (!controller.signal.aborted) {
+				cachedStatus = value;
 				setStatus(value);
 				// The model list may have just been read for the first time: let the pickers reload.
 				if (value.account) notifySettingsSaved("antigravity");
+				// Server returned a stale cached snapshot and started a background probe:
+				// quietly await the refreshed snapshot without blanking the meters.
+				if (!check && response.headers.get("x-lumen-study-cache") === "stale") {
+					const bg = new AbortController();
+					revalidateRequest.current = bg;
+					void fetch(`${STATUS_URL}?wait=1`, { cache: "no-store", signal: bg.signal, headers: HEADERS })
+						.then(async (res) => {
+							const next: unknown = await res.json();
+							if (!bg.signal.aborted && res.ok && isAntigravityStatus(next)) {
+								cachedStatus = next;
+								setStatus(next);
+								if (next.account) notifySettingsSaved("antigravity");
+							}
+						})
+						.catch(() => {});
+				}
 			}
 		} catch {
-			if (!controller.signal.aborted) setStatus(null);
+			if (!controller.signal.aborted && (check || !cachedStatus)) {
+				cachedStatus = null;
+				setStatus(null);
+			}
 		} finally {
 			if (!controller.signal.aborted) setBusy(false);
 		}
 	}, []);
 	useEffect(() => {
 		if (enabled) void refresh(false);
-		else { request.current?.abort(); setStatus(null); setBusy(false); }
-		return () => request.current?.abort();
-	}, [enabled, refresh]);
+		else if (loaded) {
+			request.current?.abort();
+			revalidateRequest.current?.abort();
+			cachedStatus = null;
+			setStatus(null);
+			setBusy(false);
+		}
+		return () => {
+			request.current?.abort();
+			revalidateRequest.current?.abort();
+		};
+	}, [enabled, loaded, refresh]);
 
-	const version = busy ? s.agChecking : `Antigravity CLI · ${claudeCodeStatusLabel(status, s, true)}`;
+	const version = busy && !status ? s.agChecking : `Antigravity CLI · ${claudeCodeStatusLabel(status, s, true)}`;
 	const account = status?.account;
 	const groups = account?.state === "signed-in" ? antigravityUsageGroups(account.usage, s) : [];
 	let staggerCursor = 0;
@@ -164,9 +196,9 @@ export function AntigravityInstallationStatus({ compact = false }: { compact?: b
 	</>;
 	const details = <>
 		{error && <p role="alert" className="text-xs text-error">{error}</p>}
-		{enabled && !busy && status?.state === "not-found" && <p className="text-xs leading-relaxed text-muted-foreground" data-testid="antigravity-install-hint">{s.agInstallBefore}<code>agy</code>{s.agInstallAfter} <a href={INSTALL_URL} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">{s.agInstallLink}</a></p>}
-		{enabled && !busy && status?.state === "update-required" && <p className="text-xs leading-relaxed text-muted-foreground">{s.agUpdateBefore}<code>agy update</code>{s.agUpdateAfter}</p>}
-		{enabled && !busy && account?.state === "signed-in" && <>
+		{enabled && status?.state === "not-found" && <p className="text-xs leading-relaxed text-muted-foreground" data-testid="antigravity-install-hint">{s.agInstallBefore}<code>agy</code>{s.agInstallAfter} <a href={INSTALL_URL} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">{s.agInstallLink}</a></p>}
+		{enabled && status?.state === "update-required" && <p className="text-xs leading-relaxed text-muted-foreground">{s.agUpdateBefore}<code>agy update</code>{s.agUpdateAfter}</p>}
+		{enabled && account?.state === "signed-in" && <>
 			<span role="status" className="inline-flex items-center gap-2 text-[13px] text-foreground" data-testid="antigravity-account">
 				<OnlineDot />
 				<span>{s.agSignedIn(account.models)}</span>
@@ -182,7 +214,7 @@ export function AntigravityInstallationStatus({ compact = false }: { compact?: b
 				})}
 			</div>}
 		</>}
-		{enabled && !busy && account?.state === "unknown" && <p className="text-xs leading-relaxed text-muted-foreground" data-testid="antigravity-sign-in-hint">{s.agSignInBefore}<code>agy</code>{s.agSignInAfter}</p>}
+		{enabled && account?.state === "unknown" && <p className="text-xs leading-relaxed text-muted-foreground" data-testid="antigravity-sign-in-hint">{s.agSignInBefore}<code>agy</code>{s.agSignInAfter}</p>}
 	</>;
 	if (compact) {
 		return <div className="flex flex-col gap-2" data-testid="antigravity-installation">

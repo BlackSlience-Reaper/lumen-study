@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { PROFILE_NAME_MAX } from "@/src/core";
 import { Button } from "@/components/ui/button";
 import { ProfileAvatar, prepareAvatar, removeAvatar, saveProfileName, uploadAvatar, useProfile } from "@/components/profile";
-import { CommitInput, SettingsRow } from "./controls";
+import { CommitInput, SettingsCard, SettingsRow } from "./controls";
 import { useSettingsStrings } from "./strings";
 
 export function ProfileRows({ focus }: { focus?: boolean }) {
@@ -47,29 +47,33 @@ export function ProfileRows({ focus }: { focus?: boolean }) {
 		finally { setBusy(false); }
 	};
 
-	return <div ref={rootRef} data-testid="row-profile" className="flex flex-col gap-1">
-		<SettingsRow label={s.profileAvatar} hint={s.profileAvatarHint} testid="row-profile-avatar">
-			<div className="flex shrink-0 items-center gap-2">
-				<ProfileAvatar name={profile.name} avatar={profile.avatar} size={36} />
-				<Button type="button" size="xs" variant="outline" disabled={busy} data-testid="profile-avatar-choose" onClick={() => fileRef.current?.click()}>
-					{profile.avatar ? s.profileAvatarChange : s.profileAvatarChoose}
-				</Button>
-				{profile.avatar && <Button type="button" size="xs" variant="ghost" disabled={busy} data-testid="profile-avatar-remove" onClick={() => void remove()}>{s.remove}</Button>}
-				<input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden data-testid="profile-avatar-file"
-					onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; void pick(file); }} />
-			</div>
-		</SettingsRow>
-		<SettingsRow label={s.profileName} hint={s.profileNameHint} testid="row-profile-name">
-			<div className="w-48 shrink-0">
-				<CommitInput ariaLabel={s.profileName} testid="profile-name-input" value={profile.name ?? ""} placeholder={s.profileNamePlaceholder}
-					onCommit={async (next) => {
-						if (next.length > PROFILE_NAME_MAX) { setError(s.profileNameTooLong(PROFILE_NAME_MAX)); return false; }
-						setError(null);
-						try { await saveProfileName(next); refresh(); return true; }
-						catch { setError(s.profileNameFailed); return false; }
-					}} />
-			</div>
-		</SettingsRow>
-		{error && <p role="alert" className="text-xs text-error">{error}</p>}
+	return <div ref={rootRef} data-testid="row-profile" className="flex flex-col gap-2">
+		<SettingsCard>
+			<SettingsRow label={s.profileAvatar} hint={s.profileAvatarHint} testid="row-profile-avatar">
+				<div className="flex shrink-0 items-center gap-2.5">
+					<span className="rounded-full ring-1 ring-border/80">
+						<ProfileAvatar name={profile.name} avatar={profile.avatar} size={36} />
+					</span>
+					<Button type="button" size="xs" variant="outline" disabled={busy} className="lh-press cursor-pointer" data-testid="profile-avatar-choose" onClick={() => fileRef.current?.click()}>
+						{profile.avatar ? s.profileAvatarChange : s.profileAvatarChoose}
+					</Button>
+					{profile.avatar && <Button type="button" size="xs" variant="ghost" disabled={busy} className="lh-press cursor-pointer" data-testid="profile-avatar-remove" onClick={() => void remove()}>{s.remove}</Button>}
+					<input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden data-testid="profile-avatar-file"
+						onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; void pick(file); }} />
+				</div>
+			</SettingsRow>
+			<SettingsRow label={s.profileName} hint={s.profileNameHint} testid="row-profile-name">
+				<div className="flex shrink-0 justify-end">
+					<CommitInput ariaLabel={s.profileName} testid="profile-name-input" value={profile.name ?? ""} placeholder={s.profileNamePlaceholder}
+						onCommit={async (next) => {
+							if (next.length > PROFILE_NAME_MAX) { setError(s.profileNameTooLong(PROFILE_NAME_MAX)); return false; }
+							setError(null);
+							try { await saveProfileName(next); refresh(); return true; }
+							catch { setError(s.profileNameFailed); return false; }
+						}} />
+				</div>
+			</SettingsRow>
+		</SettingsCard>
+		{error && <p role="alert" className="px-1 text-xs text-error">{error}</p>}
 	</div>;
 }

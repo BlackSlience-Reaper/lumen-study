@@ -1,8 +1,8 @@
 "use client";
 /**
  * Thin settings primitives (settings-app wave): the control kit the
- * settings dialog needs. Sections → groups → rows; everything SSRs clean
- * (render tests pin the sections' markup).
+ * settings dialog needs. Sections → groups (lifted cards) → rows;
+ * everything SSRs clean (render tests pin the sections' markup).
  *
  * The dependency graying (owner, 2026-09-20) follows the graph viewer's
  * render-panel convention: the WHOLE row dims (opacity-40, label and
@@ -10,12 +10,29 @@
  */
 
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type ReactNode } from "react";
-import { ChevronRightIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSettingsStrings } from "./strings.ts";
 
-/** A section block (Claude-style redesign, 2026-12-05): a quiet sans
- *  title, then content. `onBack` turns the title into a sub-page header
+/** A lifted rounded card container dividing sibling setting rows with hairlines. */
+export function SettingsCard({
+	children,
+	className,
+	testid,
+}: {
+	children: ReactNode;
+	className?: string;
+	testid?: string;
+}) {
+	return (
+		<div data-testid={testid} className={cn("lh-settings-card divide-y divide-border/50 overflow-hidden font-prose", className)}>
+			{children}
+		</div>
+	);
+}
+
+/** A section block (Claude-style redesign, 2026-12-05): a crisp sans
+ *  title, then grouped cards. `onBack` turns the title into a sub-page header
  *  with a back arrow to its parent (Providers › API keys). */
 export function SettingsSection({
 	title,
@@ -36,35 +53,42 @@ export function SettingsSection({
 }) {
 	const s = useSettingsStrings();
 	return (
-		<section data-testid={testid} className="px-8 pt-6 pb-8">
-			<div className="flex items-center gap-1.5">
+		<section data-testid={testid} className="lh-settings-pane px-8 pt-6 pb-9">
+			<div className="flex items-center gap-2">
 				{onBack && <button type="button" onClick={onBack} aria-label={s.backTo(backLabel ?? "")} data-testid="settings-back"
-					className="-ml-1.5 flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
-					<svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg>
+					className="lh-press -ml-1.5 flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
+					<ChevronLeftIcon aria-hidden="true" className="size-4" strokeWidth={1.75} />
 				</button>}
-				<h2 className="font-prose text-base font-semibold text-foreground">{title}</h2>
+				<h2 className="font-prose text-[17px] font-semibold tracking-[-0.01em] text-foreground">{title}</h2>
 			</div>
-			{hint && <p className="mt-1 font-prose text-[13px] text-muted-foreground">{hint}</p>}
-			<div className="mt-5 flex flex-col gap-3">{children}</div>
+			{hint && <p className="mt-1 font-prose text-[13px] leading-relaxed text-muted-foreground">{hint}</p>}
+			<div className="mt-5 flex flex-col gap-5">{children}</div>
 		</section>
 	);
 }
 
 /** A labeled sub-group inside a section (owner, 2026-09-20: clear
- *  separation — Models / Tools / Prompts read as three blocks). */
+ *  separation — Models / Tools / Prompts read as distinct lifted cards). */
 export function SettingsGroup({
 	label,
+	hint,
 	children,
 	testid,
+	cardClassName,
 }: {
 	label: string;
+	hint?: ReactNode;
 	children: React.ReactNode;
 	testid?: string;
+	cardClassName?: string;
 }) {
 	return (
-		<div data-testid={testid} className="mt-6 border-t border-border/60 pt-5 font-prose first:mt-0 first:border-t-0 first:pt-0">
-			<p className="mb-2 text-[13px] font-medium text-muted-foreground">{label}</p>
-			<div className="flex flex-col gap-2">{children}</div>
+		<div data-testid={testid} className="font-prose">
+			<div className="mb-2 px-1">
+				<p className="text-xs font-medium tracking-[0.01em] text-muted-foreground">{label}</p>
+				{hint && <p className="mt-0.5 text-[12.5px] leading-snug text-muted-foreground/80">{hint}</p>}
+			</div>
+			<SettingsCard className={cardClassName}>{children}</SettingsCard>
 		</div>
 	);
 }
@@ -97,19 +121,19 @@ export function SettingsAdvanced({
 	setOpenRef.current = setOpen;
 	useEffect(() => { if (request > 0) setOpenRef.current(true); }, [request]);
 	return (
-		<div data-testid={`${testid}-group`} className="mt-6 border-t border-border/60 pt-4 font-prose">
+		<div data-testid={`${testid}-group`} className="mt-1 font-prose">
 			<button
 				type="button"
 				data-testid={testid}
 				aria-expanded={open}
 				onClick={() => setOpen(!open)}
-				className="flex cursor-pointer items-center gap-1.5 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+				className="lh-press flex w-full cursor-pointer items-center gap-2 rounded-lg border border-border/60 bg-(--lh-settings-control-bg)/70 px-3.5 py-2.5 text-left text-xs font-medium text-muted-foreground hover:border-border hover:text-foreground"
 			>
-				<ChevronRightIcon aria-hidden="true" className={cn("size-3.5 transition-transform", open && "rotate-90")} />
-				{s.advanced}
+				<ChevronRightIcon aria-hidden="true" className={cn("lh-chevron size-3.5 shrink-0", open && "rotate-90 text-(--lh-accent)")} strokeWidth={2} />
+				<span>{s.advanced}</span>
+				<span className="ml-auto truncate text-[11.5px] font-normal text-muted-foreground/75">{s.advancedHint}</span>
 			</button>
-			<div hidden={!open} data-testid={`${testid}-body`} className={open ? "mt-1 flex flex-col gap-2" : undefined}>
-				<p className="mb-2 text-[13px] text-muted-foreground">{s.advancedHint}</p>
+			<div hidden={!open} data-testid={`${testid}-body`} className={open ? "lh-settings-pane mt-3 flex flex-col gap-4" : undefined}>
 				{children}
 			</div>
 		</div>
@@ -134,17 +158,17 @@ export function SettingsRow({
 	dimmed?: boolean;
 }) {
 	return (
-		<div data-testid={testid} data-setting-row="" className={cn("flex items-center justify-between gap-4 py-1.5", dimmed && "opacity-40")}>
+		<div data-testid={testid} data-setting-row="" className={cn("lh-setting-row flex items-center justify-between gap-4 px-4 py-3", dimmed && "opacity-40")}>
 			<span className="min-w-0">
 				<span className="block font-prose text-sm text-foreground">{label}</span>
-				{hint && <span className="mt-0.5 block font-prose text-[13px] leading-snug text-muted-foreground">{hint}</span>}
+				{hint && <span className="mt-0.5 block font-prose text-[12.5px] leading-snug text-muted-foreground">{hint}</span>}
 			</span>
 			{children}
 		</div>
 	);
 }
 
-/** The existing Agent/Appearance collapsed-menu look, shared with dictation.
+/** The shared collapsed-menu trigger used by Agent, Appearance, and Dictation.
  * `unavailable` preserves callers that gate clicks without native disabling;
  * `disabled` retains native button semantics where the caller requires them. */
 export function SettingsMenuTrigger({
@@ -153,18 +177,26 @@ export function SettingsMenuTrigger({
 	value: string;
 	unavailable?: boolean;
 }) {
+	const expanded = props["aria-expanded"] === true || props["aria-expanded"] === "true";
 	return <button
 		type="button"
 		{...props}
 		disabled={disabled}
 		className={cn(
-			"flex h-7 items-center gap-1 rounded-sm border border-border bg-background px-1.5 font-ui text-xs text-foreground transition-colors",
-			disabled || unavailable ? "cursor-not-allowed" : "hover:border-muted-foreground/50",
+			"lh-press flex h-8 items-center gap-1.5 rounded-md border border-border bg-(--lh-settings-control-bg) px-2.5 font-ui text-xs text-foreground",
+			disabled || unavailable
+				? "cursor-not-allowed opacity-60"
+				: "cursor-pointer hover:border-muted-foreground/60 hover:bg-accent/50",
+			expanded && "border-(--lh-accent)/75",
 			className,
 		)}
 	>
-		<span className="min-w-0 flex-1 truncate">{value}</span>
-		<span aria-hidden className="text-muted-foreground">▾</span>
+		<span className="min-w-0 flex-1 truncate text-left">{value}</span>
+		<ChevronDownIcon
+			aria-hidden="true"
+			strokeWidth={1.75}
+			className={cn("lh-chevron size-3.5 shrink-0 text-muted-foreground", expanded && "rotate-180 text-(--lh-accent)")}
+		/>
 	</button>;
 }
 
@@ -176,18 +208,43 @@ export function SettingsSegmentedControl<T extends string>({ label, options, val
 	testidPrefix?: string;
 	onChange: (value: T) => void;
 }) {
-	return <div role="radiogroup" aria-label={label} className="flex rounded-lg border border-border/60 bg-muted/30 p-0.5">
-		{options.map(option => <button key={option.value} type="button" role="radio" aria-checked={option.value === value}
-			data-testid={testidPrefix ? `${testidPrefix}-${option.value}` : undefined}
-			disabled={disabled} onClick={() => onChange(option.value)}
-			className={cn("h-8 rounded-md px-3 text-sm font-medium transition-colors",
-				option.value === value ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
-			{option.label}
-		</button>)}
+	const activeIndex = Math.max(0, options.findIndex((option) => option.value === value));
+	return <div
+		role="radiogroup"
+		aria-label={label}
+		className="relative inline-grid shrink-0 rounded-lg border border-border/80 bg-(--lh-settings-control-bg) p-0.5"
+		style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
+	>
+		<span
+			aria-hidden="true"
+			className="lh-segmented-indicator pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 rounded-[6px] bg-accent"
+			style={{
+				width: `calc((100% - 4px) / ${options.length})`,
+				transform: `translateX(${activeIndex * 100}%)`,
+			}}
+		/>
+		{options.map((option) => {
+			const active = option.value === value;
+			return <button
+				key={option.value}
+				type="button"
+				role="radio"
+				aria-checked={active}
+				data-testid={testidPrefix ? `${testidPrefix}-${option.value}` : undefined}
+				disabled={disabled}
+				onClick={() => onChange(option.value)}
+				className={cn(
+					"relative z-10 flex h-7 cursor-pointer items-center justify-center whitespace-nowrap rounded-[6px] px-3 text-[13px] font-medium transition-colors disabled:cursor-not-allowed",
+					active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+				)}
+			>
+				{option.label}
+			</button>;
+		})}
 	</div>;
 }
 
-/** The on/off switch — a plain button in the switch role. */
+/** The on/off switch — a tactile button in the switch role. */
 export function Toggle({
 	checked,
 	disabled,
@@ -222,21 +279,18 @@ export function Toggle({
 			data-testid={testid ?? `toggle-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
 			onClick={() => onChange(!checked)}
 			className={cn(
-				"relative h-4.5 w-8 shrink-0 rounded-full border border-border transition-colors",
-				// Owner (2026-09-20): on is a gray track with a WHITE disc (a full-white
-				// track was too loud); off stays the muted track. Theme wave: the on
-				// track is the theme accent (Default's accent IS that gray).
-				checked ? "bg-(--lh-accent)" : "bg-muted",
-				disabled && "cursor-not-allowed",
+				"lh-toggle-track relative h-5 w-9 shrink-0 rounded-full border",
+				checked
+					? "border-(--lh-accent) bg-(--lh-accent)"
+					: "border-border bg-foreground/12",
+				disabled ? "cursor-not-allowed" : "cursor-pointer",
 			)}
 		>
 			{discIcon ? (
-				// The icon IS the disc: same size, same slide, same state colors —
-				// only the knob's face changes (the invert affordance).
 				<span
 					className={cn(
-						"absolute left-0 top-0.5 flex size-3 items-center justify-center rounded-full transition-transform",
-						checked ? "translate-x-4 text-foreground" : "translate-x-0.5 text-muted-foreground",
+						"lh-toggle-thumb absolute left-0 top-0.5 flex size-3.5 items-center justify-center rounded-full",
+						checked ? "translate-x-[18px] text-white" : "translate-x-0.5 text-muted-foreground",
 					)}
 				>
 					{discIcon}
@@ -244,10 +298,8 @@ export function Toggle({
 			) : (
 				<span
 					className={cn(
-						"absolute left-0 top-0.5 size-3 rounded-full transition-transform",
-						// 2px inset from each inner edge, both states (owner round: the on
-						// disc used to touch the pill's right edge).
-						checked ? "translate-x-4 bg-foreground" : "translate-x-0.5 bg-muted-foreground",
+						"lh-toggle-thumb absolute left-0 top-0.5 size-3.5 rounded-full",
+						checked ? "translate-x-[18px] bg-white" : "translate-x-0.5 bg-foreground/70",
 					)}
 				/>
 			)}
@@ -279,8 +331,8 @@ export function ThinSelect({
 			disabled={disabled}
 			onChange={(e) => onChange(e.target.value)}
 			className={cn(
-				"h-7 rounded-sm border border-border bg-background px-1.5 font-ui text-xs text-foreground outline-none",
-				disabled && "cursor-not-allowed",
+				"h-8 rounded-md border border-border bg-(--lh-settings-control-bg) px-2.5 font-ui text-xs text-foreground outline-none transition-colors hover:border-muted-foreground/50 focus:border-(--lh-accent)/75",
+				disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer",
 			)}
 		>
 			{children}
@@ -289,7 +341,7 @@ export function ThinSelect({
 }
 
 /** Shared graph/settings range control; the label and value stay paired. */
-export function SettingsSlider({ label, min, max, step, value, display, onChange, disabled, showLabel = true }: {
+export function SettingsSlider({ label, min = 0, max = 100, step, value, display, onChange, disabled, showLabel = true }: {
 	label: string;
 	min?: number;
 	max?: number;
@@ -301,12 +353,23 @@ export function SettingsSlider({ label, min, max, step, value, display, onChange
 	onChange: (value: number) => void;
 	disabled?: boolean;
 }) {
-	return <label className={`flex flex-col gap-1${disabled ? " opacity-40" : ""}`}>
+	const pct = max > min ? Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100)) : 0;
+	return <label className={`flex flex-col gap-1.5${disabled ? " opacity-40" : ""}`}>
 		<span className="flex items-center justify-between text-[11px] text-muted-foreground">
-			{showLabel && label}<span className="tabular-nums">{display ?? value}</span>
+			{showLabel && label}<span className="tabular-nums font-medium text-foreground/85">{display ?? value}</span>
 		</span>
-		<input type="range" aria-label={label} min={min} max={max} step={step} value={value} disabled={disabled}
-			onChange={(e) => onChange(Number(e.target.value))} className="h-1.5 w-full accent-primary" />
+		<input
+			type="range"
+			aria-label={label}
+			min={min}
+			max={max}
+			step={step}
+			value={value}
+			disabled={disabled}
+			onChange={(e) => onChange(Number(e.target.value))}
+			className="lh-slider w-full"
+			style={{ background: `linear-gradient(90deg, var(--lh-accent) ${pct}%, color-mix(in oklab, var(--foreground) 14%, transparent) ${pct}%)` }}
+		/>
 	</label>;
 }
 
@@ -408,7 +471,7 @@ export function CommitInput({
 					e.currentTarget.blur();
 				}
 			}}
-			className="h-7 w-40 rounded-sm border border-border bg-background px-2 font-ui text-xs text-foreground outline-none placeholder:text-muted-foreground/60"
+			className="h-8 w-40 rounded-md border border-border bg-(--lh-settings-control-bg) px-2.5 font-ui text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground/60 hover:border-muted-foreground/50 focus:border-(--lh-accent)/75 disabled:cursor-not-allowed disabled:opacity-60"
 		/>
 	);
 }

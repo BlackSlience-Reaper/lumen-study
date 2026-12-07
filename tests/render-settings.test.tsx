@@ -127,10 +127,10 @@ describe("the shared settings dropdown trigger", () => {
 		for (const [html, id] of surfaces) {
 			const tag = tagOf(html, id);
 			const classes = tag.match(/class="([^"]+)"/)![1]!.split(" ");
-			for (const token of ["h-7", "rounded-sm", "border", "border-border", "bg-background", "px-1.5", "font-ui", "text-xs", "hover:border-muted-foreground/50"]) {
+			for (const token of ["h-8", "rounded-md", "border", "border-border", "px-2.5", "font-ui", "text-xs", "hover:border-muted-foreground/60"]) {
 				assert.ok(classes.includes(token), `${id}: ${token}`);
 			}
-			assert.ok(html.includes("▾"), `${id}: shared dropdown indicator`);
+			assert.ok(html.includes("lucide-chevron-down"), `${id}: shared dropdown indicator`);
 		}
 	});
 
@@ -140,7 +140,7 @@ describe("the shared settings dropdown trigger", () => {
 		assert.ok(disabled.includes('disabled=""'));
 		assert.ok(!unavailable.includes('disabled=""'));
 		assert.ok(unavailable.includes("cursor-not-allowed"));
-		assert.ok(!unavailable.includes("hover:border-muted-foreground/50"));
+		assert.ok(!unavailable.includes("hover:border-muted-foreground/60"));
 	});
 });
 

@@ -336,7 +336,6 @@ const en = {
 	subReadingUsage: "Reading usage…",
 	subNoUsageYet: "No usage reading yet",
 	subUsageUnavailable: "Usage not available",
-	subUsageFromCodex: (when: string) => `From the Codex app's records on this computer · ${when}`,
 	subOff: "Off",
 	subCheckAgain: "Check again",
 	dismiss: "Dismiss",
@@ -378,7 +377,7 @@ const en = {
 	// ── Claude Code ─────────────────────────────────────────────────────
 	ccChecking: "Checking Claude Code…",
 	ccNotFound: "Not found",
-	ccMeets: (version: string | null, bare: boolean) => `${bare ? "" : "Version "}${version} · meets minimum`,
+	ccMeets: (version: string | null, bare: boolean) => `${bare ? "" : "Version "}${version}`,
 	ccUpdateRequired: (version: string | null, bare: boolean) => `${bare ? "" : "Version "}${version} · update required`,
 	ccVersionUnknown: "Version could not be checked",
 	ccNotSignedIn: "Not signed in",
@@ -917,7 +916,6 @@ const zh: SettingsStrings = {
 	subReadingUsage: "正在读取用量…",
 	subNoUsageYet: "还没有用量数据",
 	subUsageUnavailable: "暂无用量数据",
-	subUsageFromCodex: (when: string) => `来自本机 Codex 的记录 · ${when}`,
 	subOff: "已关闭",
 	subCheckAgain: "重新检查",
 	dismiss: "忽略",
@@ -957,7 +955,7 @@ const zh: SettingsStrings = {
 
 	ccChecking: "正在检查 Claude Code…",
 	ccNotFound: "未找到",
-	ccMeets: (version, bare) => `${bare ? "" : "版本 "}${version} · 符合最低要求`,
+	ccMeets: (version, bare) => `${bare ? "" : "版本 "}${version}`,
 	ccUpdateRequired: (version, bare) => `${bare ? "" : "版本 "}${version} · 需要更新`,
 	ccVersionUnknown: "无法检查版本",
 	ccNotSignedIn: "未登录",

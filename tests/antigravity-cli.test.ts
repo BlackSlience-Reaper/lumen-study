@@ -16,10 +16,14 @@ import { parseAgyUsage, readAgyUsage } from "../src/agent/antigravity/usage.ts";
 import { ANTIGRAVITY_MINIMUM_VERSION } from "../src/core/contracts/antigravity.ts";
 import { isProviderKeyRefusal, providerKeyMissing, sanitizeUserSettings } from "../src/core/settings.ts";
 import { subscriptionLabel } from "../src/core/prices.ts";
-import { antigravityStatusResponse, type AntigravityStatusBody } from "../src/server/antigravity.ts";
+import { ANTIGRAVITY_STATUS_TTL_MS, antigravityStatusResponse, configureAntigravityStatusStorage, readAntigravityStatus, resetAntigravityStatusCache, type AntigravityStatusBody } from "../src/server/antigravity.ts";
+import type { CachedAntigravityStatus } from "../src/store/antigravity-status.ts";
 import { parseAntigravitySettingsBody } from "../src/server/settings-body.ts";
 
-afterEach(() => resetAntigravityCatalog());
+afterEach(() => {
+	resetAntigravityCatalog();
+	resetAntigravityStatusCache();
+});
 
 const MODELS_OUTPUT = "Fetching available models...\ngemini-4-neon-high\tGemini 4 Neon (High)\ngemini-4-neon-low\tGemini 4 Neon (Low)\nclaude-opus-5-5-medium\tClaude Opus 5.5 (Medium)\ngemini-pro-orchestrator\tOrchestrator (Carbon)\n";
 const TWINS = [
@@ -166,4 +170,81 @@ test("an unavailable Antigravity model is refused with its own setup hint, and i
 	assert.equal(isProviderKeyRefusal(refusal.error), true);
 	assert.equal(subscriptionLabel("antigravity:gemini-4-neon-high"), "Antigravity");
 	assert.equal(subscriptionLabel("google:gemini-4-neon"), undefined);
+});
+
+test("status cache serves fresh hits immediately, revalidates stale entries in the background, and survives restarts", async () => {
+	let saved: CachedAntigravityStatus | null = null;
+	const storage = {
+		load: () => saved,
+		save: (record: CachedAntigravityStatus) => { saved = record; },
+	};
+	configureAntigravityStatusStorage(storage);
+
+	let clock = 1_000_000;
+	let probes = 0;
+	const first: AntigravityStatusBody = {
+		state: "meets-minimum",
+		version: "1.5.25",
+		minimumVersion: ANTIGRAVITY_MINIMUM_VERSION,
+		account: { state: "signed-in", usage: [{ label: "Gemini Models", kind: "session", utilization: 4, resetsAt: null }], models: 17 },
+	};
+	const second: AntigravityStatusBody = {
+		...first,
+		account: { state: "signed-in", usage: [{ label: "Gemini Models", kind: "session", utilization: 18, resetsAt: null }], models: 17 },
+	};
+
+	const miss = await readAntigravityStatus({}, async () => { probes++; return first; }, () => clock);
+	assert.equal(miss.cache, "miss");
+	assert.deepEqual(miss.body, first);
+	assert.equal(probes, 1);
+	assert.ok(saved);
+
+	// Within TTL: memory hit, zero probes.
+	clock += ANTIGRAVITY_STATUS_TTL_MS - 1_000;
+	const hit = await readAntigravityStatus({}, async () => { probes++; return second; }, () => clock);
+	assert.equal(hit.cache, "hit");
+	assert.deepEqual(hit.body, first);
+	assert.equal(probes, 1);
+
+	// Past TTL: immediate stale reply + single-flight background probe joined by wait=true.
+	clock += 2_000;
+	let resolveBg!: (value: AntigravityStatusBody) => void;
+	const stale = await readAntigravityStatus({}, () => {
+		probes++;
+		return new Promise<AntigravityStatusBody>((resolve) => { resolveBg = resolve; });
+	}, () => clock);
+	assert.equal(stale.cache, "stale");
+	assert.deepEqual(stale.body, first);
+	assert.equal(probes, 2);
+
+	const waiting = readAntigravityStatus({ wait: true }, async () => assert.fail("must join inflight"), () => clock);
+	resolveBg(second);
+	const revalidated = await waiting;
+	assert.equal(revalidated.cache, "revalidated");
+	assert.deepEqual(revalidated.body, second);
+
+	// Transient background failure keeps the last good signed-in snapshot.
+	clock += ANTIGRAVITY_STATUS_TTL_MS + 1_000;
+	const failedBg = await readAntigravityStatus({}, async () => ({
+		state: "version-unchecked", version: null, minimumVersion: ANTIGRAVITY_MINIMUM_VERSION, account: null,
+	}), () => clock);
+	assert.equal(failedBg.cache, "stale");
+	const afterFail = await readAntigravityStatus({ wait: true }, async () => second, () => clock);
+	assert.deepEqual(afterFail.body, second);
+
+	// Simulate app restart: reload from disk storage and serve immediately while fresh.
+	resetAntigravityStatusCache();
+	configureAntigravityStatusStorage(storage);
+	const afterRestart = await readAntigravityStatus({}, async () => assert.fail("disk cache should serve without probing"), () => saved!.updatedAt + 1_000);
+	assert.equal(afterRestart.cache, "hit");
+	assert.deepEqual(afterRestart.body, second);
+
+	// Explicit Check again forces a live probe.
+	const forced = await readAntigravityStatus({ check: true }, async (check) => {
+		assert.equal(check, true);
+		probes++;
+		return first;
+	}, () => clock);
+	assert.equal(forced.cache, "miss");
+	assert.deepEqual(forced.body, first);
 });

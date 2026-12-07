@@ -31,20 +31,19 @@ export function ProvidersSection({ onOpenKeys }: { onOpenKeys: () => void }) {
 	const count = useKeyCount();
 	const s = useSettingsStrings();
 	return <>
-		<div data-testid="group-api-keys" className="font-prose">
+		<div data-testid="group-api-keys" className="lh-settings-card overflow-hidden font-prose">
 			<button type="button" onClick={onOpenKeys} data-testid="open-api-keys" data-setting-row=""
-				className="-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-center justify-between gap-4 rounded-md px-2 py-2.5 text-left transition-colors hover:bg-accent/60">
+				className="lh-setting-row lh-press flex w-full cursor-pointer items-center justify-between gap-4 px-4 py-3.5 text-left">
 				<span className="min-w-0">
-					<span className="block text-sm text-foreground">{s.apiKeys}</span>
-					<span className="mt-0.5 block text-[13px] text-muted-foreground">
+					<span className="block text-sm font-medium text-foreground">{s.apiKeys}</span>
+					<span className="mt-0.5 block text-[12.5px] text-muted-foreground">
 						{count === null ? s.apiKeysFallback : count === 0 ? s.apiKeysNone : s.apiKeysCount(count)}
 					</span>
 				</span>
-				<svg viewBox="0 0 16 16" className="size-4 shrink-0 text-muted-foreground" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg>
+				<svg viewBox="0 0 16 16" className="size-4 shrink-0 text-muted-foreground" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg>
 			</button>
 		</div>
-		<SettingsGroup label={s.subscriptions} testid="group-subscriptions">
-			<p className="-mt-1 mb-1 text-[13px] text-muted-foreground">{s.subscriptionsHint}</p>
+		<SettingsGroup label={s.subscriptions} hint={s.subscriptionsHint} testid="group-subscriptions">
 			<SubscriptionList />
 		</SettingsGroup>
 	</>;

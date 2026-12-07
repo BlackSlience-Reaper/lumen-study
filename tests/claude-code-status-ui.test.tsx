@@ -77,7 +77,7 @@ test("Check again is a ghost button", async () => {
 
 for (const [value, text] of [
 	[status("not-found"), "Not found"],
-	[status("meets-minimum", "2.1.310"), "Version 2.1.310 · meets minimum"],
+	[status("meets-minimum", "2.1.310"), "Version 2.1.310"],
 	[status("update-required", "2.1.258"), "Version 2.1.258 · update required"],
 	[status("version-unchecked"), "Version could not be checked"],
 ] as const) test(`installation display: ${text}`, () => assert.equal(claudeCodeStatusLabel(value), text));

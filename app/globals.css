@@ -88,6 +88,14 @@
 	--lh-usage-mid-end: #fb923c;
 	--lh-usage-high-start: #f87171;
 	--lh-usage-high-end: #ef4444;
+	/* Settings surface elevation ladder: recessed nav < canvas < lifted group card. */
+	--lh-settings-nav: color-mix(in oklab, var(--background) 68%, var(--card));
+	--lh-settings-canvas: var(--card);
+	--lh-settings-card: color-mix(in oklab, var(--foreground) 3%, var(--card));
+	--lh-settings-card-border: color-mix(in oklab, var(--border) 90%, transparent);
+	--lh-settings-row-hover: color-mix(in oklab, var(--foreground) 4%, transparent);
+	--lh-settings-control-bg: color-mix(in oklab, var(--background) 82%, var(--card));
+	--lh-settings-shadow: 0 24px 64px -14px rgba(0, 0, 0, 0.6), 0 0 0 1px color-mix(in oklab, var(--foreground) 7%, transparent);
 	/* THE READING SIZE = the ladder's 16px rung (--text-lg). Can't be
 	   var()-linked: @theme inline inlines literals into utilities without
 	   emitting runtime vars — so this is the one documented duplication:
@@ -127,6 +135,13 @@
 	--lh-usage-mid-end: #f97316;
 	--lh-usage-high-start: #ef4444;
 	--lh-usage-high-end: #dc2626;
+	--lh-settings-nav: color-mix(in oklab, var(--card) 94%, black);
+	--lh-settings-canvas: color-mix(in oklab, var(--background) 52%, var(--card));
+	--lh-settings-card: var(--background);
+	--lh-settings-card-border: color-mix(in oklab, var(--border) 95%, transparent);
+	--lh-settings-row-hover: color-mix(in oklab, var(--foreground) 3.5%, transparent);
+	--lh-settings-control-bg: color-mix(in oklab, var(--card) 65%, var(--background));
+	--lh-settings-shadow: 0 24px 60px -14px rgba(0, 0, 0, 0.16), 0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent);
 }
 
 /* CMU Serif bold (titles) — bundled local file, no CDN dependency. */
@@ -759,6 +774,177 @@ body {
 @media (prefers-reduced-motion: reduce) {
 	.settings-dialog-pop {
 		animation: none;
+	}
+}
+
+/* Settings surface polish: frosted backdrop, elevation cards, smooth section
+   entrance, crisp toggles/segmented controls, custom range slider, and keycaps. */
+@keyframes lh-backdrop-in {
+	from { opacity: 0; }
+	to { opacity: 1; }
+}
+.lh-settings-backdrop {
+	backdrop-filter: blur(3px);
+	animation: lh-backdrop-in 150ms ease-out;
+}
+.lh-settings-panel {
+	background-color: var(--lh-settings-canvas);
+	box-shadow: var(--lh-settings-shadow);
+}
+.lh-settings-nav {
+	background-color: var(--lh-settings-nav);
+}
+.lh-settings-card {
+	background-color: var(--lh-settings-card);
+	border: 1px solid var(--lh-settings-card-border);
+	border-radius: 12px;
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+.light .lh-settings-card {
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+@keyframes lh-settings-pane-in {
+	from {
+		opacity: 0;
+		transform: translateY(6px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+.lh-settings-pane {
+	animation: lh-settings-pane-in 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.lh-setting-row {
+	transition: background-color 150ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+	.lh-setting-row:hover {
+		background-color: var(--lh-settings-row-hover);
+	}
+}
+
+.lh-press {
+	transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+.lh-press:active:not(:disabled) {
+	transform: scale(0.975);
+}
+
+.lh-toggle-track {
+	transition: background-color 180ms cubic-bezier(0.23, 1, 0.32, 1), border-color 180ms cubic-bezier(0.23, 1, 0.32, 1), transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.lh-toggle-track:active:not(:disabled) {
+	transform: scale(0.95);
+}
+.lh-toggle-thumb {
+	transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1), background-color 180ms ease;
+	box-shadow: 0 1px 2.5px rgba(0, 0, 0, 0.28);
+}
+
+.lh-segmented-indicator {
+	transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1), width 200ms cubic-bezier(0.23, 1, 0.32, 1);
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 0 0 1px color-mix(in oklab, var(--border) 75%, transparent);
+}
+.light .lh-segmented-indicator {
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 1px color-mix(in oklab, var(--border) 90%, transparent);
+}
+
+.lh-chevron {
+	transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms ease;
+}
+
+.lh-slider {
+	-webkit-appearance: none;
+	appearance: none;
+	height: 5px;
+	border-radius: 9999px;
+	background: color-mix(in oklab, var(--foreground) 14%, transparent);
+	cursor: pointer;
+}
+.lh-slider:disabled {
+	cursor: not-allowed;
+}
+.lh-slider::-webkit-slider-thumb {
+	-webkit-appearance: none;
+	appearance: none;
+	width: 14px;
+	height: 14px;
+	border-radius: 9999px;
+	background: var(--lh-accent);
+	border: 2px solid var(--lh-settings-card);
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+	transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@media (hover: hover) and (pointer: fine) {
+	.lh-slider:not(:disabled):hover::-webkit-slider-thumb {
+		transform: scale(1.14);
+	}
+}
+.lh-slider:not(:disabled):active::-webkit-slider-thumb {
+	transform: scale(1.06);
+}
+.lh-slider::-moz-range-thumb {
+	width: 14px;
+	height: 14px;
+	border-radius: 9999px;
+	background: var(--lh-accent);
+	border: 2px solid var(--lh-settings-card);
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+	transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.lh-kbd {
+	display: inline-flex;
+	align-items: center;
+	min-height: 24px;
+	padding: 2px 7px;
+	border-radius: 6px;
+	border: 1px solid var(--border);
+	background: var(--lh-settings-control-bg);
+	box-shadow: 0 1.5px 0 color-mix(in oklab, var(--border) 95%, black);
+	font-family: var(--font-ui);
+	font-size: 11px;
+	line-height: 1.2;
+	color: var(--foreground);
+	transition: border-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+.lh-kbd[data-recording="true"] {
+	border-color: var(--lh-accent);
+	color: var(--lh-accent);
+	box-shadow: 0 0 0 2px color-mix(in oklab, var(--lh-accent) 22%, transparent);
+}
+
+.lh-theme-card {
+	transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1), border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+	.lh-theme-card:hover {
+		transform: translateY(-1px);
+	}
+}
+.lh-theme-card:active {
+	transform: scale(0.985);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.lh-settings-backdrop,
+	.lh-settings-pane {
+		animation: none;
+	}
+	.lh-press:active:not(:disabled),
+	.lh-toggle-track:active:not(:disabled),
+	.lh-theme-card:hover,
+	.lh-theme-card:active {
+		transform: none;
+	}
+	.lh-toggle-thumb,
+	.lh-segmented-indicator,
+	.lh-chevron {
+		transition-duration: 0ms;
 	}
 }
 

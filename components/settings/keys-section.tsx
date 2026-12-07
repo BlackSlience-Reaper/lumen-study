@@ -237,7 +237,7 @@ function KeyTableRow({
 	if (expanded && !envOwned) {
 		return (
 			<div data-testid={testid}>
-				<div className="flex items-center gap-2 rounded-sm px-1 py-1.5" data-testid={`${testid}-editor`}>
+				<div className="flex items-center gap-2 px-4 py-2.5" data-testid={`${testid}-editor`}>
 					<span className="shrink-0 font-prose text-sm text-foreground">{label}</span>
 					<input
 						type="text"
@@ -251,7 +251,7 @@ function KeyTableRow({
 						data-testid={`${testid}-input`}
 						disabled={busy}
 						autoFocus
-						className="h-7 min-w-0 flex-1 rounded-sm border border-border bg-background px-1.5 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-muted-foreground/50"
+						className="h-8 min-w-0 flex-1 rounded-md border border-border bg-(--lh-settings-control-bg) px-2.5 font-mono text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-(--lh-accent)/75"
 					/>
 					<button
 						type="button"
@@ -295,7 +295,7 @@ function KeyTableRow({
 					)}
 				</div>
 				{error && (
-					<p role="alert" data-testid={`${testid}-error`} className="px-1 text-xs text-error">
+					<p role="alert" data-testid={`${testid}-error`} className="px-4 pb-2.5 text-xs text-error">
 						{error}
 					</p>
 				)}
@@ -310,8 +310,8 @@ function KeyTableRow({
 				aria-expanded={expanded}
 				data-testid={`${testid}-row`}
 				onClick={() => !envOwned && onToggle()}
-				className={`flex w-full items-center justify-between gap-3 rounded-sm px-1 py-1.5 text-left ${
-					envOwned ? "cursor-default" : "cursor-pointer transition-colors hover:bg-accent/50"
+				className={`flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left ${
+					envOwned ? "cursor-default" : "lh-setting-row cursor-pointer"
 				}`}
 			>
 				<span className="font-prose text-sm text-foreground">{label}</span>
@@ -375,7 +375,7 @@ function AddProviderRow({
 				aria-expanded={open}
 				data-testid="add-provider"
 				onClick={() => setOpen((v) => !v)}
-				className="flex w-full items-center justify-between gap-3 rounded-sm px-1 py-1.5 text-left font-prose text-sm text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
+				className="lh-setting-row flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-2.5 text-left font-prose text-sm text-muted-foreground hover:text-foreground"
 			>
 				<span>{s.addProvider}</span>
 				{addable.length > 0 && <span className="font-mono text-[11px]">{addable.length}</span>}
@@ -642,13 +642,13 @@ export function KeysSection({
 				{addingEditors.map(provider => (
 					<div key={provider.id} hidden={adding?.id !== provider.id} inert={adding?.id !== provider.id}
 						style={{ display: adding?.id === provider.id ? undefined : "none" }}
-						className="flex items-center gap-2 rounded-sm px-1 py-1.5" data-testid={`key-${provider.id}-editor`}>
+						className="flex items-center gap-2 px-4 py-2.5" data-testid={`key-${provider.id}-editor`}>
 						<span className="shrink-0 font-prose text-sm text-foreground">{provider.label}</span>
 						<AddProviderEditor provider={provider} active={adding?.id === provider.id} onSave={(v) => void saveNewProvider(provider, v)} onImport={openCodeImport && provider.envVar === OPENCODE_KEY_VAR ? () => importNewProvider(provider) : undefined} onCancel={() => discardProviderEditor(provider.id)} error={addError} />
 					</div>
 				))}
-				{unknownRows.length > 0 && <div data-testid="group-unknown-keys">
-					{unknownRows.map((status) => <div key={status.id} data-testid={`unknown-${status.id}`} className="flex items-center justify-between gap-3 px-1 py-1.5 opacity-40">
+				{unknownRows.length > 0 && <div data-testid="group-unknown-keys" className="divide-y divide-border/40">
+					{unknownRows.map((status) => <div key={status.id} data-testid={`unknown-${status.id}`} className="flex items-center justify-between gap-3 px-4 py-2.5 opacity-40">
 						<span className="font-mono text-xs text-foreground">{status.id}</span>
 						<span className="font-mono text-[11px] text-muted-foreground">{status.masked}</span>
 					</div>)}
@@ -676,7 +676,7 @@ export function KeysSection({
 				))}
 				{label === "Dictation" && <>
 					<DictationLanguageSetting />
-					<p data-testid="dictation-setup-hint" className="px-1 text-[11px] leading-relaxed text-muted-foreground/70">
+					<p data-testid="dictation-setup-hint" className="px-4 py-2.5 text-[11.5px] leading-relaxed text-muted-foreground/80">
 						{s.dictationHintBefore}<a
 							href="https://console.deepgram.com/"
 							target="_blank"
@@ -731,7 +731,7 @@ function AddProviderEditor({
 				aria-label={s.keyFor(provider.label)}
 				data-testid={`key-${provider.id}-input`}
 				autoFocus={active}
-				className="h-7 min-w-0 flex-1 rounded-sm border border-border bg-background px-1.5 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-muted-foreground/50"
+				className="h-8 min-w-0 flex-1 rounded-md border border-border bg-(--lh-settings-control-bg) px-2.5 font-mono text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-(--lh-accent)/75"
 			/>
 			<button
 				type="button"
@@ -809,7 +809,7 @@ function CustomEndpointRow({
 				data-testid="custom-endpoint-row-btn"
 				aria-expanded={expanded}
 				onClick={onToggle}
-				className="flex w-full items-center justify-between gap-3 rounded-sm px-1 py-1.5 text-left cursor-pointer transition-colors hover:bg-accent/50"
+				className="lh-setting-row flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-2.5 text-left"
 			>
 				<span className="font-prose text-sm text-foreground">{s.customEndpoint}</span>
 				<span data-testid="custom-endpoint-status" className="max-w-[60%] truncate font-mono text-[11px] text-muted-foreground">
@@ -990,7 +990,7 @@ function CustomEndpointEditor({
 	}
 
 	return (
-		<div data-testid="custom-endpoint-editor" className="flex flex-col gap-2 rounded-sm px-1 py-1.5">
+		<div data-testid="custom-endpoint-editor" className="flex flex-col gap-2.5 px-4 py-3">
 			<div className="flex items-center gap-2">
 				<span className="shrink-0 font-prose text-sm text-foreground">{s.customEndpoint}</span>
 				<input
@@ -1003,7 +1003,7 @@ function CustomEndpointEditor({
 					data-testid="custom-baseurl-input"
 					disabled={busy}
 					autoFocus={active}
-					className="h-7 min-w-0 flex-1 rounded-sm border border-border bg-background px-1.5 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-muted-foreground/50"
+					className="h-8 min-w-0 flex-1 rounded-md border border-border bg-(--lh-settings-control-bg) px-2.5 font-mono text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-(--lh-accent)/75"
 				/>
 			</div>
 			<input
@@ -1035,7 +1035,7 @@ function CustomEndpointEditor({
 					aria-label={s.customKeyLabel}
 					data-testid="custom-key-input"
 					disabled={busy || pinsBusy || keySource === "env"}
-					className="h-7 min-w-0 flex-1 rounded-sm border border-border bg-background px-1.5 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-muted-foreground/50"
+					className="h-8 min-w-0 flex-1 rounded-md border border-border bg-(--lh-settings-control-bg) px-2.5 font-mono text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-(--lh-accent)/75"
 				/>}
 				<button
 					type="button"

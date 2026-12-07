@@ -59,7 +59,7 @@ import { ProvidersSection } from "./providers-section.tsx";
 import { highlightSetting, searchSettings, sectionLabel, type SearchSubPage, type SettingEntry } from "./settings-search.ts";
 import { useSettingsStrings } from "./strings.ts";
 import { useAppLanguageChoice, useAppLocale } from "@/components/app-locale";
-import { AdvancedRequestContext, SettingsRow, SettingsSegmentedControl } from "./controls.tsx";
+import { AdvancedRequestContext, SettingsCard, SettingsRow, SettingsSegmentedControl } from "./controls.tsx";
 import { pluginDisplayName, type AppLanguage } from "@/src/core";
 import { Hint } from "@/components/ui/hint";
 import { AppearanceSection, GraphSection, StartExpandedSwitches } from "./appearance-section.tsx";
@@ -184,7 +184,7 @@ function SettingsDialog({
 		renderFrame={frame => <HostDialog open layerId={layerId} ownerId={null}
 			onClose={onClose} frame={frame} aria-label={s.settings}
 			backdropProps={{
-				className: "fixed inset-0 z-50 flex items-center justify-center bg-background/80",
+				className: "lh-settings-backdrop fixed inset-0 z-50 flex items-center justify-center bg-background/72",
 				"data-testid": "settings-backdrop",
 			}}>{frame.props.children}</HostDialog>} />;
 }
@@ -447,12 +447,12 @@ export function SettingsDialogBody({
 			data-testid="settings-dialog"
 			// select-none (owner, 2026-12-03): settings are controls, not
 			// reading text. Values worth copying opt back in with select-text.
-			className="settings-dialog-pop flex h-[660px] max-h-[88vh] w-[960px] max-w-[92vw] select-none flex-col overflow-hidden rounded-lg border border-border bg-card shadow-xl"
+			className="settings-dialog-pop lh-settings-panel flex h-[660px] max-h-[88vh] w-[960px] max-w-[92vw] select-none flex-col overflow-hidden rounded-xl border border-border/80"
 			onClick={(e) => e.stopPropagation()}
 		>
 			{/* Header (Claude-style redesign, 2026-12-05): a plain sans title. */}
-			<header className="flex h-13 shrink-0 items-center gap-3 border-b border-border px-5">
-				<h2 className="font-prose text-[15px] font-semibold text-foreground">{s.settings}</h2>
+			<header className="flex h-13 shrink-0 items-center gap-3 border-b border-border/70 px-5">
+				<h2 className="font-prose text-[15px] font-semibold tracking-[-0.01em] text-foreground">{s.settings}</h2>
 				<Hint
 					// Esc closes through the shared interaction owner.
 					label={s.close}
@@ -463,7 +463,7 @@ export function SettingsDialogBody({
 						type="button"
 						aria-label={s.closeSettings}
 						data-testid="settings-close"
-						className="ml-auto flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+						className="lh-press ml-auto flex size-7 cursor-pointer items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"
 						onClick={onClose}
 					>
 						<XIcon aria-hidden="true" className="size-4" strokeWidth={1.75} />
@@ -472,15 +472,15 @@ export function SettingsDialogBody({
 			</header>
 
 			<div className="flex min-h-0 flex-1">
-				{/* Left nav — search on top, then the sections (or the search
-				    results while a query is typed). Active = a neutral pill. */}
+				{/* Left nav — recessed surface, search on top, then the sections
+				    (or search results while a query is typed). Active = lifted pill + clay indicator. */}
 				<nav
 					aria-label={s.sectionsNav}
 					data-testid="settings-nav"
-					className="flex min-h-0 w-56 shrink-0 flex-col border-r border-border font-prose"
+					className="lh-settings-nav flex min-h-0 w-56 shrink-0 flex-col border-r border-border/70 font-prose"
 				>
-					<div className="shrink-0 p-3 pb-2">
-						<label className="flex h-8 items-center gap-2 rounded-md border border-border bg-background px-2.5 text-muted-foreground focus-within:border-muted-foreground/60">
+					<div className="shrink-0 p-3 pb-2.5">
+						<label className="flex h-8.5 items-center gap-2 rounded-lg border border-border/80 bg-(--lh-settings-control-bg) px-2.5 text-muted-foreground transition-colors focus-within:border-(--lh-accent)/70 focus-within:text-foreground">
 							<SearchIcon aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
 							<input
 								type="search"
@@ -490,7 +490,7 @@ export function SettingsDialogBody({
 								data-testid="settings-search"
 								autoComplete="off"
 								spellCheck={false}
-								className="min-w-0 flex-1 select-text bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
+								className="min-w-0 flex-1 select-text bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground/80 [&::-webkit-search-cancel-button]:hidden"
 								onChange={(event) => { setQuery(event.target.value); setCursor(0); }}
 								onKeyDown={(event) => {
 									if (event.key === "Escape" && query) { event.preventDefault(); event.stopPropagation(); setQuery(""); }
@@ -499,9 +499,19 @@ export function SettingsDialogBody({
 									else if (event.key === "Enter" && results[cursor]) { event.preventDefault(); openResult(results[cursor]); }
 								}}
 							/>
+							{query && (
+								<button
+									type="button"
+									aria-label={s.cancel}
+									onClick={() => setQuery("")}
+									className="lh-press flex size-4.5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+								>
+									<XIcon aria-hidden="true" className="size-3" strokeWidth={2} />
+								</button>
+							)}
 						</label>
 					</div>
-					<div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3 pb-3">
+					<div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2.5 pb-3">
 						{query.trim() ? (
 							results.length === 0 ? (
 								<p role="status" className="px-2.5 py-2 text-[13px] text-muted-foreground" data-testid="settings-search-empty">{s.searchEmpty(query.trim())}</p>
@@ -515,7 +525,7 @@ export function SettingsDialogBody({
 												data-testid="settings-search-result"
 												onMouseEnter={() => setCursor(index)}
 												onClick={() => openResult(entry)}
-												className={`flex w-full cursor-pointer flex-col rounded-md px-2.5 py-1.5 text-left transition-colors ${index === cursor ? "bg-accent" : "hover:bg-accent/60"}`}
+												className={`lh-press flex w-full cursor-pointer flex-col rounded-lg px-2.5 py-1.5 text-left ${index === cursor ? "bg-accent" : "hover:bg-accent/60"}`}
 											>
 												<span className="truncate text-sm text-foreground">{entry.title}</span>
 												<span className="truncate text-xs text-muted-foreground">{sectionLabel(entry, locale)}</span>
@@ -524,26 +534,30 @@ export function SettingsDialogBody({
 									))}
 								</ul>
 							)
-						) : navSections.map((s, index) => (
-							<div key={s.id} className="shrink-0">
-								{index === SECTIONS.length && <hr className="my-2 border-border" />}
-								<button
-									type="button"
-									data-testid={`settings-nav-${s.id}`}
-									aria-current={selected === s.id}
-									className={`flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left text-sm transition-colors ${
-										selected === s.id
-											? "bg-accent font-medium text-foreground"
-											: "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
-									}`}
-									onClick={() => setActive(s.id)}
-								>
-									{s.icon && <s.icon aria-hidden="true" focusable="false" className="size-4 shrink-0" strokeWidth={1.75} />}
-									<span className="min-w-0 truncate">{s.label}</span>
-								</button>
-								{s.id === "plugins" && <hr className="my-2 border-border" />}
-							</div>
-						))}
+						) : navSections.map((s, index) => {
+							const isActive = selected === s.id;
+							return (
+								<div key={s.id} className="shrink-0">
+									{index === SECTIONS.length && <hr className="my-2 border-border/60" />}
+									<button
+										type="button"
+										data-testid={`settings-nav-${s.id}`}
+										aria-current={isActive}
+										className={`lh-press relative flex h-8.5 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-left text-[13.5px] ${
+											isActive
+												? "bg-accent/90 font-medium text-foreground shadow-2xs"
+												: "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+										}`}
+										onClick={() => setActive(s.id)}
+									>
+										{isActive && <span aria-hidden="true" className="absolute left-0.5 top-1/2 h-4 w-[2.5px] -translate-y-1/2 rounded-full bg-(--lh-accent)" />}
+										{s.icon && <s.icon aria-hidden="true" focusable="false" className={`size-4 shrink-0 transition-colors ${isActive ? "text-(--lh-accent)" : ""}`} strokeWidth={1.75} />}
+										<span className="min-w-0 truncate">{s.label}</span>
+									</button>
+									{s.id === "plugins" && <hr className="my-2 border-border/60" />}
+								</div>
+							);
+						})}
 					</div>
 				</nav>
 
@@ -579,7 +593,7 @@ export function SettingsDialogBody({
 							{s.loadFailed}
 						</p>
 					) : (
-						<AdvancedRequestContext.Provider value={advancedRequest}><div>
+						<AdvancedRequestContext.Provider value={advancedRequest}><div key={`${active}:${sub ?? ""}`}>
 							{active === "general" && (
 								<SettingsSection
 									title={s.nav.general}
@@ -587,26 +601,28 @@ export function SettingsDialogBody({
 									testid="section-general"
 								>
 									<ProfileRows focus={initialRow === "profile"} />
-									<SettingsRow label={s.language} hint={s.languageHint} testid="row-language">
-										<SettingsSegmentedControl<AppLanguage>
-											label={s.language}
-											testidPrefix="language"
-											options={[{ value: "en", label: s.languageEnglish }, { value: "zh", label: s.languageChinese }]}
-											value={chosenLanguage ?? locale}
-											onChange={(language) => void write("general", { ...record.general, language })}
+									<SettingsCard>
+										<SettingsRow label={s.language} hint={s.languageHint} testid="row-language">
+											<SettingsSegmentedControl<AppLanguage>
+												label={s.language}
+												testidPrefix="language"
+												options={[{ value: "en", label: s.languageEnglish }, { value: "zh", label: s.languageChinese }]}
+												value={chosenLanguage ?? locale}
+												onChange={(language) => void write("general", { ...record.general, language })}
+											/>
+										</SettingsRow>
+										<UpdateSettings
+											autoUpdate={record.general?.autoUpdate ?? true}
+											onAutoUpdateChange={(on) =>
+												void write("general", { ...record.general, autoUpdate: on })
+											}
 										/>
-									</SettingsRow>
-									<UpdateSettings
-										autoUpdate={record.general?.autoUpdate ?? true}
-										onAutoUpdateChange={(on) =>
-											void write("general", { ...record.general, autoUpdate: on })
-										}
-									/>
-									<AttentionSettings
-										taskbarHighlight={record.general?.taskbarHighlight ?? true}
-										systemNotifications={record.general?.systemNotifications ?? true}
-										onChange={(next) => void write("general", { ...record.general, ...next })}
-									/>
+										<AttentionSettings
+											taskbarHighlight={record.general?.taskbarHighlight ?? true}
+											systemNotifications={record.general?.systemNotifications ?? true}
+											onChange={(next) => void write("general", { ...record.general, ...next })}
+										/>
+									</SettingsCard>
 								</SettingsSection>
 							)}
 							{active === "keys" && (sub === "api-keys" ? (

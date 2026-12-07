@@ -33,14 +33,14 @@ import {
 import { useNotifyHub } from "@/components/server-events";
 import { timeAgo } from "@/components/sidebar";
 import { formatTokens, formatUsd } from "@/components/usage-format";
-import { CommitInput, SettingsAdvanced, SettingsGroup, SettingsRow, Toggle, type SettingsCommitResult } from "./controls.tsx";
+import { CommitInput, SettingsAdvanced, SettingsCard, SettingsGroup, SettingsRow, Toggle, type SettingsCommitResult } from "./controls.tsx";
 import { useSettingsStrings } from "./strings.ts";
 import { RoleModelRow } from "./agent-section.tsx";
 import { ComposerLock, INTAKE_LOCK_CLIENT_SEED, useIntakeLock, useQuickCheck } from "@/components/intake-lock";
 
-const quietButton = "rounded-sm border border-border bg-background px-2 py-1 font-ui text-xs text-foreground transition-colors hover:border-muted-foreground/50 disabled:cursor-not-allowed disabled:opacity-40";
-const textButton = "font-ui text-xs text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline disabled:cursor-not-allowed disabled:opacity-40";
-const field = "w-full rounded-sm border border-border bg-background px-2 py-1.5 font-prose text-sm text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-muted-foreground/50";
+const quietButton = "lh-press cursor-pointer rounded-md border border-border bg-(--lh-settings-control-bg) px-2.5 py-1.5 font-ui text-xs text-foreground hover:border-muted-foreground/60 hover:bg-accent/60 disabled:cursor-not-allowed disabled:opacity-40";
+const textButton = "cursor-pointer font-ui text-xs text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline disabled:cursor-not-allowed disabled:opacity-40";
+const field = "w-full rounded-md border border-border bg-(--lh-settings-control-bg) px-2.5 py-1.5 font-prose text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-(--lh-accent)/75";
 
 /** The first rejection's reason, or null when every operation applied. */
 function rejectionOf(results: readonly MemoryOpResult[]): string | null {
@@ -227,28 +227,30 @@ export function MemorySection({
 
 	return (
 		<>
-			<SettingsRow label={s.memoryOn} hint={s.memoryOnHint} testid="memory-row-enabled">
-				<Toggle
-					checked={memory?.enabled ?? true}
-					label={s.memoryOn}
-					testid="toggle-memory-enabled"
-					onChange={(on) => onSectionChange({ ...memory, enabled: on })}
-				/>
-			</SettingsRow>
-			<SettingsRow
-				label={s.memoryAuto}
-				hint={s.memoryAutoHint}
-				testid="memory-row-auto-update"
-				dimmed={!resolved.enabled}
-			>
-				<Toggle
-					checked={memory?.autoUpdate ?? true}
-					disabled={!resolved.enabled}
+			<SettingsCard>
+				<SettingsRow label={s.memoryOn} hint={s.memoryOnHint} testid="memory-row-enabled">
+					<Toggle
+						checked={memory?.enabled ?? true}
+						label={s.memoryOn}
+						testid="toggle-memory-enabled"
+						onChange={(on) => onSectionChange({ ...memory, enabled: on })}
+					/>
+				</SettingsRow>
+				<SettingsRow
 					label={s.memoryAuto}
-					testid="toggle-memory-auto-update"
-					onChange={(on) => onSectionChange({ ...memory, autoUpdate: on })}
-				/>
-			</SettingsRow>
+					hint={s.memoryAutoHint}
+					testid="memory-row-auto-update"
+					dimmed={!resolved.enabled}
+				>
+					<Toggle
+						checked={memory?.autoUpdate ?? true}
+						disabled={!resolved.enabled}
+						label={s.memoryAuto}
+						testid="toggle-memory-auto-update"
+						onChange={(on) => onSectionChange({ ...memory, autoUpdate: on })}
+					/>
+				</SettingsRow>
+			</SettingsCard>
 
 			{loadError && <p role="alert" data-testid="memory-load-error" className="text-xs text-error">{loadError}</p>}
 			{actionError && <p role="alert" data-testid="memory-action-error" className="text-xs text-error">{actionError}</p>}
@@ -269,7 +271,7 @@ export function MemorySection({
 					</SettingsGroup>
 					<SettingsGroup label={s.memoryTopics} testid="memory-group-topics">
 						{topics.length === 0 && (
-							<p data-testid="memory-topics-empty" className="text-xs text-muted-foreground">
+							<p data-testid="memory-topics-empty" className="px-4 py-3 text-xs text-muted-foreground">
 								{isEmpty ? s.memoryEmpty : s.memoryNoTopics}
 							</p>
 						)}
@@ -284,10 +286,12 @@ export function MemorySection({
 								onNavigate={onNavigate}
 							/>
 						))}
-						<NewTopicForm onOps={applyOps} />
+						<div className="px-4 py-2.5">
+							<NewTopicForm onOps={applyOps} />
+						</div>
 					</SettingsGroup>
 
-					<div className="mt-5 flex flex-wrap items-center gap-3 border-t border-border/60 pt-4">
+					<div className="flex flex-wrap items-center gap-3 px-1">
 						<Link
 							href="/chat/new?mode=intake"
 							data-testid="memory-run-intake"
@@ -330,7 +334,7 @@ export function MemorySection({
 						<ComposerLock locked={quickCheck.composerLocked} onVerify={quickCheck.openCheck}>
 						<form
 							data-testid="memory-instruct-form"
-							className="flex items-end gap-1.5 rounded-xl border border-border bg-card p-1.5"
+							className="flex items-end gap-1.5 rounded-xl border border-border/80 bg-(--lh-settings-card) p-1.5 transition-colors focus-within:border-(--lh-accent)/75"
 							onSubmit={(e) => { e.preventDefault(); void instruct(); }}
 						>
 							<textarea
@@ -345,14 +349,14 @@ export function MemorySection({
 								placeholder={running ? s.memoryWorking : s.memoryInstructPlaceholder}
 								aria-label={s.memoryInstruction}
 								data-testid="memory-instruct-input"
-								className="field-sizing-content max-h-32 min-h-8 flex-1 resize-none bg-transparent px-2 py-1.5 font-prose text-sm text-foreground outline-none placeholder:text-muted-foreground"
+								className="field-sizing-content max-h-32 min-h-8 flex-1 resize-none bg-transparent px-2.5 py-1.5 font-prose text-sm text-foreground outline-none placeholder:text-muted-foreground"
 							/>
 							<button
 								type="submit"
 								aria-label={s.memorySend}
 								data-testid="memory-instruct-send"
 								disabled={running || !instruction.trim()}
-								className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+								className="lh-press flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-(--lh-accent) text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
 							>
 								<ArrowUpIcon aria-hidden="true" className="size-4" />
 							</button>
@@ -362,6 +366,7 @@ export function MemorySection({
 				</>
 			)}
 			<SettingsAdvanced testid="memory-advanced">
+			<SettingsCard>
 			<SettingsRow
 				label={s.memoryChunk}
 				hint={`${s.memoryChunkHint} ${s.now(s.tokens(resolved.updateChunkTokens))}`}
@@ -417,6 +422,7 @@ export function MemorySection({
 				agent={agent}
 				onSectionChange={onAgentChange}
 			/>
+			</SettingsCard>
 			</SettingsAdvanced>
 			{quickCheck.dialog}
 		</>
@@ -509,15 +515,15 @@ function TopicRow({
 	};
 
 	return (
-		<div data-testid={`memory-topic-${summary.id}`} className="rounded-sm">
+		<div data-testid={`memory-topic-${summary.id}`}>
 			<button
 				type="button"
 				data-testid={`memory-topic-toggle-${summary.id}`}
 				aria-expanded={open}
 				onClick={onToggle}
-				className="flex w-full cursor-pointer items-center gap-3 rounded-sm px-1 py-1.5 text-left transition-colors hover:bg-accent/60"
+				className="lh-setting-row flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left"
 			>
-				<ChevronRightIcon aria-hidden="true" className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-90")} />
+				<ChevronRightIcon aria-hidden="true" className={cn("lh-chevron size-3.5 shrink-0 text-muted-foreground", open && "rotate-90 text-(--lh-accent)")} />
 				<span className="w-44 shrink-0 truncate font-prose text-sm text-foreground">{summary.name}</span>
 				<span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
 					{summary.description}
@@ -526,7 +532,7 @@ function TopicRow({
 				<span className="shrink-0 text-xs text-muted-foreground/70">{s.memoryUpdated(timeAgo(summary.updatedAt))}</span>
 			</button>
 			{open && (
-				<div data-testid={`memory-topic-body-${summary.id}`} className="mb-2 ml-6 mt-1 flex flex-col gap-2 border-l border-border/60 pl-3">
+				<div data-testid={`memory-topic-body-${summary.id}`} className="mb-3 ml-7 mr-4 mt-1 flex flex-col gap-2.5 border-l border-border/60 pl-3.5">
 					{topic === null ? (
 						<p className="text-xs text-muted-foreground">{s.memoryLoading}</p>
 					) : (

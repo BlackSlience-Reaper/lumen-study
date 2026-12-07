@@ -39,7 +39,7 @@ import {
 } from "@/src/core";
 import { useAppearance } from "./appearance.tsx";
 import { ThemeCards } from "./theme-cards.tsx";
-import { CommitInput, SettingsAdvanced, SettingsRow, Toggle } from "./controls.tsx";
+import { CommitInput, SettingsAdvanced, SettingsCard, SettingsGroup, SettingsRow, Toggle } from "./controls.tsx";
 import { useSettingsStrings } from "./strings.ts";
 import type { ReactNode } from "react";
 
@@ -76,8 +76,9 @@ function TranscriptWidthSlider({ value, onCommit }: { value: number | null; onCo
 		return () => input.removeEventListener("change", onChange);
 	}, []);
 	const draftRem = draft >= TRANSCRIPT_FULL_POSITION ? null : draft;
+	const pct = ((draft - TRANSCRIPT_WIDTH_MIN_REM) / (TRANSCRIPT_FULL_POSITION - TRANSCRIPT_WIDTH_MIN_REM)) * 100;
 	return (
-		<span className="flex items-center gap-2">
+		<span className="flex items-center gap-3">
 			<input
 				ref={inputRef}
 				type="range"
@@ -89,9 +90,10 @@ function TranscriptWidthSlider({ value, onCommit }: { value: number | null; onCo
 				step={TRANSCRIPT_WIDTH_STEP_REM}
 				value={draft}
 				onChange={(e) => setDraft(Number(e.target.value))}
-				className="h-1.5 w-40 accent-primary"
+				className="lh-slider w-40"
+				style={{ background: `linear-gradient(90deg, var(--lh-accent) ${pct}%, color-mix(in oklab, var(--foreground) 14%, transparent) ${pct}%)` }}
 			/>
-			<span data-testid="transcript-width-value" className="w-12 text-right text-[11px] tabular-nums text-muted-foreground">{transcriptWidthLabel(draftRem, s.widthFull)}</span>
+			<span data-testid="transcript-width-value" className="w-12 text-right font-ui text-xs tabular-nums text-muted-foreground">{transcriptWidthLabel(draftRem, s.widthFull)}</span>
 		</span>
 	);
 }
@@ -160,7 +162,7 @@ function ColorOverrideRow({
 				<span
 					aria-hidden
 					data-testid={`swatch-${colorKey}`}
-					className="size-4 shrink-0 rounded-sm border border-border"
+					className="size-5 shrink-0 rounded-md ring-1 ring-inset ring-foreground/15"
 					style={{ background: effective }}
 				/>
 				<CommitInput
@@ -197,67 +199,69 @@ export function AppearanceSection({
 				active={activeTheme}
 				onSelect={(id) => onSectionChange({ ...appearance, theme: id })}
 			/>
-			<SettingsRow label={s.textSize} hint={`${s.textSizeHint} ${s.now(`${resolved.proseFontSize}px`)}`} testid="row-prose-size">
-				<CommitInput
-					type="number"
-					value={String(appearance?.proseFontSize ?? "")}
-					placeholder={String(FACTORY_SETTINGS.appearance.proseFontSize)}
-					ariaLabel={s.textSize}
-					testid="input-prose-size"
-					onCommit={(v) => {
-						// Empty = factory default (owner, fix wave): omit the key so the record
-						// UNSETS and the field stays empty (absence, not null, is the
-						// unset for numbers). Number("") is 0, so the old clamp wrote 12.
-						if (v === "") {
-							return onSectionChange({ ...appearance, proseFontSize: undefined });
-						}
-						const n = Number(v);
-						if (!Number.isFinite(n)) return false; // bad input: no write, factory stays
-						return onSectionChange({ ...appearance, proseFontSize: Math.min(24, Math.max(12, Math.round(n))) });
-					}}
-				/>
-			</SettingsRow>
-			<SettingsRow label={s.compactList} hint={s.compactListHint} testid="row-compact-session-list">
-				<Toggle
-					checked={resolved.compactSessionList}
-					label={s.compactList}
-					testid="toggle-compact-session-list"
-					onChange={(on) => onSectionChange({ ...appearance, compactSessionList: on })}
-				/>
-			</SettingsRow>
-			<SettingsRow label={s.sessionWidth} hint={s.sessionWidthHint} testid="row-transcript-width">
-				<TranscriptWidthSlider
-					value={resolved.transcriptMaxWidth}
-					// Full = absence (the unset representation for numbers).
-					onCommit={(rem) => { void onSectionChange({ ...appearance, transcriptMaxWidth: rem ?? undefined }); }}
-				/>
-			</SettingsRow>
-			<SettingsRow label={s.fitQuestions} hint={s.fitQuestionsHint} testid="row-adaptive-questions">
-				<Toggle
-					checked={resolved.adaptiveQuestions}
-					label={s.fitQuestions}
-					testid="toggle-adapt-question-layout"
-					onChange={(on) => onSectionChange({ ...appearance, adaptiveQuestions: on })}
-				/>
-			</SettingsRow>
+			<SettingsCard>
+				<SettingsRow label={s.textSize} hint={`${s.textSizeHint} ${s.now(`${resolved.proseFontSize}px`)}`} testid="row-prose-size">
+					<CommitInput
+						type="number"
+						value={String(appearance?.proseFontSize ?? "")}
+						placeholder={String(FACTORY_SETTINGS.appearance.proseFontSize)}
+						ariaLabel={s.textSize}
+						testid="input-prose-size"
+						onCommit={(v) => {
+							// Empty = factory default (owner, fix wave): omit the key so the record
+							// UNSETS and the field stays empty (absence, not null, is the
+							// unset for numbers). Number("") is 0, so the old clamp wrote 12.
+							if (v === "") {
+								return onSectionChange({ ...appearance, proseFontSize: undefined });
+							}
+							const n = Number(v);
+							if (!Number.isFinite(n)) return false; // bad input: no write, factory stays
+							return onSectionChange({ ...appearance, proseFontSize: Math.min(24, Math.max(12, Math.round(n))) });
+						}}
+					/>
+				</SettingsRow>
+				<SettingsRow label={s.compactList} hint={s.compactListHint} testid="row-compact-session-list">
+					<Toggle
+						checked={resolved.compactSessionList}
+						label={s.compactList}
+						testid="toggle-compact-session-list"
+						onChange={(on) => onSectionChange({ ...appearance, compactSessionList: on })}
+					/>
+				</SettingsRow>
+				<SettingsRow label={s.sessionWidth} hint={s.sessionWidthHint} testid="row-transcript-width">
+					<TranscriptWidthSlider
+						value={resolved.transcriptMaxWidth}
+						// Full = absence (the unset representation for numbers).
+						onCommit={(rem) => { void onSectionChange({ ...appearance, transcriptMaxWidth: rem ?? undefined }); }}
+					/>
+				</SettingsRow>
+				<SettingsRow label={s.fitQuestions} hint={s.fitQuestionsHint} testid="row-adaptive-questions">
+					<Toggle
+						checked={resolved.adaptiveQuestions}
+						label={s.fitQuestions}
+						testid="toggle-adapt-question-layout"
+						onChange={(on) => onSectionChange({ ...appearance, adaptiveQuestions: on })}
+					/>
+				</SettingsRow>
+			</SettingsCard>
 			{beforeAdvanced}
 			<SettingsAdvanced testid="appearance-advanced">
-				<div data-testid="group-colors" className="flex flex-col gap-2">
+				<div data-testid="group-colors" className="lh-settings-card flex flex-col gap-3 p-4">
 					<div className="flex items-end justify-between gap-4">
-						<p className="text-[13px] font-medium text-muted-foreground">
-							<span className="block">{s.colors}</span>
-							<span className="mt-0.5 block font-normal text-muted-foreground/70">{s.colorsHint}</span>
+						<p className="text-xs font-medium text-muted-foreground">
+							<span className="block text-foreground">{s.colors}</span>
+							<span className="mt-0.5 block font-normal text-muted-foreground">{s.colorsHint}</span>
 						</p>
 						<button
 							type="button"
 							data-testid="colors-reset"
 							onClick={() => onSectionChange(clearColorOverrides(appearance))}
-							className="h-6 shrink-0 rounded-sm px-2 font-ui text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+							className="lh-press h-7 shrink-0 cursor-pointer rounded-md border border-border px-2.5 font-ui text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
 						>
 							{s.resetAll}
 						</button>
 					</div>
-					<div className="grid grid-cols-2 gap-x-10 gap-y-2">
+					<div className="-mx-4 grid grid-cols-2 divide-y divide-border/40 border-t border-border/50">
 						{THEME_COLOR_KEYS.map((key) => (
 							<ColorOverrideRow
 								key={key}
@@ -270,35 +274,37 @@ export function AppearanceSection({
 						))}
 					</div>
 				</div>
-				<SettingsRow label={s.ligatures} hint={s.ligaturesHint} testid="row-code-ligatures">
-					<Toggle
-						checked={resolved.codeLigatures}
-						label={s.ligatures}
-						testid="toggle-code-ligatures"
-						onChange={(on) => onSectionChange({ ...appearance, codeLigatures: on })}
-					/>
-				</SettingsRow>
-				<SettingsRow label={s.headingWeight} hint={`${s.headingWeightHint} ${s.now(String(resolved.mdRendering.headingWeight))}`} testid="row-heading-weight">
-					<CommitInput
-						type="number"
-						value={String(md?.headingWeight ?? "")}
-						placeholder="900"
-						ariaLabel={s.headingWeight}
-						testid="input-heading-weight"
-						onCommit={(v) => {
-							// Empty = factory default: absence is the unset representation.
-							if (v === "") {
-								return onSectionChange({ ...appearance, mdRendering: { ...md, headingWeight: undefined } });
-							}
-							const n = Number(v);
-							if (!Number.isFinite(n)) return false;
-							return onSectionChange({
-								...appearance,
-								mdRendering: { ...md, headingWeight: Math.min(900, Math.max(100, Math.round(n))) },
-							});
-						}}
-					/>
-				</SettingsRow>
+				<SettingsCard>
+					<SettingsRow label={s.ligatures} hint={s.ligaturesHint} testid="row-code-ligatures">
+						<Toggle
+							checked={resolved.codeLigatures}
+							label={s.ligatures}
+							testid="toggle-code-ligatures"
+							onChange={(on) => onSectionChange({ ...appearance, codeLigatures: on })}
+						/>
+					</SettingsRow>
+					<SettingsRow label={s.headingWeight} hint={`${s.headingWeightHint} ${s.now(String(resolved.mdRendering.headingWeight))}`} testid="row-heading-weight">
+						<CommitInput
+							type="number"
+							value={String(md?.headingWeight ?? "")}
+							placeholder="900"
+							ariaLabel={s.headingWeight}
+							testid="input-heading-weight"
+							onCommit={(v) => {
+								// Empty = factory default: absence is the unset representation.
+								if (v === "") {
+									return onSectionChange({ ...appearance, mdRendering: { ...md, headingWeight: undefined } });
+								}
+								const n = Number(v);
+								if (!Number.isFinite(n)) return false;
+								return onSectionChange({
+									...appearance,
+									mdRendering: { ...md, headingWeight: Math.min(900, Math.max(100, Math.round(n))) },
+								});
+							}}
+						/>
+					</SettingsRow>
+				</SettingsCard>
 			</SettingsAdvanced>
 		</>
 	);
@@ -315,8 +321,7 @@ export function StartExpandedSwitches({ onToggle }: { onToggle: (kind: Disclosur
 	const s = useSettingsStrings();
 	const { appearance } = useAppearance();
 	return (
-		<>
-			<p className="mt-5 mb-2 text-[13px] font-medium text-muted-foreground">{s.openByDefault}</p>
+		<SettingsGroup label={s.openByDefault}>
 			{DISCLOSURE_KINDS.map((kind) => {
 				const text = s.disclosure[kind] ?? { label: DISCLOSURES[kind].label, hint: "" };
 				return (
@@ -330,7 +335,7 @@ export function StartExpandedSwitches({ onToggle }: { onToggle: (kind: Disclosur
 					</SettingsRow>
 				);
 			})}
-		</>
+		</SettingsGroup>
 	);
 }
 
@@ -348,58 +353,62 @@ export function GraphSection({
 	const resolved = resolveSettings(graph === undefined ? null : { version: 1, graph }).graph;
 	return (
 		<>
-			{/* The DATA channel (owner 2026-10-06): the pipeline, the auditor,
-			    the graph tools of the prober. Off = the map stops growing. */}
-			<SettingsRow label={s.extraction} hint={s.extractionHint} testid="graph-row-enabled">
-				<Toggle
-					checked={graph?.enabled ?? true}
-					label={s.extraction}
-					testid="toggle-extraction-enabled"
-					onChange={(on) =>
-						// Compose, never replace-whole: the row must not drop its sibling fields.
-						onSectionChange({ ...graph, enabled: on })
-					}
-				/>
-			</SettingsRow>
-			{/* Display only (owner 2026-10-06): off = the home shows the chains
-			    view instead of the canvas; the data keeps flowing. */}
-			<SettingsRow label={s.rendering} hint={s.renderingHint} testid="graph-row-rendering">
-				<Toggle
-					checked={graph?.rendering ?? true}
-					label={s.rendering}
-					testid="toggle-graph-rendering-enabled"
-					onChange={(on) => onSectionChange({ ...graph, rendering: on })}
-				/>
-			</SettingsRow>
-			<SettingsAdvanced testid="graph-advanced">
-				{/* The chunk budget denominates the coverage ring and gates the
-				    auto-extraction trigger (turn settle ≥ budget fires the run). */}
-				<SettingsRow
-					label={s.chunk}
-					hint={`${s.chunkHint} ${s.now(s.tokens(resolved.extractionChunkTokens))}`}
-					testid="graph-row-chunk-tokens"
-				>
-					<CommitInput
-						type="number"
-						value={String(graph?.extractionChunkTokens ?? "")}
-						placeholder={String(resolved.extractionChunkTokens)}
-						ariaLabel={s.chunk}
-						testid="input-chunk-tokens"
-						onCommit={(v) => {
-							// Empty = factory default: absence is the unset for numbers.
-							if (v === "") {
-								return onSectionChange({ ...graph, extractionChunkTokens: undefined });
-							}
-							const n = Number(v);
-							if (!Number.isFinite(n) || n <= 0) return false; // bad input: no write
-							// Mirror the server sanitize exactly: floor only, no ceiling.
-							return onSectionChange({
-								...graph,
-								extractionChunkTokens: Math.max(EXTRACTION_CHUNK_TOKENS_FLOOR, Math.round(n)),
-							});
-						}}
+			<SettingsCard>
+				{/* The DATA channel (owner 2026-10-06): the pipeline, the auditor,
+				    the graph tools of the prober. Off = the map stops growing. */}
+				<SettingsRow label={s.extraction} hint={s.extractionHint} testid="graph-row-enabled">
+					<Toggle
+						checked={graph?.enabled ?? true}
+						label={s.extraction}
+						testid="toggle-extraction-enabled"
+						onChange={(on) =>
+							// Compose, never replace-whole: the row must not drop its sibling fields.
+							onSectionChange({ ...graph, enabled: on })
+						}
 					/>
 				</SettingsRow>
+				{/* Display only (owner 2026-10-06): off = the home shows the chains
+				    view instead of the canvas; the data keeps flowing. */}
+				<SettingsRow label={s.rendering} hint={s.renderingHint} testid="graph-row-rendering">
+					<Toggle
+						checked={graph?.rendering ?? true}
+						label={s.rendering}
+						testid="toggle-graph-rendering-enabled"
+						onChange={(on) => onSectionChange({ ...graph, rendering: on })}
+					/>
+				</SettingsRow>
+			</SettingsCard>
+			<SettingsAdvanced testid="graph-advanced">
+				<SettingsCard>
+					{/* The chunk budget denominates the coverage ring and gates the
+					    auto-extraction trigger (turn settle ≥ budget fires the run). */}
+					<SettingsRow
+						label={s.chunk}
+						hint={`${s.chunkHint} ${s.now(s.tokens(resolved.extractionChunkTokens))}`}
+						testid="graph-row-chunk-tokens"
+					>
+						<CommitInput
+							type="number"
+							value={String(graph?.extractionChunkTokens ?? "")}
+							placeholder={String(resolved.extractionChunkTokens)}
+							ariaLabel={s.chunk}
+							testid="input-chunk-tokens"
+							onCommit={(v) => {
+								// Empty = factory default: absence is the unset for numbers.
+								if (v === "") {
+									return onSectionChange({ ...graph, extractionChunkTokens: undefined });
+								}
+								const n = Number(v);
+								if (!Number.isFinite(n) || n <= 0) return false; // bad input: no write
+								// Mirror the server sanitize exactly: floor only, no ceiling.
+								return onSectionChange({
+									...graph,
+									extractionChunkTokens: Math.max(EXTRACTION_CHUNK_TOKENS_FLOOR, Math.round(n)),
+								});
+							}}
+						/>
+					</SettingsRow>
+				</SettingsCard>
 			</SettingsAdvanced>
 		</>
 	);

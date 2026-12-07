@@ -6,7 +6,7 @@
  * file (and the adapter implementations in src/store/).
  */
 
-import { ANTIGRAVITY_MODELS_FILE, graphPaths, REPLAY_ENDS_FILE } from "../../config.ts";
+import { ANTIGRAVITY_MODELS_FILE, ANTIGRAVITY_STATUS_FILE, graphPaths, REPLAY_ENDS_FILE } from "../../config.ts";
 import { chatStore } from "../store/chats.ts";
 import { createGraphStore } from "../store/graph.ts";
 import { createSourceOrganizationStore } from "../store/source-organization.ts";
@@ -23,6 +23,8 @@ import { configureReplayEndsStorage } from "../agent/claude-code/reuse-context.t
 import { replayEndsFileStorage } from "../store/replay-ends.ts";
 import { configureAntigravityModelStorage } from "../agent/antigravity/catalog.ts";
 import { antigravityModelsFileStorage } from "../store/antigravity-models.ts";
+import { antigravityStatusFileStorage } from "../store/antigravity-status.ts";
+import { configureAntigravityStatusStorage } from "./antigravity.ts";
 /** The wired adapters. The graph and its folders are per project — see
  *  graphStoreFor / sourceOrganizationStoreFor below. */
 export const stores = {
@@ -77,6 +79,7 @@ configureWorkerRequestAdmission(() => effectiveSettings().agent.workerRequestCon
 // session one full prompt-cache write. Tests keep them in memory.
 if (process.env.NODE_ENV !== "test") configureReplayEndsStorage(replayEndsFileStorage(REPLAY_ENDS_FILE));
 if (process.env.NODE_ENV !== "test") configureAntigravityModelStorage(antigravityModelsFileStorage(ANTIGRAVITY_MODELS_FILE));
+if (process.env.NODE_ENV !== "test") configureAntigravityStatusStorage(antigravityStatusFileStorage(ANTIGRAVITY_STATUS_FILE));
 
 // Boot: register the custom endpoint (when configured) into piModels(); the
 // POST /api/custom-provider route re-syncs after every connect.

@@ -26,13 +26,7 @@ const USAGE_PAGE: Record<SubscriptionUsageProviderId, string> = {
 function Usage({ providerId }: { providerId: SubscriptionUsageProviderId }) {
 	const s = useSettingsStrings();
 	const { reading, loading } = useSubscriptionUsage(providerId);
-	if (reading && reading.windows.length > 0) return <>
-		<UsageMeters windows={reading.windows} testid={`${providerId}-usage`} />
-		{/* A reading from the Codex CLI's own logs: say so, and when it was taken. */}
-		{reading.source === "codex" && <p className="text-xs text-muted-foreground" data-testid={`${providerId}-usage-source`}>
-			{s.subUsageFromCodex(new Date(reading.observedAt).toLocaleString(s.usageLocale, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}
-		</p>}
-	</>;
+	if (reading && reading.windows.length > 0) return <UsageMeters windows={reading.windows} testid={`${providerId}-usage`} />;
 	if (loading) return <p className="text-xs text-muted-foreground">{s.subReadingUsage}</p>;
 	// ChatGPT: the usage endpoint refused and Codex has no record on this machine.
 	const note = providerId === "xai" ? s.subNoUsageYet : s.subUsageUnavailable;

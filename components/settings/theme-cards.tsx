@@ -59,9 +59,9 @@ export function ThemeCards({
 }) {
 	const s = useSettingsStrings();
 	return (
-		<div data-testid="row-theme" className="flex flex-col gap-3 py-1">
-			<span className="min-w-0">
-				<span className="block font-prose text-(length:--lh-prose-size)">{s.theme}</span>
+		<div data-testid="row-theme" className="flex flex-col gap-2">
+			<span className="min-w-0 px-1">
+				<span className="block font-prose text-xs font-medium tracking-[0.01em] text-muted-foreground">{s.theme}</span>
 			</span>
 			<div className="grid grid-cols-2 gap-3">
 				{themes.map((theme) => {
@@ -74,12 +74,14 @@ export function ThemeCards({
 							aria-pressed={selected}
 							onClick={() => onSelect(theme.id)}
 							className={cn(
-								"flex w-full flex-col gap-2.5 rounded-xl p-2 text-left transition-colors",
-								selected ? "bg-accent" : "hover:bg-accent/60",
+								"lh-theme-card flex w-full cursor-pointer flex-col gap-2.5 rounded-xl border p-2.5 text-left",
+								selected
+									? "border-(--lh-accent)/80 bg-(--lh-settings-card) shadow-xs"
+									: "border-(--lh-settings-card-border) bg-(--lh-settings-card)/70 hover:border-muted-foreground/40 hover:bg-(--lh-settings-card)",
 							)}
 						>
 							<Preview theme={theme} />
-							<span className="flex items-center gap-1.5 px-1 pb-0.5 text-sm font-medium">
+							<span className="flex items-center gap-1.5 px-1 pb-0.5 text-sm font-medium text-foreground">
 								{selected && <CheckIcon className="size-3.5 shrink-0 text-(--lh-accent)" strokeWidth={2.5} />}
 								<span className="truncate">{s.themeName[theme.id] ?? theme.name}</span>
 							</span>
