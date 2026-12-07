@@ -23,6 +23,7 @@ import { THINKING_LABEL } from "@/components/thinking-default";
 import { MenuRowHint } from "@/components/menu-row-hint";
 import { EFFORT_HINTS } from "@/components/model-hints";
 import { shortlistKey, useModelShortlist } from "@/components/model-shortlist";
+import { compareVendors, modelVendor } from "@/components/model-vendor";
 import { SearchMenuList } from "./search-menu-list";
 import { useSettingsStrings, type SettingsStrings } from "./strings";
 
@@ -100,6 +101,9 @@ export function ModelMenuList({
 				prioritize={(m) => (openedTicked(m) ? 2 : 0) + (vision && m.input.includes("image") ? 1 : 0)}
 				// The model in use stays listed even when it is not ticked.
 				idleFilter={short ? (m) => isTicked(m) || openedTicked(m) || isSelected(m) : undefined}
+				// One section per maker, whatever route serves the model (owner, 2026-12-08).
+				section={modelVendor}
+				compareSections={compareVendors}
 				isSelected={isSelected}
 				rowAction={(m) => (
 					<input

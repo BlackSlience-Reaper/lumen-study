@@ -6,8 +6,10 @@ import { fuzzyScore } from "@/src/core";
 /** The model picker's search, arrow-walk, row styling and scrolling machine.
  * Models and dictation languages supply only their catalog and row content.
  * The caller owns the shared MenuShell and dismissal behavior. */
-export function SearchMenuList<T>({
-	items, itemKey, searchTerms, compare, prioritize, idleFilter, isSelected, onPick, renderItem, rowAction,
+export interface MenuSection { key: string; label: string }
+
+export function SearchMenuList<T, G extends MenuSection = MenuSection>({
+	items, itemKey, searchTerms, compare, prioritize, idleFilter, section, compareSections, isSelected, onPick, renderItem, rowAction,
 	searchTestid, listTestid, optionTestid, placeholder, ariaLabel, loading, empty,
 	disabled = false,
 }: {
@@ -22,6 +24,12 @@ export function SearchMenuList<T>({
 	/** Optional narrowing that applies ONLY while the search field is empty:
 	 *  typing always searches every item. */
 	idleFilter?: (item: T) => boolean;
+	/** Optional headed sections. Each keeps its items in rank order. With an
+	 *  empty search the sections follow `compareSections`; while searching,
+	 *  the section holding the best match comes first, so Enter still picks
+	 *  the best match. */
+	section?: (item: T) => G;
+	compareSections?: (a: G, b: G) => number;
 	isSelected: (item: T) => boolean;
 	onPick: (item: T) => void;
 	renderItem: (item: T) => ReactNode;
@@ -48,7 +56,7 @@ export function SearchMenuList<T>({
 	}, [menuIdx]);
 
 	const idle = query.trim() === "";
-	const results = (items ?? [])
+	const ranked = (items ?? [])
 		.filter((item) => !idle || !idleFilter || idleFilter(item))
 		.map((item) => ({ item, score: fuzzyScore(query, ...searchTerms(item)) }))
 		.filter((result) => result.score !== null)
@@ -59,6 +67,12 @@ export function SearchMenuList<T>({
 				(compare?.(a.item, b.item) ?? 0),
 		)
 		.map(({ item }) => item);
+	const sections = section ? sectioned(ranked, section, idle ? compareSections : undefined) : undefined;
+	const results = sections ? sections.flatMap((s) => s.items) : ranked;
+	// The heading above each section's first row, by that row's index.
+	const headings = new Map<number, MenuSection>();
+	let offset = 0;
+	for (const s of sections ?? []) { headings.set(offset, s.section); offset += s.items.length; }
 
 	return <>
 		<input
@@ -92,7 +106,14 @@ export function SearchMenuList<T>({
 		{!items && loading && <div className="px-2 py-3 text-center text-muted-foreground">{loading}</div>}
 		{items && results.length === 0 && <div className="px-2 py-3 text-center text-muted-foreground">{empty}</div>}
 		<ul ref={listRef} data-testid={listTestid} className="flex max-h-72 flex-col overflow-y-auto px-1">
-			{results.map((item, i) => <li key={itemKey(item)} className={rowAction ? "flex items-center gap-1.5 pr-1" : undefined}>
+			{results.map((item, i) => [
+				headings.has(i) && <li
+					key={`section:${headings.get(i)!.key}`}
+					role="presentation"
+					data-testid={`${listTestid}-section`}
+					className="px-2 pb-0.5 pt-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground first:pt-0.5"
+				>{headings.get(i)!.label}</li>,
+				<li key={itemKey(item)} className={rowAction ? "flex items-center gap-1.5 pr-1" : undefined}>
 				<button
 					type="button"
 					data-testid={optionTestid(item)}
@@ -104,7 +125,21 @@ export function SearchMenuList<T>({
 					}${isSelected(item) && i !== menuIdx ? " bg-muted/60" : ""}`}
 				>{renderItem(item)}</button>
 				{rowAction?.(item)}
-			</li>)}
+			</li>])}
 		</ul>
 	</>;
+}
+
+/** Split rank-ordered items into sections, keeping rank order inside each.
+ *  With `order`, sections follow it; without, the section whose first item
+ *  ranks highest comes first. */
+function sectioned<T, G extends MenuSection>(ranked: readonly T[], section: (item: T) => G, order?: (a: G, b: G) => number) {
+	const byKey = new Map<string, { section: G; items: T[] }>();
+	for (const item of ranked) {
+		const s = section(item);
+		const entry = byKey.get(s.key) ?? byKey.set(s.key, { section: s, items: [] }).get(s.key)!;
+		entry.items.push(item);
+	}
+	const list = [...byKey.values()];
+	return order ? list.sort((a, b) => order(a.section, b.section)) : list;
 }
