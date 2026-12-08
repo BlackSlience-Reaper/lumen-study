@@ -32,6 +32,7 @@ import type { ChatStore, JobStore } from "../../core/ports.ts";
 import { runDemoBuilder } from "./demo-builder.ts";
 import { runPdfReaderAgent } from "./pdf-reader.ts";
 import { runResearcherAgent } from "./researcher.ts";
+import { BATCH_TOOL, batchCalls } from "../../core/batch.ts";
 import { runVisualMaker } from "./visual-maker.ts";
 import { loadLearnerImage, type LearnerImage } from "../tools/learner-image.ts";
 import { loadPdfFigureSource, type PdfFigureSource } from "../tools/pdf-figure.ts";
@@ -576,6 +577,7 @@ function isPdfFailure(result: PdfResult): boolean {
 function activityLine(toolName: string, input: { query?: string; url?: string } | undefined): string {
 	if (toolName === "web_search") return `web_search: "${input?.query ?? ""}"`;
 	if (toolName === "web_fetch") return `web_fetch: ${hostOf(input?.url)}`;
+	if (toolName === BATCH_TOOL) return `batch: ${batchCalls(input).map((call) => call.tool).join(", ")}`;
 	return toolName;
 }
 

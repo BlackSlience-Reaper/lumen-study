@@ -113,7 +113,7 @@ describe("the ask agent", () => {
 		await agent.prompt("Why is the gain negative?");
 		assert.equal(systems.length, 1);
 		assert.equal(systems[0]!.content, composeInstructions("ask"));
-		assert.deepEqual([...systems[0]!.tools].sort(), ["ask_user_question", "find", "grep", "ls", "read"]);
+		assert.deepEqual([...systems[0]!.tools].sort(), ["ask_user_question", "batch", "find", "grep", "ls", "read"]);
 		assert.equal(agent.state.messages.at(-1)!.role, "assistant");
 	});
 

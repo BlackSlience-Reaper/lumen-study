@@ -18,7 +18,7 @@ import type { LhViewPart } from "@/src/core";
 /** Built-in tools whose transcript row is the plain one-line tool card. */
 export const QUIET_TOOLS: ReadonlySet<string> = new Set([
 	"read", "ls", "find", "grep", "list_sessions", "list_propositions", "memory_read",
-	"list_chats", "read_chat", "web_search", "web_fetch", "calculate", "set_session_title", "plan_cancel",
+	"list_chats", "read_chat", "web_search", "web_fetch", "calculate", "set_session_title", "plan_cancel", "batch",
 ]);
 
 /** Built-in background dispatches and the name their card shows. */
@@ -301,6 +301,8 @@ export function runVerb({ role, part }: RunItem, running: boolean): string | nul
 		case "check": return pick(["checked", "checking"], running);
 		case "tool": {
 			if (!hasToolRowWords(tool) && CARD_VERBS[tool]) return pick(CARD_VERBS[tool]!, running);
+			// The row reads "Ran 3 lookups"; the verb alone would say nothing.
+			if (tool === "batch") return pick(["ran lookups", "running lookups"], running);
 			return lowerFirst(toolRowWords(tool, part?.input, running).verb);
 		}
 		default: return null;

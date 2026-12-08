@@ -24,7 +24,7 @@ const textOf = (result: { content: Array<{ type: string; text?: string }> }) => 
 
 describe("the teaching assistant's run", () => {
 	it("is given the learner-file tools and text-only PDF reading, and nothing that writes, renders or dispatches", () => {
-		assert.deepEqual(Object.keys(teachingAssistantTools()).sort(), ["find", "grep", "ls", "pdf_extract", "pdf_info", "pdf_search", "read"]);
+		assert.deepEqual(Object.keys(teachingAssistantTools()).sort(), ["batch", "find", "grep", "ls", "pdf_extract", "pdf_info", "pdf_search", "read"]);
 		assert.ok(TEACHING_ASSISTANT_INSTRUCTIONS.includes("Finish by calling submit_review exactly once."));
 	});
 

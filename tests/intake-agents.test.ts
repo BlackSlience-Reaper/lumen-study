@@ -209,7 +209,7 @@ describe("the intake agent", () => {
 		]);
 		await createIntakeAgent(ctxOf(id), { engine, chatId: id }).prompt("I study EE.");
 		assert.equal(systems[0]!.content, composeInstructions("intake"));
-		assert.deepEqual([...systems[0]!.tools].sort(), ["ask_user_question", "find", "grep", "ls", "memory_commit", "memory_read", "read"]);
+		assert.deepEqual([...systems[0]!.tools].sort(), ["ask_user_question", "batch", "find", "grep", "ls", "memory_commit", "memory_read", "read"]);
 		assert.equal(memoryStore.read().topics[0]!.entries[0]!.text, "Prefers examples first");
 	});
 
