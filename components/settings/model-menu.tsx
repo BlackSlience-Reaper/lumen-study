@@ -43,6 +43,8 @@ export function ModelMenuList({
 	onPick,
 	footer,
 	vision,
+	shortlist: withShortlist = true,
+	sections = true,
 }: {
 	/** The full catalog — undefined while it loads. */
 	models: ModelCatalogEntry[] | undefined;
@@ -61,6 +63,11 @@ export function ModelMenuList({
 	 *  custom-endpoint model, whose capability the endpoint may not report.
 	 *  Image-capable ones float to the top. */
 	vision?: boolean;
+	/** The shortlist's ticks, short view and bar (default on). The quick
+	 *  menu's More models lists one provider's models plainly (owner, 2026-12-08). */
+	shortlist?: boolean;
+	/** Vendor section headings (default on); off where one maker is listed. */
+	sections?: boolean;
 }) {
 	const s = useSettingsStrings();
 	// Vision slot: built-ins must report image input; custom-endpoint models
@@ -78,14 +85,14 @@ export function ModelMenuList({
 	const { shortlist, toggle } = useModelShortlist();
 	const [openedWith, setOpenedWith] = useState(shortlist);
 	if (openedWith === undefined && shortlist) setOpenedWith(shortlist);
-	const items = openedWith && shortlist ? visionItems : undefined;
+	const items = !withShortlist || (openedWith && shortlist) ? visionItems : undefined;
 	// Decided once the catalog and the ticks are known: this opening is short
 	// when a ticked model is on offer here, else it lists everything (nothing
 	// ticked, or none of them fits this list) and stays that way — the bar
 	// never appears mid-opening, so ticking the first models cannot shift the rows.
 	const [startedShort, setStartedShort] = useState<boolean>();
 	const [showAll, setShowAll] = useState(false);
-	if (startedShort === undefined && items && openedWith) setStartedShort(items.some((m) => openedWith.has(shortlistKey(m))));
+	if (withShortlist && startedShort === undefined && items && openedWith) setStartedShort(items.some((m) => openedWith.has(shortlistKey(m))));
 	const short = startedShort === true && !showAll;
 	const isSelected = (m: ModelCatalogEntry) => m.id === effectiveId && m.provider === (effectiveProvider ?? m.provider);
 	const isTicked = (m: ModelCatalogEntry) => shortlist?.has(shortlistKey(m)) ?? false;
@@ -98,14 +105,14 @@ export function ModelMenuList({
 				itemKey={(m) => `${m.provider}/${m.id}`}
 				searchTerms={(m) => [m.provider, m.id, m.name]}
 				compare={(a, b) => a.id.localeCompare(b.id)}
-				prioritize={(m) => (openedTicked(m) ? 2 : 0) + (vision && m.input.includes("image") ? 1 : 0)}
+				prioritize={(m) => (withShortlist && openedTicked(m) ? 2 : 0) + (vision && m.input.includes("image") ? 1 : 0)}
 				// The model in use stays listed even when it is not ticked.
 				idleFilter={short ? (m) => isTicked(m) || openedTicked(m) || isSelected(m) : undefined}
 				// One section per maker, whatever route serves the model (owner, 2026-12-08).
-				section={modelVendor}
-				compareSections={compareVendors}
+				section={sections ? modelVendor : undefined}
+				compareSections={sections ? compareVendors : undefined}
 				isSelected={isSelected}
-				rowAction={(m) => (
+				rowAction={withShortlist ? (m) => (
 					<input
 						type="checkbox"
 						data-testid={`model-shortlist-${m.id.replace(/[^a-z0-9-]/gi, "_")}`}
@@ -116,7 +123,7 @@ export function ModelMenuList({
 						onMouseDown={(e) => e.preventDefault()}
 						className="size-3.5 shrink-0 cursor-pointer accent-primary"
 					/>
-				)}
+				) : undefined}
 				onPick={onPick}
 				searchTestid="model-search"
 				listTestid="model-list"
