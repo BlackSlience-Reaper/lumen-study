@@ -26,7 +26,7 @@ import {
 } from "@/components/ai-elements/conversation";
 import { Message, MessageContent } from "@/components/ai-elements/message";
 import { PathText } from "@/components/file-path-chip";
-import { Reasoning, ReasoningContent, ReasoningTrigger } from "@/components/ai-elements/reasoning";
+import { Reasoning, ReasoningContent } from "@/components/ai-elements/reasoning";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { BrailleSpinner } from "@/components/braille-spinner";
 import { WorkingStatusLine, activityOf, useTurnClock } from "@/components/working-status-line";
@@ -2592,9 +2592,11 @@ ${draft}` : item.text);
 														);
 													}
 													case "reasoning":
+														// A recap (text written after a delivered send_to_user)
+														// repeats prose the learner already has: never shown.
+														if (part.recap === true) return null;
 														return (
-															<Reasoning key={pi} isStreaming={status === "streaming" && isLastPart} startCollapsed={part.recap === true} className="mb-2">
-																<ReasoningTrigger />
+															<Reasoning key={pi} isStreaming={status === "streaming" && isLastPart} className="mb-2">
 																<ReasoningContent>{part.text ?? ""}</ReasoningContent>
 															</Reasoning>
 														);
