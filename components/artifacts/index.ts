@@ -6,6 +6,7 @@ import { VisualCard } from "@/components/artifacts/visual-card";
 import { ImageCard } from "@/components/artifacts/image-card";
 import { ProbeDoneCard } from "@/components/artifacts/probe-done-card";
 import { ToolCallCard } from "@/components/artifacts/tool-call-card";
+import { BatchCallCard } from "@/components/artifacts/batch-call-card";
 import { PracticeOfferCard } from "@/components/artifacts/practice-offer-card";
 import { StartSessionCard } from "@/components/artifacts/start-session-card";
 import { MemoryCommitCard } from "@/components/artifacts/memory-commit-card";
@@ -76,6 +77,9 @@ export const artifactRenderers: Record<string, ComponentType<ArtifactPartProps>>
 	web_fetch: ToolCallCard,
 	calculate: ToolCallCard,
 	set_session_title: ToolCallCard,
+	// Several lookups in one call (agent/tools/batch.ts): one line that
+	// opens to an ordinary tool row per lookup.
+	batch: BatchCallCard,
 	// The teacher cancelling the plan: the quiet one-line card (the plan
 	// itself just disappears from the chip and the margin).
 	plan_cancel: ToolCallCard,
