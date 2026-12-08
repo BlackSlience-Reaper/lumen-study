@@ -2,10 +2,14 @@
 
 /**
  * THE MODEL QUICK MENU — the conversation model control's one menu, laid
- * out like the Claude app's: the shortlisted (checked) models one line
- * each (✓ on the current one, 1–9 picks while the menu has focus), then
- * "Effort" and "More models", each opening a side flyout. More models is
- * the full ModelMenuList (search, prices, shortlist checkboxes).
+ * out like the Claude app's. It views one provider (maker) at a time
+ * (owner, 2026-12-08): the provider of the model in use when it opens.
+ * Its rows are that provider's newest model per family, at most four,
+ * plus the model in use when it is not among them (✓ on the current one,
+ * 1–9 picks while the menu has focus). Then "Effort", "More models" (the
+ * viewed provider's full ModelMenuList: search, prices, no shortlist) and
+ * "More providers" (every provider in the catalog; picking one only
+ * changes which provider the menu views), each opening a side flyout.
  *
  * Flyouts are nested MenuShells. Placement: a virtual anchor beside the
  * main menu (right when it fits, else left), bottom-aligned with the row
@@ -17,17 +21,18 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import type { ModelCatalogEntry } from "@/src/core";
 import { MenuShell, type MenuAlign } from "@/components/menu-shell";
 import { ModelMenuList, ThinkingMenuList } from "@/components/settings/model-menu";
-import { shortlistKey, useModelShortlist } from "@/components/model-shortlist";
+import { compareVendors, modelVendor, vendorTopModels, type ModelVendor } from "@/components/model-vendor";
 import { THINKING_LABEL } from "@/components/thinking-default";
 import { shortModelName } from "@/components/usage-format";
 import { MenuRowHint } from "@/components/menu-row-hint";
 import { EFFORT_HEADER, fastModeHint, modelFamilyHint, modelRouteDetail } from "@/components/model-hints";
 
-type Flyout = { kind: "effort" | "more"; align: MenuAlign };
+type Flyout = { kind: "effort" | "more" | "providers"; align: MenuAlign };
 
 const MAIN_TESTID = "model-menu";
 const EFFORT_W = 256; // w-64
 const MORE_W = 352; // w-[22rem]
+const PROVIDERS_W = 224; // w-56
 const FLYOUT_GAP = 4;
 const HINT_W = 256; // MenuRowHint's max-w-64
 // bg-accent is the hover surface (--muted equals the menu's own --card
@@ -78,16 +83,38 @@ export function ModelQuickMenu({
 	onToggleFastMode: (on: boolean) => void;
 	onClose: () => void;
 }) {
-	const { shortlist } = useModelShortlist();
 	const [flyout, setFlyout] = useState<Flyout | null>(null);
 	const effortRowRef = useRef<HTMLButtonElement>(null);
 	const moreRowRef = useRef<HTMLButtonElement>(null);
+	const providersRowRef = useRef<HTMLButtonElement>(null);
 
 	const isSelected = (m: ModelCatalogEntry) => m.id === effectiveId && m.provider === (effectiveProvider ?? m.provider);
-	// Checked models, plus the one in use even when it is not checked; the
-	// full list's order (by id).
-	const top = models && shortlist
-		? models.filter((m) => shortlist.has(shortlistKey(m)) || isSelected(m)).sort((a, b) => a.id.localeCompare(b.id))
+	// Every provider in the catalog, in the vendor sections' order, with its model count.
+	const vendors = new Map<string, { vendor: ModelVendor; count: number }>();
+	for (const m of models ?? []) {
+		const vendor = modelVendor(m);
+		const entry = vendors.get(vendor.key) ?? vendors.set(vendor.key, { vendor, count: 0 }).get(vendor.key)!;
+		entry.count++;
+	}
+	const vendorList = [...vendors.values()].sort((a, b) => compareVendors(a.vendor, b.vendor));
+	// The provider picked in More providers; until then, the model in use's.
+	const [pickedVendor, setPickedVendor] = useState<string>();
+	const current = models?.find(isSelected);
+	const currentVendor = current ? modelVendor(current).key
+		: effectiveId !== undefined && effectiveProvider !== undefined ? modelVendor({ provider: effectiveProvider, id: effectiveId }).key
+		: undefined;
+	const viewedKey = pickedVendor
+		?? (currentVendor !== undefined && vendors.has(currentVendor) ? currentVendor : vendorList[0]?.vendor.key);
+	const viewed = viewedKey === undefined ? undefined : vendors.get(viewedKey)?.vendor;
+	const vendorModels = models && viewedKey !== undefined ? models.filter((m) => modelVendor(m).key === viewedKey) : models;
+	// The viewed provider's newest model per family, plus the one in use when
+	// it belongs here but is not among them.
+	const top = models
+		? (() => {
+			const rows = viewedKey === undefined ? [] : vendorTopModels(models, viewedKey);
+			if (current && modelVendor(current).key === viewedKey && !rows.includes(current)) rows.push(current);
+			return rows;
+		})()
 		: undefined;
 
 	const mainMenu = () => document.querySelector<HTMLElement>(`[data-testid="${MAIN_TESTID}"]`);
@@ -106,7 +133,7 @@ export function ModelQuickMenu({
 	const openFlyout = (kind: Flyout["kind"]) => {
 		if (flyout?.kind === kind) return;
 		const rect = mainMenu()?.getBoundingClientRect();
-		const width = kind === "effort" ? EFFORT_W : MORE_W;
+		const width = kind === "effort" ? EFFORT_W : kind === "providers" ? PROVIDERS_W : MORE_W;
 		const fitsRight = !rect || rect.right + FLYOUT_GAP + width + 8 <= window.innerWidth;
 		setFlyout({ kind, align: fitsRight ? "left" : "right" });
 	};
@@ -215,6 +242,20 @@ export function ModelQuickMenu({
 			>
 				<span>More models</span>
 			</button>
+			<button
+				ref={providersRowRef}
+				type="button"
+				data-testid="model-menu-providers"
+				aria-expanded={flyout?.kind === "providers"}
+				disabled={vendorList.length === 0}
+				onClick={() => toggleFlyout("providers")}
+				onMouseEnter={() => openFlyout("providers")}
+				onKeyDown={(e) => { if (e.key === "ArrowRight") { e.preventDefault(); openFlyout("providers"); } }}
+				className={`${ROW}${flyout?.kind === "providers" ? " bg-accent" : ""}`}
+			>
+				<span>More providers</span>
+				{viewed && <span className="min-w-0 truncate text-muted-foreground">{viewed.label}</span>}
+			</button>
 			<div aria-hidden className="mx-1 my-1 border-t" />
 			<div className="px-2.5 pt-0.5 text-xs text-muted-foreground">Fast mode</div>
 			<MenuRowHint text={fastModeHint(effectiveProvider, effectiveId, models?.find(isSelected)?.route)} side={hintSide}>
@@ -274,12 +315,49 @@ export function ModelQuickMenu({
 					menuClass="flex w-[22rem] flex-col rounded-xl border bg-card p-2 text-xs shadow-xl"
 				>
 					<ModelMenuList
-						models={models}
+						// Keyed by provider: a new provider is a fresh list (search cleared).
+						key={viewedKey}
+						models={vendorModels}
 						effectiveId={effectiveId}
 						effectiveProvider={effectiveProvider}
 						onPick={onPickModel}
 						footer={moreFooter}
+						shortlist={false}
+						sections={false}
 					/>
+				</MenuShell>
+			)}
+			{flyout?.kind === "providers" && (
+				<MenuShell
+					anchorRef={anchorRef}
+					getAnchorRect={flyoutRect(providersRowRef, flyout.align)}
+					testid="model-providers-menu"
+					preferredSide="up"
+					align={flyout.align}
+					onClose={() => { closeFlyout(providersRowRef); return "closed"; }}
+					menuClass="flex w-56 flex-col gap-0.5 rounded-xl border bg-card p-1.5 text-sm shadow-xl"
+				>
+					<div
+						className="flex max-h-80 flex-col gap-0.5 overflow-y-auto"
+						onKeyDown={(e) => { if (e.key === "ArrowLeft") { e.preventDefault(); closeFlyout(providersRowRef); } }}
+					>
+						{vendorList.map(({ vendor, count }) => (
+							<button
+								key={vendor.key}
+								type="button"
+								data-testid={`model-provider-${vendor.key.replace(/[^a-z0-9-]/gi, "_")}`}
+								aria-current={vendor.key === viewedKey ? "true" : undefined}
+								onClick={() => { setPickedVendor(vendor.key); closeFlyout(providersRowRef); }}
+								className={ROW}
+							>
+								<span className="min-w-0 truncate">{vendor.label}</span>
+								<span className="flex shrink-0 items-center gap-2">
+									<span className="text-xs tabular-nums text-muted-foreground">{count}</span>
+									<span aria-hidden className={`w-3 text-(--lh-accent)${vendor.key === viewedKey ? "" : " invisible"}`}>✓</span>
+								</span>
+							</button>
+						))}
+					</div>
 				</MenuShell>
 			)}
 		</MenuShell>

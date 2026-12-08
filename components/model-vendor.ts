@@ -41,3 +41,89 @@ export function modelVendor(model: { provider: string; id: string }): ModelVendo
 export function compareVendors(a: ModelVendor, b: ModelVendor): number {
 	return a.rank - b.rank || a.label.localeCompare(b.label);
 }
+
+/**
+ * A model's family and version, read from its id (owner, 2026-12-08): the
+ * quick menu lists the newest model of each family. The id's last path
+ * segment splits on "-"; the first run of number tokens ("5", "5.5", "2.5")
+ * is the version, every other number (dates such as 20241022 or 0125, a
+ * preview's -05-06) is dropped, and the remaining words name the family:
+ * claude-opus-5-5 → claude-opus 5.5, claude-3-5-sonnet-20241022 →
+ * claude-sonnet 3.5, gemini-2.5-flash-lite → gemini-flash-lite 2.5. OpenAI's
+ * o-series reads o3 → o 3, o4-mini → o-mini 4. Tags (latest, preview, exp…)
+ * leave the family; preview-like ones mark the model unstable.
+ */
+export interface ModelFamily { family: string; version: number[]; stable: boolean }
+
+const DROPPED_TAGS = new Set(["latest"]);
+const UNSTABLE_TAGS = new Set(["preview", "exp", "experimental", "beta", "alpha"]);
+
+export function modelFamily(id: string): ModelFamily {
+	const bare = id.slice(id.lastIndexOf("/") + 1).toLowerCase();
+	const words: string[] = [];
+	const version: number[] = [];
+	let stable = true;
+	// Collecting: before the first number run; in the run; after it (numbers dropped).
+	let run: "before" | "in" | "after" = "before";
+	for (const token of bare.split("-").filter(Boolean)) {
+		if (/^\d+(\.\d+)*$/.test(token) && token.split(".").every((part) => part.length < 4)) {
+			if (run === "after") continue;
+			run = "in";
+			version.push(...token.split(".").map(Number));
+			continue;
+		}
+		if (run === "in") run = "after";
+		if (/^\d+$/.test(token)) continue; // a date
+		if (DROPPED_TAGS.has(token)) continue;
+		if (UNSTABLE_TAGS.has(token)) { stable = false; continue; }
+		const oSeries = /^o(\d+(?:\.\d+)*)$/.exec(token);
+		if (oSeries && words.length === 0 && run === "before") {
+			words.push("o");
+			version.push(...oSeries[1]!.split(".").map(Number));
+			run = "after";
+			continue;
+		}
+		words.push(token);
+	}
+	return { family: words.join("-"), version, stable };
+}
+
+/** Newer first: higher version (missing parts count as 0), then stable. */
+function compareNewest(a: ModelFamily, b: ModelFamily): number {
+	for (let i = 0; i < Math.max(a.version.length, b.version.length); i++) {
+		const d = (b.version[i] ?? 0) - (a.version[i] ?? 0);
+		if (d) return d;
+	}
+	return Number(b.stable) - Number(a.stable);
+}
+
+/** How many rows the quick menu lists for a provider (owner, 2026-12-08). */
+export const VENDOR_TOP_LIMIT = 4;
+
+/**
+ * The quick menu's rows for one maker (owner, 2026-12-08): the newest model
+ * of each family, one row per family even when several routes serve it —
+ * the maker's own connection (provider id equal to the maker key) wins,
+ * else the catalog's order — then the most expensive families first (by
+ * output price, unpriced last), at most `VENDOR_TOP_LIMIT`.
+ */
+export function vendorTopModels<M extends { provider: string; id: string; cost: { output: number } | null }>(
+	models: readonly M[],
+	vendorKey: string,
+	limit = VENDOR_TOP_LIMIT,
+): M[] {
+	const best = new Map<string, { model: M; family: ModelFamily; index: number }>();
+	models.forEach((model, index) => {
+		if (modelVendor(model).key !== vendorKey) return;
+		const family = modelFamily(model.id);
+		const held = best.get(family.family);
+		const own = (m: M) => Number(m.provider === vendorKey);
+		if (!held || (compareNewest(family, held.family) || own(held.model) - own(model) || index - held.index) < 0) {
+			best.set(family.family, { model, family, index });
+		}
+	});
+	return [...best.values()]
+		.map((entry) => entry.model)
+		.sort((a, b) => (b.cost?.output ?? -1) - (a.cost?.output ?? -1) || a.id.localeCompare(b.id))
+		.slice(0, limit);
+}
