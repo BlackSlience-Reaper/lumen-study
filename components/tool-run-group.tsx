@@ -9,7 +9,6 @@ import { JobsContext } from "@/components/jobs-context";
 import { usePlugins } from "@/components/plugins";
 import { reservedToolRendererNames } from "@/components/plugin-renderers";
 import type { LhViewPart } from "@/src/core";
-import { InToolRunGroupContext } from "@/components/thinking-preview";
 import { displayOrder, formatElapsed, groupToolRuns, isRunningGroup, liveActionText, pluginCallDispatched, runDurationMs, runRoles, runSummary, stepsSuffix, type RunCheck, type RunContext, type RunSummary, type Verdict } from "@/components/tool-run-groups";
 
 /** The time since `since` (ms), ticking each second. */
@@ -106,7 +105,7 @@ export function ToolRunGroup({ summary, live, liveText: action, startedAt, durat
 			    hairline for it (only a shown row after a shown row gets one). */}
 			{open && (
 				<div data-testid="tool-run-rows" className="lh-run-group-panel mt-2 overflow-hidden rounded-xl border [&>:not(:empty)~:not(:empty)]:border-t">
-					<InToolRunGroupContext.Provider value={true}>{children}</InToolRunGroupContext.Provider>
+					{children}
 				</div>
 			)}
 		</div>

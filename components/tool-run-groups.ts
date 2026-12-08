@@ -78,8 +78,8 @@ export function runRole(part: LhViewPart, index: number, ctx: RunContext): RunRo
 	if (isRetryPart(part)) return "retry";
 	switch (part.type) {
 		case "reasoning":
-			// A folded recap is prose the learner already has, not thinking.
-			return part.recap === true ? "break" : "thinking";
+			// A recap is prose the learner already has: it renders nothing.
+			return part.recap === true ? "glue" : "thinking";
 		case "step-start":
 			return ctx.stepCarries(index) ? "break" : boundaryRole(index, ctx);
 		case "text":

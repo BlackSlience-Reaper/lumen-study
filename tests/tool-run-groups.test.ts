@@ -64,8 +64,12 @@ describe("turn groups", () => {
 		assert.deepEqual(rows([think(), tool("probe_done"), step, think(), tool("plan_init"), plan, tool("quiz")]), [{ kind: "group", indices: [0, 1, 2, 3, 4, 5, 6] }]);
 	});
 
-	it("break at prose, recaps, a malformed question, a side entry or teach divider, and the cards that stay visible", () => {
-		for (const part of [text("Look:"), think({ recap: true }), tool("demo"), tool("memory_commit"), tool("offer_practice"), tool("fancy")]) {
+	it("a recap renders nothing and rides along", () => {
+		assert.equal(runRole(think({ recap: true }), 0, ctx()), "glue");
+	});
+
+	it("break at prose, a malformed question, a side entry or teach divider, and the cards that stay visible", () => {
+		for (const part of [text("Look:"), tool("demo"), tool("memory_commit"), tool("offer_practice"), tool("fancy")]) {
 			assert.equal(runRole(part, 0, ctx()), "break", part.type);
 		}
 		assert.equal(runRole(tool("quiz", "input-available"), 0, ctx({ malformed: () => true })), "break");
