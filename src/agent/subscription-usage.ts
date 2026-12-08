@@ -4,7 +4,7 @@ import { SUBSCRIPTION_USAGE_FILE } from "../../config.ts";
 import { emit } from "../core/events.ts";
 import { parseSubscriptionUsage } from "../core/subscription-usage.ts";
 import type { SubscriptionUsageReading, SubscriptionUsageWindow } from "../core/contracts/subscriptions.ts";
-import { writeFileAtomicSync } from "../store/atomic-write.ts";
+import { writeUsageFile } from "./usage-file-writer.ts";
 
 type Provider = "chatgpt" | "xai";
 const CODEX_WINDOWS = [["primary", "Current session", "session"], ["secondary", "This week", "week"]] as const;
@@ -81,7 +81,7 @@ export function recordSubscriptionUsage(provider: Provider, headers: Record<stri
 		if (provider === "chatgpt") stored.chatgpt = { ...fields(stored.chatgpt), [accountId]: reading };
 		else stored.xai = reading;
 		fs.mkdirSync(/* turbopackIgnore: true */ path.dirname(SUBSCRIPTION_USAGE_FILE), { recursive: true });
-		writeFileAtomicSync(SUBSCRIPTION_USAGE_FILE, JSON.stringify(stored, null, "\t"));
+		writeUsageFile(SUBSCRIPTION_USAGE_FILE, JSON.stringify(stored, null, "\t"));
 		emit("subscription-usage-changed", {});
 	} catch (error) {
 		console.error("Could not save the subscription usage reading:", error);

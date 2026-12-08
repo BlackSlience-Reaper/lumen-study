@@ -25,6 +25,8 @@ import { configureAntigravityModelStorage } from "../agent/antigravity/catalog.t
 import { antigravityModelsFileStorage } from "../store/antigravity-models.ts";
 import { antigravityStatusFileStorage } from "../store/antigravity-status.ts";
 import { configureAntigravityStatusStorage } from "./antigravity.ts";
+import { configureUsageFileWriter } from "../agent/usage-file-writer.ts";
+import { writeFileAtomicSync } from "../store/atomic-write.ts";
 /** The wired adapters. The graph and its folders are per project — see
  *  graphStoreFor / sourceOrganizationStoreFor below. */
 export const stores = {
@@ -80,6 +82,8 @@ configureWorkerRequestAdmission(() => effectiveSettings().agent.workerRequestCon
 if (process.env.NODE_ENV !== "test") configureReplayEndsStorage(replayEndsFileStorage(REPLAY_ENDS_FILE));
 if (process.env.NODE_ENV !== "test") configureAntigravityModelStorage(antigravityModelsFileStorage(ANTIGRAVITY_MODELS_FILE));
 if (process.env.NODE_ENV !== "test") configureAntigravityStatusStorage(antigravityStatusFileStorage(ANTIGRAVITY_STATUS_FILE));
+// Usage readings (Claude Code, ChatGPT/xAI) are replaced crash-safely.
+configureUsageFileWriter((file, text) => writeFileAtomicSync(file, text));
 
 // Boot: register the custom endpoint (when configured) into piModels(); the
 // POST /api/custom-provider route re-syncs after every connect.
