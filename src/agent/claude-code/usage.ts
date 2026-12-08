@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { CLAUDE_CODE_USAGE_FILE } from "../../../config.ts";
 import type { ClaudeCodeUsage, ClaudeCodeUsageWindow } from "../../core/contracts/claude-code.ts";
-import { writeFileAtomicSync } from "../../store/atomic-write.ts";
+import { writeUsageFile } from "../usage-file-writer.ts";
 
 /**
  * Claude plan usage from the `rate_limit_event` lines a Claude Code turn prints.
@@ -74,7 +74,7 @@ export function recordRateLimitInfo(info: unknown): void {
 	};
 	try {
 		fs.mkdirSync(/* turbopackIgnore: true */ path.dirname(CLAUDE_CODE_USAGE_FILE), { recursive: true });
-		writeFileAtomicSync(CLAUDE_CODE_USAGE_FILE, JSON.stringify(usage, null, "\t"));
+		writeUsageFile(CLAUDE_CODE_USAGE_FILE, JSON.stringify(usage, null, "\t"));
 	} catch (error) {
 		console.error("Could not save the Claude Code usage reading:", error);
 	}
