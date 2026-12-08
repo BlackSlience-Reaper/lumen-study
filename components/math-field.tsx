@@ -260,6 +260,6 @@ export function StaticMath({ latex, className }: { latex: string; className?: st
 		}
 	}, [latex]);
 	if (html === null) return <span className={className}>{mathPlainText(latex)}</span>;
-	// eslint-disable-next-line react/no-danger -- KaTeX output of the learner's own formula, trust off
+	// dangerouslySetInnerHTML: KaTeX output of the learner's own formula, trust off
 	return <span className={className} dangerouslySetInnerHTML={{ __html: html }} />;
 }
