@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { SurfaceRegion, usePageSurfaceBoundary, useSurfaceChromeStyle } from "./plugin-surfaces";
-import { BookUserIcon, CornerDownLeftIcon, DumbbellIcon, MessageCircleQuestionIcon } from "lucide-react";
-import { SESSION_MODES, SESSION_MODE_LABEL, SESSION_MODE_PLACEHOLDER, type SessionMode } from "@/components/session-modes";
+import { BookUserIcon, CornerDownLeftIcon, DumbbellIcon, MessageCircleQuestionIcon, SparklesIcon } from "lucide-react";
+import { DEFAULT_SESSION_MODE, SESSION_MODES, SESSION_MODE_LABEL, SESSION_MODE_PLACEHOLDER, type SessionMode } from "@/components/session-modes";
 import { GraphView } from "@/components/graph-view";
 import { MinimalHome } from "@/components/minimal-home";
 import { SetupDialog } from "@/components/setup-dialog";
@@ -118,7 +118,7 @@ export function Home({
 	 *  may carry proposition picks from the chain table (the chip above
 	 *  the composer opens the picker; the picks seed the opening prompt).
 	 *  Not enforcing any input format — the picks are a convenience. */
-	const [mode, setMode] = useState<SessionMode>("teach");
+	const [mode, setMode] = useState<SessionMode>(DEFAULT_SESSION_MODE);
 	const [practiceProps, setPracticeProps] = useState<{ id: string; name: string; statement: string }[]>([]);
 	const [chainSelectOpen, setChainSelectOpen] = useState(false);
 	// Picks are propositions of ONE project's graph: another project starts
@@ -364,6 +364,7 @@ export function Home({
 												: "text-muted-foreground hover:bg-accent/60 hover:text-foreground")
 										}
 									>
+										{m === "auto" ? <SparklesIcon aria-hidden="true" className="size-3" /> : null}
 										{m === "practice" ? <DumbbellIcon aria-hidden="true" className="size-3" /> : null}
 										{m === "ask" ? <MessageCircleQuestionIcon aria-hidden="true" className="size-3" /> : null}
 										{m === "intake" ? <BookUserIcon aria-hidden="true" className="size-3" /> : null}

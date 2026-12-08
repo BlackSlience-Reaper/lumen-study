@@ -328,8 +328,9 @@ export interface SessionModelOptions extends SessionModelDeps {
 	initialMessages: LhMessage[];
 	/** Retained, memory-only server failure when reopening a session. */
 	initialError?: string;
-	/** The session offers the ask box on an open question (default true; intake and practice do not). */
-	asksDuringQuestion?: boolean;
+	/** The session offers the ask box on an open question (default true; intake and practice do not).
+	 *  A function decides per history (auto sessions: only while a teaching mode is loaded). */
+	asksDuringQuestion?: boolean | ((history: readonly LhMessage[]) => boolean);
 	/** Fires on every state change (the hook re-renders). */
 	onChange?: () => void;
 	/** The reattach settled terminal (turn-settled): no turn running, the
@@ -339,7 +340,7 @@ export interface SessionModelOptions extends SessionModelDeps {
 
 export class SessionModel {
 	readonly chatId: string;
-	private readonly asksDuringQuestion: boolean;
+	private readonly asksDuringQuestion: boolean | ((history: readonly LhMessage[]) => boolean);
 	/** Injectable fetch (tests); defaults to the global. */
 	fetch: typeof globalThis.fetch;
 	/** Steers sent but not yet drained (the queued indicator's truth). */
@@ -414,7 +415,7 @@ export class SessionModel {
 
 	constructor(opts: SessionModelOptions) {
 		this.chatId = opts.chatId;
-		this.asksDuringQuestion = opts.asksDuringQuestion !== false;
+		this.asksDuringQuestion = opts.asksDuringQuestion ?? true;
 		this.base = copyImmutableData(opts.initialMessages);
 		this.tail = copyImmutableData(this.tail);
 		if (pluginQuestionCallsOf(this.base).some(call => call.status === "answerable" || call.status === "unreadable")) { this.reconciliationValue = "syncing"; this.readyRef = false; }
@@ -1205,7 +1206,8 @@ export class SessionModel {
 				// The turn settled with a question open: plain text would be
 				// refused. His words move into that question's ask box instead.
 				const open = pendingQuestionOf(this.nativeHistory());
-				if (this.asksDuringQuestion && open) {
+				const asks = typeof this.asksDuringQuestion === "function" ? this.asksDuringQuestion(this.nativeHistory()) : this.asksDuringQuestion;
+				if (asks && open) {
 					const draft = this.questionDrafts.get(open.key);
 					const held = draft?.ask?.trim();
 					this.saveQuestionDraft(open.key, {

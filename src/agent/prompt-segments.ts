@@ -54,12 +54,20 @@ const INTAKE_SHARED_FRAGMENTS = ["10-voice.md", "15-accuracy.md", "30-learner-fi
  *  thinking-field or todo doctrine: an ask session is not a lesson. */
 const ASK_SHARED_FRAGMENTS = ["10-voice.md", "15-accuracy.md", "30-learner-files.md", "35-side-conversations.md", "40-formatting.md", "45-tools.md"];
 
+/** Shared fragments the AUTO agent's base composes: what every mode needs
+ *  (voice, accuracy, the learner-files guide, side conversations,
+ *  formatting and the working tools). A loaded mode's own segments and the
+ *  rest of its appendix arrive as the load tool's result
+ *  (composeModeInstructions in teacher-agent.ts). */
+export const AUTO_SHARED_FRAGMENTS = ["10-voice.md", "15-accuracy.md", "30-learner-files.md", "35-side-conversations.md", "40-formatting.md", "45-tools.md"];
+
 /** Agents that bring their own base (00-base.md) and a curated shared
  *  appendix instead of the teaching base and every shared fragment. */
 const OWN_BASE_SHARED_FRAGMENTS: Partial<Record<PromptAgent, readonly string[]>> = {
 	practice: PRACTICE_SHARED_FRAGMENTS,
 	intake: INTAKE_SHARED_FRAGMENTS,
 	ask: ASK_SHARED_FRAGMENTS,
+	auto: AUTO_SHARED_FRAGMENTS,
 };
 
 /** The verification flow's base (prompts/intake/verify/00-base.md): not a
@@ -70,7 +78,7 @@ export function readVerifyFlowBase(): string {
 }
 
 /** Every agent with a prompt, in the order routes and settings list them. */
-export const PROMPT_AGENTS = ["prober", "teacher", "practice", "intake", "ask"] as const satisfies readonly PromptAgent[];
+export const PROMPT_AGENTS = ["prober", "teacher", "practice", "intake", "ask", "auto"] as const satisfies readonly PromptAgent[];
 
 /** Absolute path for an override file (unchecked — validate first). */
 function overrideFileFor(segmentPath: string): string {

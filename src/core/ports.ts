@@ -64,7 +64,7 @@ export interface ChatStore {
 	 *  "intake" a memory intake session (absent = teach, the default). The
 	 *  record is born with titleSource "prompt", and with projectId when one
 	 *  is given (absent = a record of the default project). */
-	createChat(title: string, kind?: "practice" | "intake" | "ask", projectId?: string, flow?: ChatFlow): ChatRecord;
+	createChat(title: string, kind?: "practice" | "intake" | "ask" | "auto", projectId?: string, flow?: ChatFlow): ChatRecord;
 	/** The full record, or null if unknown id / corrupt file. */
 	getChat(id: string): ChatRecord | null;
 	/** All sessions, newest activity first (the sidebar's list view). */

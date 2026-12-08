@@ -6,7 +6,7 @@
  * its source text, override text (if a file exists), and effective switch
  * state (settings record's agent.prompts map AND file presence).
  *
- *   GET → 200 {prober, teacher, practice, intake, ask: SegmentInfo[]}
+ *   GET → 200 {prober, teacher, practice, intake, ask, auto: SegmentInfo[]}
  *   SegmentInfo = {path, sourceText, overrideText, enabled, shared}
  *
  * Shared usage is discoverable by path membership in these lists. The
@@ -28,5 +28,6 @@ export async function GET() {
 		practice: effectivePromptSegments("practice", switches),
 		intake: effectivePromptSegments("intake", switches),
 		ask: effectivePromptSegments("ask", switches),
+		auto: effectivePromptSegments("auto", switches),
 	});
 }

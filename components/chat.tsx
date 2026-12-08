@@ -58,6 +58,7 @@ import { dockContainerMax, layoutFontKey, questionCardGeometry, rootRem, type Qu
 import { QueuedSteersBody, type QueuedSteerLine } from "@/components/queued-steers";
 import { TodoPanel } from "@/components/todo-panel";
 import { latestTodo, type TodoItem } from "@/src/core";
+import { activeAutoMode, effectiveKindOf, effectiveKindOfMode } from "@/src/core";
 import { DictationBar, finishDictation, joinDictation, useDictation, type Dictation } from "@/components/dictation";
 import { useFieldCycle } from "@/components/field-cycle";
 import { useOptionalInteractionLayers } from "./interaction-layers";
@@ -93,7 +94,7 @@ import { PlanMarginalia, planExists, usePlanMarginHidden } from "@/components/pl
 import { PlanApprovalCard } from "@/components/plan-approval-card";
 import { MermaidOverlay, SessionMermaidContext, type SessionImage } from "@/components/session-overlay";
 import { AbortTurnDialog, type AbortMode } from "@/components/abort-turn-dialog";
-import { ArrowRightIcon, BookUserIcon, DumbbellIcon, LightbulbIcon, MessageCircleQuestionIcon, PanelRightCloseIcon, PanelRightOpenIcon, WaypointsIcon } from "lucide-react";
+import { ArrowRightIcon, BookUserIcon, DumbbellIcon, LightbulbIcon, MessageCircleQuestionIcon, PanelRightCloseIcon, PanelRightOpenIcon, SparklesIcon, WaypointsIcon } from "lucide-react";
 import type { IntakeLockState, MemorySnapshot, PlanBlockData } from "@/src/core";
 import { ComposerLock, SetupLock, useIntakeLock, useQuickCheck } from "@/components/intake-lock";
 import { QuestionDock, type QuestionSetStep } from "@/components/question-dock";
@@ -326,7 +327,7 @@ export function Chat({
 	initiallyInFlight,
 	initiallyCompacting = false,
 	initialConfigured = false,
-	kind = "teach",
+	kind: sessionKind = "teach",
 	memorySnapshot,
 	projectId,
 	intakeLock,
@@ -343,8 +344,9 @@ export function Chat({
 	initialError?: string;
 	/** The session kind (practice sessions, owner 2026-10-04): practice
 	 *  renders no phase chip (no probe→teach arc applies) and a Practice
-	 *  tag rides the header instead. */
-	kind?: "teach" | "practice" | "intake" | "ask";
+	 *  tag rides the header instead. An auto session renders as the kind of
+	 *  the mode it has loaded (core/auto-mode.ts effectiveKindOf). */
+	kind?: "teach" | "practice" | "intake" | "ask" | "auto";
 	/** The learner-memory index this session was born with, if any. */
 	memorySnapshot?: MemorySnapshot;
 	initialPrompt?: string;
@@ -380,7 +382,12 @@ export function Chat({
 	// ({chatId, input} — the stash indirection died with the SDK), and the
 	// turn stream is the VERBATIM AgentEvent passthrough the server emits.
 	const { canonicalMessages, reconciliation, reconcile, pluginQuestionAvailability, pluginQuestionDraft, pluginProblemAvailability, pluginProblemDraft, dismissPluginQuestion, readRecord, readStats, messages, nativeMessages, hasConfirmedConversation, contextTokens, send, continueIfOwed, steer, withdrawSteer, steerQueue, submitAnswer, dismissQuestion, dismissProblem, questionDraft, saveQuestionDraft, askAboutQuestion, adoptAsideDraft, questionAssist, status, streamingMessageId, evaluating, error, stop, clearError, resumeStream, setReattachSettled } =
-		useChatSession({ chatId, initialMessages, initialError, initiallyInFlight, asksDuringQuestion: kind === "teach" });
+		useChatSession({ chatId, initialMessages, initialError, initiallyInFlight,
+			asksDuringQuestion: sessionKind === "auto" ? (history) => effectiveKindOf({ kind: "auto", messages: history }) === "teach" : sessionKind === "teach" });
+	// AUTO SESSIONS: everything below reads the EFFECTIVE kind — the kind of
+	// the mode the transcript has loaded (null = the auto base).
+	const autoMode = useMemo(() => (sessionKind === "auto" ? activeAutoMode(nativeMessages) : null), [sessionKind, nativeMessages]);
+	const kind = sessionKind === "auto" ? effectiveKindOfMode(autoMode) : sessionKind;
 
 	const controller = useOptionalInteractionLayers();
 	const sessionFindScopeRef = useRef<HTMLDivElement | null>(null);
@@ -2398,6 +2405,17 @@ ${draft}` : item.text);
 							<BookUserIcon className="size-3" />
 							Intake
 						</span>
+					) : sessionKind === "auto" && autoMode === null ? (
+						// An auto session before any mode loads: the same quiet tag.
+						<span
+							data-testid="phase-chip"
+							data-phase="auto"
+							aria-hidden="true"
+							className="pointer-events-none flex shrink-0 select-none items-center gap-1 text-xs font-medium uppercase tracking-wide text-muted-foreground"
+						>
+							<SparklesIcon className="size-3" />
+							Auto
+						</span>
 					) : kind === "ask" ? (
 						// Ask sessions: no phase arc either — the same quiet tag.
 						<span
@@ -2427,6 +2445,8 @@ ${draft}` : item.text);
 									title="New session"
 									description={kind === "intake"
 										? "The intake reads what you attached, asks a few questions, and saves what it learns to Memory."
+										: sessionKind === "auto"
+											? "The agent picks teaching, practice or a direct answer as it goes."
 										: kind === "ask"
 											? "Ask your question; attach images, PDFs or other files if it helps."
 											: "The teacher will open by probing what you already know."}

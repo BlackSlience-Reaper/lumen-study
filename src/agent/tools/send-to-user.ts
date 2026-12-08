@@ -15,13 +15,14 @@ export function needsSendToUser(model: { provider: string; id: string }): boolea
  * Practice uses ordinary final prose; explicit registries remain caller-owned.
  * Intake gets the tool for the same reason the prober does: it shows the
  * learner a draft in prose before asking them to confirm it. Ask gets it
- * too: its answers are prose, and it may ask back in the same turn. */
+ * too: its answers are prose, and it may ask back in the same turn. Auto
+ * gets it in every mode: its base and most of its modes are prose agents. */
 export function sendToUserApplies(
 	kind: string,
 	model: { provider: string; id: string },
 	toolsOverridden: boolean,
 ): boolean {
-	return (kind === "prober" || kind === "teacher" || kind === "intake" || kind === "ask") && !toolsOverridden && needsSendToUser(model);
+	return (kind === "prober" || kind === "teacher" || kind === "intake" || kind === "ask" || kind === "auto") && !toolsOverridden && needsSendToUser(model);
 }
 
 const sendToUserInput = Type.Object({

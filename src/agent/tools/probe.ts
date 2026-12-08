@@ -4,6 +4,7 @@ import { probeDoneInputSchema, PROBE_DONE_ACK_TEXT } from "../../core/contracts.
 import { hasUnresolvedQuestion, hasProbeDone, type LhMessage } from "../../core/native-messages.ts";
 import type { ChatStore } from "../../core/ports.ts";
 import { buildProbeHandoffSteer, type SteerMessage } from "../../core/contracts.ts";
+import type { AutoModeGate } from "../../core/auto-mode.ts";
 
 /** What the probe_done tool closes over. */
 export interface ProbeDoneContext {
@@ -13,6 +14,10 @@ export interface ProbeDoneContext {
 	/** Queue the handoff steer (the wake pipeline — src/server/jobs.ts).
 	 *  Injected so this module never imports the server seam. */
 	deliver: (steer: SteerMessage) => void;
+	/** Auto sessions: the turn's mode gate. A probe concludes once per
+	 *  load_probe (not once per session), and a clean conclusion drops the
+	 *  session back to the auto base. Absent = a teach session's one probe. */
+	autoGate?: AutoModeGate;
 }
 
 /** Does the transcript already carry a concluded probe (any state)?
@@ -75,8 +80,10 @@ export function probeDoneTool(ctx: ProbeDoneContext): Record<string, AgentTool<a
 							"probe_done only fires with no question outstanding.",
 					};
 				}
-				if (probeConcluded(record.messages)) {
-					return { ok: false, error: "The probe is already concluded — probe_done fires exactly once." };
+				if (ctx.autoGate ? ctx.autoGate.mode !== "probe" : probeConcluded(record.messages)) {
+					return { ok: false, error: ctx.autoGate
+						? "No probe is running — load_probe starts one; probe_done fires once per probe."
+						: "The probe is already concluded — probe_done fires exactly once." };
 				}
 				try {
 					ctx.deliver(buildProbeHandoffSteer(ctx.chatId));
@@ -86,6 +93,7 @@ export function probeDoneTool(ctx: ProbeDoneContext): Record<string, AgentTool<a
 					// constructs the teacher off the transcript seam) — record the
 					// assessment anyway; the wake is an optimization, not a gate.
 				}
+				if (ctx.autoGate) ctx.autoGate.mode = null;
 				// Context diet (owner, 2026-10-09): the assessment lives ONCE — as
 				// this call's arguments. content is the fixed ack (the agent never
 				// sees an echo); details = {ok:true} for the record/UI — the

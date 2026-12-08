@@ -9,6 +9,7 @@ import type { ChatRecord } from "./contracts.ts";
 import { activeProblemOf, danglingQuestionOf, pendingPluginQuestionOf } from "./native-messages.ts";
 import { failedResponseAtEnd } from "./input-events.ts";
 import { phaseAt3Lh, planAwaitsApproval } from "./phases.ts";
+import { effectiveKindOf } from "./auto-mode.ts";
 import { projectView } from "./view.ts";
 
 export interface ChatStatus {
@@ -33,7 +34,7 @@ export function chatStatusOf(record: Pick<ChatRecord, "kind" | "messages" | "tre
 		// The plan gate is the chat view's own (planAwaitsApproval over the
 		// projected view), so the dot and the plan card agree; the projection
 		// runs only in the short plan phase.
-		pendingPlan: (record.kind ?? "teach") === "teach" && phase === "plan" && (record.tree?.nodes.length ?? 0) > 0
+		pendingPlan: effectiveKindOf(record) === "teach" && phase === "plan" && (record.tree?.nodes.length ?? 0) > 0
 			&& planAwaitsApproval(projectView(messages), phase, true),
 		pendingPluginQuestion: pendingPluginQuestionOf(messages) !== undefined,
 		failed: failedResponseAtEnd(messages) !== undefined,

@@ -2,7 +2,8 @@
  * Teaching-session phases derived sequentially from transcript events,
  * not from plan-tree occupancy or an explicit plan-acceptance flag:
  *
- * - probe: until probe_done has a successful tool result.
+ * - probe: until probe_done has a successful tool result (or, in an auto
+ *   session, until teach mode loads: a lesson that skipped probing).
  * - plan: after probe completion, until a node-tagged teaching question call.
  * - teach: from that first call onward, without waiting for its answer.
  *
@@ -14,6 +15,7 @@
 
 import { posedPluginQuestionOfPart } from "./tool-parts.ts";
 import { readPluginQuestionMessageAnnotation } from "./plugin-questions.ts";
+import { LOAD_TOOL_NAMES } from "./auto-mode.ts";
 
 /** The three phases of a session, as the picker / header / dividers see them. */
 export type Phase3 = "probe" | "plan" | "teach";
@@ -69,6 +71,13 @@ function advance(
 		// began, and the retry lands in the same group anyway).
 		if (
 			phase === "probe" && part.type === "tool-probe_done" && part.state === "output-available" &&
+			(part.output as { ok?: unknown } | null | undefined)?.ok !== false
+		) {
+			phase = "plan";
+		}
+		// Auto sessions: loading teach without a probe starts planning too.
+		if (
+			phase === "probe" && part.type === `tool-${LOAD_TOOL_NAMES.teach}` && part.state === "output-available" &&
 			(part.output as { ok?: unknown } | null | undefined)?.ok !== false
 		) {
 			phase = "plan";
@@ -193,6 +202,13 @@ export function planRevisionMessage(comments: readonly PlanNodeComment[], text: 
 
 import { probeDoneResultIds, type LhMessage } from "./native-messages.ts";
 
+/** A clean load_teach result (auto sessions): the native twin of the view
+ *  fold's teach-load step. */
+function isTeachLoad(m: LhMessage): boolean {
+	return m.role === "toolResult" && m.toolName === LOAD_TOOL_NAMES.teach && !m.isError
+		&& (m.details as { ok?: unknown } | null | undefined)?.ok !== false;
+}
+
 /** The phase at `upToIndex` (inclusive; default: the last message) of a
  *  NATIVE record. probe→plan advances at the probe_done call's clean
  *  toolResult; plan→teach at the assistant message carrying the first
@@ -206,7 +222,7 @@ export function phaseAt3Lh(messages: readonly LhMessage[], upToIndex?: number): 
 		const m = messages[i]!;
 		const role = (m as { role?: string }).role;
 		if (role === "toolResult") {
-			if (phase === "probe" && concluded.has(m.id)) phase = "plan";
+			if (phase === "probe" && (concluded.has(m.id) || isTeachLoad(m))) phase = "plan";
 		} else if (role === "assistant") {
 			const content = (m as { content?: ReadonlyArray<{ type?: string; name?: string; arguments?: unknown }> }).content ?? [];
 			if (phase === "plan") {

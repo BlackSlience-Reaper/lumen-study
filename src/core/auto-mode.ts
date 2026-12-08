@@ -1,0 +1,87 @@
+/**
+ * AUTO SESSIONS (kind "auto"): the agent starts on a general base and
+ * loads one mode at a time through a tool — load_probe, load_teach,
+ * load_practice, load_ask. A load returns that mode's instructions and
+ * swaps the mode's own tools in (agent/tools/auto.ts); loading another
+ * mode replaces it, and a clean probe_done drops the probe back to the
+ * base. Nothing extra is persisted: the active mode is read off the
+ * transcript, and every kind-gated behavior (UI, extraction, hints,
+ * plugins) follows the EFFECTIVE kind derived from it.
+ */
+
+import type { ChatKind } from "./contracts/chat.ts";
+import { probeDoneResultIds, type LhMessage } from "./native-messages.ts";
+
+/** The modes an auto session can load, in the order the tools are listed. */
+export const AUTO_MODES = ["probe", "teach", "practice", "ask"] as const;
+export type AutoMode = (typeof AUTO_MODES)[number];
+
+/** The load tool's name for each mode. */
+export const LOAD_TOOL_NAMES: Readonly<Record<AutoMode, `load_${AutoMode}`>> = {
+	probe: "load_probe",
+	teach: "load_teach",
+	practice: "load_practice",
+	ask: "load_ask",
+};
+
+/** The mode a tool name loads, or null when it is not a load tool. */
+export function autoModeOfLoadTool(name: string): AutoMode | null {
+	for (const mode of AUTO_MODES) if (LOAD_TOOL_NAMES[mode] === name) return mode;
+	return null;
+}
+
+/** A load result's details: ok with the mode now loaded. */
+export interface LoadModeDetails {
+	ok: true;
+	mode: AutoMode;
+	/** The mode was already loaded; nothing changed. */
+	alreadyLoaded?: boolean;
+}
+
+function loadedModeOf(message: LhMessage): AutoMode | null {
+	if (message.role !== "toolResult" || message.isError) return null;
+	const mode = autoModeOfLoadTool(message.toolName);
+	if (!mode) return null;
+	const details = message.details as { ok?: unknown } | null | undefined;
+	return details?.ok === false ? null : mode;
+}
+
+/** The mode an auto session has loaded at the end of `messages`: the last
+ *  clean load result, unless a clean probe_done came after it (the probe
+ *  then hands back to the base). null = nothing loaded. */
+export function activeAutoMode(messages: readonly LhMessage[]): AutoMode | null {
+	const concluded = probeDoneResultIds(messages);
+	let mode: AutoMode | null = null;
+	for (const message of messages) {
+		const loaded = loadedModeOf(message);
+		if (loaded) mode = loaded;
+		else if (message.role === "toolResult" && concluded.has(message.id) && mode === "probe") mode = null;
+	}
+	return mode;
+}
+
+/** TURN-SCOPED MODE STATE (the practice gate's idiom): the record freezes
+ *  at the turn's write-ahead, so a load made earlier in this turn is not in
+ *  it yet. The gate seeds once from the record at construction; load tools
+ *  and probe_done flip it, and the agent swaps its tools off it. */
+export interface AutoModeGate {
+	mode: AutoMode | null;
+}
+
+/** The session kind everything kind-gated reads. */
+export type EffectiveKind = Exclude<ChatKind, "auto">;
+
+/** The kind an auto session behaves as in a mode: probe and teach are a
+ *  teaching session, practice a practice session, and the base or ask an
+ *  ask session. */
+export function effectiveKindOfMode(mode: AutoMode | null): EffectiveKind {
+	return mode === "probe" || mode === "teach" ? "teach" : mode === "practice" ? "practice" : "ask";
+}
+
+/** A record's effective kind: its own kind, or for an auto session the
+ *  kind of the mode it has loaded. An absent kind reads as teach. */
+export function effectiveKindOf(record: { kind?: ChatKind | (string & {}); messages: readonly LhMessage[] }): EffectiveKind {
+	const kind = record.kind;
+	if (kind === "auto") return effectiveKindOfMode(activeAutoMode(record.messages));
+	return kind === "practice" ? "practice" : kind === "intake" ? "intake" : kind === "ask" ? "ask" : "teach";
+}

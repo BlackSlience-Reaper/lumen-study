@@ -5,7 +5,7 @@ interface SessionCreation {
 	title: string;
 	/** The project the session is created in; absent: the server's current project. */
 	projectId?: string;
-	kind?: "practice" | "intake" | "ask";
+	kind?: "practice" | "intake" | "ask" | "auto";
 	graphContext?: { propositions: readonly { id: string; name: string; statement: string }[] };
 }
 

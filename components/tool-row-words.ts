@@ -31,6 +31,11 @@ const VERBS: Readonly<Record<string, readonly [string, string]>> = {
 	calculate: ["Calculated", "Calculating"],
 	set_session_title: ["Renamed session", "Renaming session"],
 	plan_cancel: ["Cancelled plan", "Cancelling plan"],
+	// Auto sessions' mode tools (core/auto-mode.ts): "Loading tool teach".
+	load_probe: ["Loaded tool", "Loading tool"],
+	load_teach: ["Loaded tool", "Loading tool"],
+	load_practice: ["Loaded tool", "Loading tool"],
+	load_ask: ["Loaded tool", "Loading tool"],
 };
 
 /** Whether the tool has row words of its own (else it is "Used <tool>"). */
@@ -53,6 +58,7 @@ export function toolRowWords(tool: string, input: unknown, running: boolean): To
 		case "web_fetch": return { verb, target: str(inp.url) };
 		case "calculate": return { verb, target: Array.isArray(inp.expressions) ? str(inp.expressions[0]) + (inp.expressions.length > 1 ? ` (+${inp.expressions.length - 1})` : "") : "" };
 		case "set_session_title": return { verb, target: str(inp.title) };
+		case "load_probe": case "load_teach": case "load_practice": case "load_ask": return { verb, target: tool.slice("load_".length) };
 		default: return { verb, target: "" };
 	}
 }
