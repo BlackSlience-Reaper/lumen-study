@@ -76,6 +76,9 @@ export * from "./answer-presentation.ts";
 export * from "./prices.ts";
 export * from "./cache-expiry.ts";
 export * from "./context-usage.ts";
+// Pure, browser-safe: the working line's token estimate and the subscription usage reader.
+export { estimateTextTokens } from "./token-estimate.ts";
+export { parseSubscriptionUsage } from "./subscription-usage.ts";
 export type { ChatGPTStatus, ChatGPTControlBridge } from "./contracts/chatgpt.ts";
 export { NATIVE_SUBSCRIPTIONS } from "./contracts/subscriptions.ts";
 export type { NativeSubscriptionProviderId, NativeSubscriptionLogicalId, NativeSubscriptionStatus, NativeSubscriptionSnapshot, NativeSubscriptionScope, NativeSubscriptionControlBridge, SubscriptionInteraction, SubscriptionPrompt, SubscriptionUsageProviderId, SubscriptionUsageWindow, SubscriptionUsageReading } from "./contracts/subscriptions.ts";

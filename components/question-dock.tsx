@@ -572,7 +572,7 @@ function QuestionDockForm({
 	// Mirrors the working out for the side thread (nudges respond to it).
 	useEffect(() => {
 		if (workingRef) workingRef.current = (numeric ? [text.trim(), ownThinking(thinking).trim()].filter(Boolean).join("\n\n") : qd.mode === "text" ? ownText(text) : ownThinking(thinking)).trim();
-	// eslint-disable-next-line react-hooks/exhaustive-deps -- ownText/ownThinking derive from template + templateField
+	// Deps deliberately partial: ownText/ownThinking derive from template + templateField
 	}, [workingRef, qd.mode, numeric, text, thinking, template, templateField]);
 	useEffect(() => () => { if (workingRef) workingRef.current = ""; }, [workingRef]);
 	/* Refs MIRROR the two dictation-target fields ("nothing gets lost"
@@ -644,7 +644,7 @@ function QuestionDockForm({
 					setThinking(v);
 				}
 			},
-			// eslint-disable-next-line react-hooks/exhaustive-deps -- setBlank reads refs
+			// Deps deliberately partial: setBlank reads refs
 			[qd.mode, numeric, template],
 		),
 		// Released while a teach check sits unrevealed (owner 2026-10-03):

@@ -1,5 +1,5 @@
 import type { Element, Root, RootContent, ElementContent } from "hast";
-import { refLabelOfHref } from "@/src/core/transcript-refs";
+import { refLabelOfHref } from "@/src/core";
 
 /**
  * Reference links in the teacher's transcript text (core/transcript-refs.ts):

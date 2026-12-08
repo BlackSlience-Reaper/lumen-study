@@ -42,7 +42,7 @@ function MathPiece({ tex, display }: { tex: string; display: boolean }) {
 		}
 	}, [tex]);
 	if (html === null) return <span data-template-math-fallback="">{mathPlainText(tex)}</span>;
-	// eslint-disable-next-line react/no-danger -- KaTeX output of the teacher's own formula, trust off
+	// dangerouslySetInnerHTML: KaTeX output of the teacher's own formula, trust off
 	return <span className={display ? "mx-1" : undefined} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 

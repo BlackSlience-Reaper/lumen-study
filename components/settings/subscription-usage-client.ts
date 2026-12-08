@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useNotifyHub } from "@/components/server-events";
 import type { SubscriptionUsageProviderId, SubscriptionUsageReading } from "@/src/core";
-import { parseSubscriptionUsage } from "@/src/core/subscription-usage";
+import { parseSubscriptionUsage } from "@/src/core";
 import { useNativeSubscriptionBridge } from "./subscription-client";
 
 type Result = { reading: SubscriptionUsageReading | null; loading: boolean };

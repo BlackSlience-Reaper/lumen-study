@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { LhMessage } from "@/src/core";
 import { formatTokens } from "@/components/usage-format";
-import { estimateTextTokens } from "@/src/core/token-estimate";
+import { estimateTextTokens } from "@/src/core";
 
 /** What the teacher is doing right now, from the newest view part. */
 export type WorkingActivity = "Thinking" | "Writing" | "Running tools" | "Evaluating";
