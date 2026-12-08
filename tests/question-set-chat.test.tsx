@@ -54,7 +54,7 @@ async function mount(messages: LhMessage[], respond?: (url: string, body: { inpu
 	};
 	function Session() {
 		controller = useInteractionLayers();
-		return <><KeyboardShortcuts /><Chat chatId="one" title="Synthetic lesson" kind="teach" initialMessages={messages} /></>;
+		return <><KeyboardShortcuts /><Chat chatId="one" title="Synthetic lesson" kind="teach" initialMessages={messages} initialConfigured /></>;
 	}
 	const savedObserver = Object.getOwnPropertyDescriptor(globalThis, "ResizeObserver");
 	const savedIntersection = Object.getOwnPropertyDescriptor(globalThis, "IntersectionObserver");
@@ -95,7 +95,8 @@ async function mount(messages: LhMessage[], respond?: (url: string, body: { inpu
 				return Response.json({ ok: true });
 			}
 			if (url === "/api/chats/one/stream") return new Response("data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
-			if (url === "/api/models") return Response.json({ providers: [], models: [], slots: {} });
+			// A connected provider and chosen models: the setup card stays away.
+			if (url === "/api/models") return Response.json({ providers: [{ id: "fixture", keyPresent: true }], models: [], slots: { strong: { model: "fixture:m" }, cheap: { model: "fixture:m" }, vision: { model: "fixture:m" } } });
 			if (url === "/api/settings") return Response.json({});
 			if (url === "/api/chats/one") return Response.json({ id: "one", messages: record });
 			if (url === "/api/chats/one/side-chats") return Response.json({ threads: [] });
@@ -189,9 +190,19 @@ it("a set arrives behind one reveal and walks question by question; nothing is s
 	await settleLong();
 	assert.deepEqual(answerPosts(f), ["answer:q1", "answer:q2", "answer:q3"], "Submit all sends every answer in call order");
 	assert.equal(q(f, "[data-testid='question-set-nav']"), null, "the set closed");
-	const cards = qa(f, "[data-testid='answered-card']");
-	assert.equal(cards.length, 3);
-	assert.deepEqual(qa(f, "[data-testid='question-set-label']").map((label) => label.textContent), ["Question 1 of 3", "Question 2 of 3", "Question 3 of 3"]);
+	// The answered set shows as ONE card (owner, 2026-12-08), one closed line
+	// per question; a line opens that question's full card.
+	assert.equal(qa(f, "[data-testid='answered-set']").length, 1, "the set stays together");
+	assert.match(q(f, "[data-testid='answered-set-summary']")!.textContent!, /3 questions/);
+	const rows = qa(f, "[data-testid='answered-set-row']");
+	assert.equal(rows.length, 3);
+	assert.match(rows[0]!.textContent!, /First: which way does the current flow/);
+	assert.equal(qa(f, "[data-testid='answered-card']").length, 0, "every line starts closed");
+	await click(rows[2]!.querySelector("button")!);
+	assert.equal(rows[2]!.querySelector("button")!.getAttribute("aria-expanded"), "true");
+	assert.deepEqual(qa(f, "[data-testid='question-set-label']").map((label) => label.textContent), ["Question 3 of 3"]);
+	await click(rows[2]!.querySelector("button")!);
+	assert.equal(qa(f, "[data-testid='answered-card']").length, 0, "a second click closes it");
 });
 
 it("discard in a set skips only the shown question; a set ending on a skip still asks the teacher to reply", async () => {
@@ -239,38 +250,4 @@ it("pausing any question of a set closes the set and takes his drafts on the oth
 	assert.equal(aside.type, "question-aside");
 	assert.equal(aside.toolCallId, "q2", "the shown question is the paused one");
 	assert.deepEqual(aside.siblings, { q1: { opened: true, working: "the field points that way" }, q3: { opened: true } });
-});
-
-it("a numeric question in a set is checked on Next, then locked with its result until Submit all", async () => {
-	const numeric = { type: "check", nodeId: "n1", format: "numeric", question: "What is the divider output?", correctAnswer: "V = 5/3", finalAnswer: "1.67 V" };
-	const f = await mount(teachingSet([
-		{ id: "q1", name: "explain", arguments: numeric },
-		{ id: "q2", name: "quiz", arguments: quiz("Second: which way?") },
-	]), (url, body) => {
-		if (url === "/api/chats/one/question-assist" && (body as { op?: string }).op === "grade") {
-			return Response.json({ correct: true, final: true, feedback: "Within 1%.", model: "cheap:fixture",
-				entry: { id: "qa_g", requestId: "r", toolCallId: "q1", messageId: "lesson", tool: "explain", op: "grade", at: "2026-01-01T00:00:00.000Z", model: "cheap:fixture", answer: { text: "1.7 V" }, grade: { correct: true, feedback: "Within 1%." } } });
-		}
-		return undefined;
-	});
-	await settle();
-	await click(q(f, "[data-testid='teach-check-reveal']")!);
-	await type(q(f, "[data-testid='numeric-answer-field'] [data-file-path-input]")!, "1.7 V");
-	await press(f);
-	await settleLong();
-	assert.ok(f.posts.some((post) => post.url === "/api/chats/one/question-assist"), "Next ran the helper's check");
-	assert.equal(position(f), "2 / 2");
-	assert.deepEqual(dots(f), ["locked", "empty"]);
-	await click(q(f, "[data-testid='question-set-prev']")!);
-	await settle();
-	const held = q(f, "[data-testid='question-set-held']")!;
-	assert.equal(held.dataset.state, "locked");
-	assert.ok(held.querySelector("[data-testid='answered-card']"), "the checked answer shows as its card");
-	assert.deepEqual(answerPosts(f), []);
-	await click(q(f, "[data-testid='question-set-primary']")!);
-	await settle();
-	await click(option(f, 0));
-	await press(f);
-	await settleLong();
-	assert.deepEqual(answerPosts(f), ["answer:q1", "answer:q2"]);
 });

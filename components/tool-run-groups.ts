@@ -133,11 +133,17 @@ export function laterQuestionFlags(messages: ReadonlyArray<{ role: string; parts
  *  the checks on the turn's last step sit. The question the learner answered
  *  last stays outside the groups, so its result stays in view, until the
  *  next question is answered (owner, 2026-12-05: "刚回答完的题目不要立刻收进去，
- *  我还要看结果呢"); every earlier answer folds. */
+ *  我还要看结果呢"); every earlier answer folds. A question posed in a set
+ *  stays out with the whole set's answers (owner, 2026-12-08). */
 export function runRoles(parts: readonly LhViewPart[], ctx: RunContext): RunRole[] {
 	const roles = [...parts.map((part, index) => runRole(part, index, ctx)), boundaryRole(parts.length, ctx)];
 	const newest = ctx.laterQuestion ? -1 : roles.lastIndexOf("question");
-	if (newest !== -1) roles[newest] = "break";
+	if (newest !== -1) {
+		const posedIn = parts[newest]!.sourceMessageId;
+		roles.forEach((role, index) => {
+			if (index === newest || (posedIn && role === "question" && parts[index]?.sourceMessageId === posedIn)) roles[index] = "break";
+		});
+	}
 	// The live tail (owner, 2026-12-05): a card tool still being written
 	// rides in the group so its header can say "Drawing"; once the card has
 	// something to show, it leaves as before.
@@ -396,7 +402,15 @@ export function liveActionText(items: ReadonlyArray<RunItem & { index: number }>
 
 /** How the learner did on one question, in the card badge's own words. */
 export type Verdict = "correct" | "incorrect" | "didn't know" | "showed answer" | "paused" | "dismissed";
-const VERDICTS: readonly Verdict[] = ["correct", "incorrect", "didn't know", "showed answer", "paused", "dismissed"];
+export const VERDICTS: readonly Verdict[] = ["correct", "incorrect", "didn't know", "showed answer", "paused", "dismissed"];
+
+/** Results in color (owner, 2026-12-06): correct green, incorrect red,
+ *  didn't know yellow; the rest stay muted. */
+export const VERDICT_COLORS: Partial<Record<Verdict, string>> = {
+	correct: "var(--lh-success)",
+	incorrect: "var(--lh-error)",
+	"didn't know": "var(--lh-warning)",
+};
 
 /** AnsweredCard's verdict: null for an ungraded ask/explain answer. */
 export function answerVerdict(output: unknown): Verdict | null {
