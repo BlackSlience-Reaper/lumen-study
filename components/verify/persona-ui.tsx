@@ -18,7 +18,7 @@
 import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, GlobeIcon, SunIcon, XIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { languageDisplayName, useVerifyLocale, useVerifyStrings } from "@/components/verify/i18n";
+import { languageDisplayName, screenLocale, useVerifyLocale, useVerifyStrings, VERIFY_LOCALES, type VerifyLocale } from "@/components/verify/i18n";
 
 export const PERSONA_FONT = "var(--lh-claude-sans)";
 const SERIF = "var(--lh-claude-serif)";
@@ -189,17 +189,35 @@ export function PersonaChoice({ label, description, mode, selected, onClick, tes
 	);
 }
 
-/** The footer: the screen's language on the left (display only, named in
- *  that language), the "SECURED WITH" mark on the right. `language` is the
- *  agent's English name for it; absent = the surface's own locale. */
-export function PersonaFooter({ language }: { language?: string }) {
+/** The footer: the screen's language on the left (named in that language),
+ *  the "SECURED WITH" mark on the right. `language` is the agent's English
+ *  name for it; absent = the surface's own locale. With `onLanguageChange`
+ *  the label is a menu (a native select laid over it): English / 中文. */
+export function PersonaFooter({ language, onLanguageChange }: { language?: string; onLanguageChange?: (locale: VerifyLocale) => void }) {
 	const locale = useVerifyLocale();
+	const s = useVerifyStrings();
+	const current = screenLocale(language) ?? (language ? "" : locale);
 	return (
 		<div className="flex shrink-0 items-end justify-between px-6 pt-3 pb-5">
-			<span data-testid="verify-language" className={cn("flex items-center gap-2 text-[14.5px]", SOFT)}>
+			<span data-testid="verify-language" className={cn("relative flex items-center gap-2 rounded-md text-[14.5px] has-[select:focus-visible]:outline-2 has-[select:focus-visible]:outline-[#141413] dark:has-[select:focus-visible]:outline-[#f5f4ef]", SOFT, onLanguageChange && "hover:text-[#141413] dark:hover:text-[#f5f4ef]")}>
 				<GlobeIcon aria-hidden="true" className="size-[17px]" strokeWidth={1.6} />
 				{languageDisplayName(language, locale)}
 				<svg aria-hidden="true" viewBox="0 0 10 6" className="ml-5 size-2 fill-current opacity-80"><path d="M0 0h10L5 6z" /></svg>
+				{onLanguageChange && (
+					<select
+						data-testid="verify-language-select"
+						aria-label={s.language}
+						value={current}
+						onChange={(event) => {
+							const next = VERIFY_LOCALES.find((option) => option.locale === event.target.value);
+							if (next) onLanguageChange(next.locale);
+						}}
+						className="absolute inset-0 cursor-pointer appearance-none opacity-0"
+					>
+						{current === "" && <option value="" disabled>{languageDisplayName(language, locale)}</option>}
+						{VERIFY_LOCALES.map((option) => <option key={option.locale} value={option.locale}>{option.label}</option>)}
+					</select>
+				)}
 			</span>
 			<span className="flex flex-col items-end gap-[3px]" aria-label="Secured with Lumen Study">
 				<span className={cn("text-[8.5px] leading-none font-semibold tracking-[0.16em]", FAINT)}>SECURED WITH</span>

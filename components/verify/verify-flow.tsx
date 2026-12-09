@@ -24,6 +24,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { useRouter } from "next/navigation";
 import { FileIcon, FolderIcon, PaperclipIcon, XIcon } from "lucide-react";
 import {
+	CLAUDE_CODE_NOT_SIGNED_IN,
 	directoryReferencePath,
 	filePathLabel,
 	parseProfileStepInput,
@@ -38,9 +39,12 @@ import {
 import { useChatSession } from "@/components/session";
 import { pathsForFiles } from "@/components/attach-files-button";
 import { notifySettingsSaved } from "@/components/settings-signal";
+import { ModelControl } from "@/components/model-picker";
+import { useSettingsDialog } from "@/components/settings/settings-dialog";
 import { ProfileAvatar, prepareAvatar, uploadAvatar, useProfile } from "@/components/profile";
 import {
 	ErrorIllustration,
+	FAINT,
 	PAGE,
 	PersonaBody,
 	PersonaButton,
@@ -69,6 +73,9 @@ import { screenLocale, systemLanguageName, useSystemLocale, useVerifyStrings, Ve
 const openingMessage = (locale: VerifyLocale) =>
 	`I'm starting the verification flow. Lead me through it, one screen at a time. My system language is ${systemLanguageName(locale)}.`;
 const STALLED_NUDGE = "Continue with the next screen.";
+/** The nudge, naming the language the learner picked in the footer. */
+const stalledNudge = (chosen: VerifyLocale | null) =>
+	chosen ? `${STALLED_NUDGE} Write it in ${systemLanguageName(chosen)}, the language I picked.` : STALLED_NUDGE;
 
 export interface VerifyChatSeed {
 	id: string;
@@ -81,6 +88,10 @@ export function VerifyFlow({ initialChat, from }: { initialChat: VerifyChatSeed 
 	const router = useRouter();
 	const rootRef = useRef<HTMLDivElement>(null);
 	const system = useSystemLocale();
+	// The footer menu's pick (null = none yet): overrides the fixed text's
+	// language for the rest of the run and rides every answer to the agent.
+	const [chosen, setChosen] = useState<VerifyLocale | null>(null);
+	const start = chosen ?? system;
 	const [chat, setChat] = useState<VerifyChatSeed | null>(initialChat);
 	const exit = useCallback(() => router.push(safeReturnPath(from)), [router, from]);
 	useInertOutside(rootRef);
@@ -92,8 +103,8 @@ export function VerifyFlow({ initialChat, from }: { initialChat: VerifyChatSeed 
 			<div className="lh-drag absolute inset-x-0 top-0 h-13" aria-hidden="true" />
 			<div className="lh-no-drag">
 				{chat
-					? <VerifySession key={chat.id} seed={chat} onExit={exit} system={system} />
-					: <VerifyLocaleProvider locale={system}><StartScreen system={system} onExit={exit} onCreated={(id) => {
+					? <VerifySession key={chat.id} seed={chat} onExit={exit} system={system} chosen={chosen} onChoose={setChosen} />
+					: <VerifyLocaleProvider locale={start}><StartScreen system={start} onChoose={setChosen} onExit={exit} onCreated={(id) => {
 						window.history.replaceState(null, "", verifyHref({ from: safeReturnPath(from), chat: id }));
 						// The opening turn is already running: attach to it like a
 						// returning visitor (StrictMode-safe, unlike a send on mount).
@@ -106,7 +117,7 @@ export function VerifyFlow({ initialChat, from }: { initialChat: VerifyChatSeed 
 
 // ─── Start ───────────────────────────────────────────────────────────────────
 
-function StartScreen({ system, onExit, onCreated }: { system: VerifyLocale; onExit: () => void; onCreated: (id: string) => void }) {
+function StartScreen({ system, onChoose, onExit, onCreated }: { system: VerifyLocale; onChoose: (locale: VerifyLocale) => void; onExit: () => void; onCreated: (id: string) => void }) {
 	const s = useVerifyStrings();
 	const titleId = useId();
 	const [busy, setBusy] = useState(false);
@@ -155,7 +166,7 @@ function StartScreen({ system, onExit, onCreated }: { system: VerifyLocale; onEx
 				</PersonaButton>
 				{error && <p role="alert" className="mt-3 text-center text-[13.5px] text-[#b53333] dark:text-[#e5786d]">{error}</p>}
 			</PersonaBody>
-			<PersonaFooter />
+			<PersonaFooter onLanguageChange={onChoose} />
 		</PersonaCard>
 	);
 }
@@ -168,7 +179,13 @@ interface StepMember {
 	step: ProfileStepInput;
 }
 
-function VerifySession({ seed, onExit, system }: { seed: VerifyChatSeed; onExit: () => void; system: VerifyLocale }) {
+function VerifySession({ seed, onExit, system, chosen, onChoose }: {
+	seed: VerifyChatSeed;
+	onExit: () => void;
+	system: VerifyLocale;
+	chosen: VerifyLocale | null;
+	onChoose: (locale: VerifyLocale) => void;
+}) {
 	const session = useChatSession({ chatId: seed.id, initialMessages: seed.messages, initialError: seed.error, initiallyInFlight: seed.inFlight });
 	const { nativeMessages, status, error, send, clearError } = session;
 
@@ -205,7 +222,7 @@ function VerifySession({ seed, onExit, system }: { seed: VerifyChatSeed; onExit:
 	const answer = (data: QuestionAnswerData) => {
 		const member = members[index];
 		if (!member || sending) return;
-		const next = new Map(held).set(member.key, data);
+		const next = new Map(held).set(member.key, chosen ? { ...data, language: systemLanguageName(chosen) } : data);
 		setHeld(next);
 		if (index < members.length - 1) setIndex(index + 1);
 		else void sendBatch(next);
@@ -222,12 +239,15 @@ function VerifySession({ seed, onExit, system }: { seed: VerifyChatSeed; onExit:
 		}
 	}, [committed, running]);
 
-	const language = members[index]?.step.language ?? lastLanguage(nativeMessages);
-	const locale = screenLocale(language) ?? system;
+	const screenLanguage = members[index]?.step.language ?? lastLanguage(nativeMessages);
+	const language = chosen ? systemLanguageName(chosen) : screenLanguage;
+	const locale = chosen ?? screenLocale(screenLanguage) ?? system;
 	const current = members[index];
 
 	let screen: ReactNode;
-	if (error && !running) {
+	if (error && !running && error.message === CLAUDE_CODE_NOT_SIGNED_IN) {
+		screen = <NotSignedInScreen chatId={seed.id} onRetry={() => { clearError(); void send({ type: "retry" }); }} />;
+	} else if (error && !running) {
 		screen = (
 			<MessageScreen
 				illustration={<ErrorIllustration />}
@@ -251,7 +271,7 @@ function VerifySession({ seed, onExit, system }: { seed: VerifyChatSeed; onExit:
 				title={(s) => s.stalledTitle}
 				subtitle={(s) => s.stalledSubtitle}
 				action={(s) => s.continue}
-				onAction={() => void send({ type: "text", text: STALLED_NUDGE })}
+				onAction={() => void send({ type: "text", text: stalledNudge(chosen) })}
 			/>
 		);
 	}
@@ -261,7 +281,7 @@ function VerifySession({ seed, onExit, system }: { seed: VerifyChatSeed; onExit:
 			<PersonaCard>
 				<PersonaHeader onBack={current && !sending && index > 0 ? () => setIndex(index - 1) : undefined} onClose={onExit} />
 				{screen}
-				<PersonaFooter language={language} />
+				<PersonaFooter language={language} onLanguageChange={onChoose} />
 			</PersonaCard>
 		</VerifyLocaleProvider>
 	);
@@ -286,6 +306,40 @@ function SuccessScreen({ onDone }: { onDone: () => void }) {
 			<div className="flex justify-center pt-12 pb-10"><SuccessMark /></div>
 			<PersonaButton ref={ref} data-testid="verify-done" onClick={onDone}>{s.done}</PersonaButton>
 		</div>
+	);
+}
+
+/** The turn failed because Claude Code isn't signed in (a Claude model with
+ *  no Anthropic key runs through it): say so, and offer the two ways out —
+ *  another configured model for this run (picking one retries at once), or
+ *  signing in under Settings → AI providers and trying again. */
+function NotSignedInScreen({ chatId, onRetry }: { chatId: string; onRetry: () => void }) {
+	const s = useVerifyStrings();
+	const { open: openSettings } = useSettingsDialog();
+	const ref = useRef<HTMLButtonElement>(null);
+	useEffect(() => { ref.current?.focus({ preventScroll: true }); }, []);
+	// The run's model as first read; a later, different pick retries.
+	const seen = useRef<string | undefined>(undefined);
+	const retried = useRef(false);
+	const modelChanged = useCallback((model: string | undefined) => {
+		if (!model) return;
+		if (seen.current === undefined) { seen.current = model; return; }
+		if (model === seen.current || retried.current) return;
+		retried.current = true;
+		onRetry();
+	}, [onRetry]);
+	return (
+		<PersonaBody center>
+			<ErrorIllustration />
+			<div className="mt-8"><PersonaTitle>{s.notSignedInTitle}</PersonaTitle></div>
+			<PersonaSubtitle>{s.notSignedInBody}</PersonaSubtitle>
+			<div data-testid="verify-model" className="mt-6 flex items-center justify-center gap-2 text-[14px]">
+				<span className={FAINT}>{s.model}</span>
+				<ModelControl chatId={chatId} onModelChange={modelChanged} />
+			</div>
+			<PersonaButton ref={ref} data-testid="verify-retry" className="mt-6" onClick={onRetry}>{s.tryAgain}</PersonaButton>
+			<PersonaLink testid="verify-open-settings" onClick={() => openSettings("keys")}>{s.openSettings}</PersonaLink>
+		</PersonaBody>
 	);
 }
 

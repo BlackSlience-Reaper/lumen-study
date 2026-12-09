@@ -516,6 +516,11 @@ describe("buildAnswer", () => {
 // ─── compactAnswerForModel (the model-visible diet, owner 2026-10-02) ──────
 
 describe("compactAnswerForModel", () => {
+	it("passes the language picked in /verify's menu as languagePicked, and nothing when none was picked", () => {
+		const base = { kind: "ask" as const, tool: "ask_profile_step", questionText: "What country do you live in?", dontKnow: false, answers: [], answeredAt: "2026-12-09T00:00:00.000Z" };
+		assert.equal(compactAnswerForModel({ ...base, language: "Chinese" }).languagePicked, "Chinese");
+		assert.equal("languagePicked" in compactAnswerForModel(base), false);
+	});
 	it("quiz: the learner's selection, verdict, confidence, note — NOTHING the model authored", () => {
 		const ad = buildAnswer(quizData(), { values: ["mercury"], confidence: 70, thinking: "guessed" });
 		const compact = compactAnswerForModel(ad);

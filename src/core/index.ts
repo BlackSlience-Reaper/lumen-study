@@ -84,7 +84,7 @@ export type { ChatGPTStatus, ChatGPTControlBridge } from "./contracts/chatgpt.ts
 export { NATIVE_SUBSCRIPTIONS } from "./contracts/subscriptions.ts";
 export type { NativeSubscriptionProviderId, NativeSubscriptionLogicalId, NativeSubscriptionStatus, NativeSubscriptionSnapshot, NativeSubscriptionScope, NativeSubscriptionControlBridge, SubscriptionInteraction, SubscriptionPrompt, SubscriptionUsageProviderId, SubscriptionUsageWindow, SubscriptionUsageReading } from "./contracts/subscriptions.ts";
 export * from "./cost-summary.ts";
-export { CLAUDE_CODE_PROVIDER, CLAUDE_CODE_ROUTED_PROVIDER, CLAUDE_CODE_MINIMUM_VERSION, claudeCodeFastMode, canonicalModelRef, type ClaudeCodeStatus, type ClaudeCodeAuthMethod, type ClaudeCodeAuthStatus, type ClaudeCodeAuthOperation, type ClaudeCodeUsage, type ClaudeCodeUsageWindow } from "./contracts/claude-code.ts";
+export { CLAUDE_CODE_PROVIDER, CLAUDE_CODE_ROUTED_PROVIDER, CLAUDE_CODE_MINIMUM_VERSION, CLAUDE_CODE_NOT_SIGNED_IN, claudeCodeFastMode, canonicalModelRef, type ClaudeCodeStatus, type ClaudeCodeAuthMethod, type ClaudeCodeAuthStatus, type ClaudeCodeAuthOperation, type ClaudeCodeUsage, type ClaudeCodeUsageWindow } from "./contracts/claude-code.ts";
 export { ANTIGRAVITY_PROVIDER, ANTIGRAVITY_MINIMUM_VERSION, ANTIGRAVITY_EFFORT_LEVELS, splitAntigravityModelId, canonicalAntigravitySelection, canonicalAntigravityModelRef, type AntigravityEffortLevel, type AntigravityStatus, type AntigravityAccountStatus } from "./contracts/antigravity.ts";
 export { ANTHROPIC_FAST_MODE_MODELS, anthropicFastMode, fastModeSupported } from "./fast-mode.ts";
 export * from "./fuzzy.ts";

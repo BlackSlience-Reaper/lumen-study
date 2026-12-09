@@ -603,6 +603,9 @@ export interface QuestionAnswerData {
 	 *  2026-10-03) — a separate channel from `thinking`, captured by the
 	 *  reading field and riding the check answer. Absent when empty. */
 	readingThinking?: string;
+	/** /verify only: the language the learner picked in the footer's menu,
+	 *  as its English name ("Chinese"). Absent while they picked none. */
+	language?: string;
 	/** Host-owned explicit image channels; never inferred from text or paths. */
 	images?: PluginSubmissionImages;
 	confidence?: number; // quiz only: the learner's stated probability (0-100, raw) that his selected answer is correct — never sent on "I don't know" (owner, 2026-10-01)
@@ -1110,5 +1113,6 @@ export function compactAnswerForModel(ad: QuestionAnswerData): Record<string, un
 	else if (grade?.feedback) out.graderFeedback = grade.feedback;
 	if (earlierAttempts) out.earlierAttempts = earlierAttempts;
 	if (ad.assist?.gaveUp) out.gaveUp = true;
+	if (typeof ad.language === "string" && ad.language) out.languagePicked = ad.language;
 	return out;
 }

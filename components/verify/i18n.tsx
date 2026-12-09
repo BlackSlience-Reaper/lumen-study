@@ -9,7 +9,9 @@
  * The language is the app's (components/app-locale.tsx): Settings → General
  * → Language, else the system's. Inside /verify the fixed text then follows
  * the agent: once its screens are written in Chinese or English, the
- * buttons and labels switch with it (screenLocale).
+ * buttons and labels switch with it (screenLocale). The footer's language
+ * menu overrides both for the rest of the run and tells the agent
+ * (owner 2026-12-09); it never changes Settings.
  */
 
 import { createContext, useContext, type ReactNode } from "react";
@@ -47,6 +49,12 @@ export function systemLanguageName(locale: VerifyLocale): string {
 	return locale === "zh" ? "Chinese" : "English";
 }
 
+/** The footer menu's choices, each named in its own language. */
+export const VERIFY_LOCALES: ReadonlyArray<{ locale: VerifyLocale; label: string }> = [
+	{ locale: "en", label: "English" },
+	{ locale: "zh", label: "中文" },
+];
+
 const en = {
 	// The Quick identity check card.
 	checkTitle: "Quick identity check",
@@ -76,6 +84,11 @@ const en = {
 	waiting: "Just a moment…",
 	errorTitle: "Something went wrong",
 	tryAgain: "Try again",
+	language: "Language",
+	notSignedInTitle: "The model isn't signed in",
+	notSignedInBody: "This model runs through Claude Code, which isn't signed in on this computer. Pick another model you've set up, or sign in to Claude Code in Settings → AI providers, then try again.",
+	model: "Model",
+	openSettings: "Open Settings",
 	doneTitle: "Congratulations, you're done!",
 	doneSubtitle: "Thanks for verifying your identity.",
 	done: "Done",
@@ -140,6 +153,11 @@ const zh: VerifyStrings = {
 	waiting: "请稍候…",
 	errorTitle: "出了点问题",
 	tryAgain: "重试",
+	language: "语言",
+	notSignedInTitle: "当前模型未登录",
+	notSignedInBody: "这个模型通过 Claude Code 运行，但这台电脑上的 Claude Code 还没有登录。可以换一个已经配置好的模型，或者在 设置 → AI 服务 里登录 Claude Code，然后重试。",
+	model: "模型",
+	openSettings: "打开设置",
 	doneTitle: "恭喜，你已完成！",
 	doneSubtitle: "感谢你完成身份确认。",
 	done: "完成",
