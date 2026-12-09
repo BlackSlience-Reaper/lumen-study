@@ -511,6 +511,19 @@ async function removeTurnResources(bridge: ToolBridge, files: TurnFiles): Promis
 /** How long admission waits for the rest of a question batch (owner, 2026-12-06). */
 export const QUESTION_BATCH_WAIT_MS = 1500;
 
+/** When the CLI can't connect the tool bridge it still runs the turn, with no tools, and the model
+ *  writes its tool calls as text (a verify turn on 2026-12-09: EBADF connecting to 127.0.0.1, 130 s of
+ *  invented `<invoke>` markup). Its init line says so before the model is asked anything. Only a
+ *  reported bridge entry decides: a CLI that lists none is not judged here. */
+export function bridgeReachable(init: Extract<CliEvent, { type: "init" }>, allowedTools: readonly string[]): boolean {
+	if (allowedTools.length === 0) return true;
+	const server = init.mcpServers.find((candidate) => candidate.name === BRIDGE_SERVER_NAME);
+	if (!server) return true;
+	if (server.status !== "connected") return false;
+	const { tools } = init;
+	return !tools || allowedTools.every((tool) => tools.includes(tool));
+}
+
 function isQuestionTool(name: string): boolean {
 	return (QUESTION_TOOLS as readonly string[]).includes(name);
 }
@@ -748,6 +761,10 @@ class ClaudeProcess implements LiveProcess {
 		}
 		const event = parseCliLine(line);
 		if (!event) return;
+		if (event.type === "init") {
+			if (!bridgeReachable(event, this.bridge.allowedTools)) this.fail(ClaudeCodeError.ToolsUnreachable);
+			return;
+		}
 		if (event.type === "toolResults") {
 			if (event.ids.some((id) => this.sourceCalls.some((call) => call.id === id))) {
 				this.fail("claude CLI refused a harness tool call before MCP admission");

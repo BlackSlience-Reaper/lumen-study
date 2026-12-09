@@ -27,7 +27,11 @@ export type CliEvent =
 	| { type: "assistantRefusal"; stopDetails?: CliStopDetails }
 	| { type: "resultError"; text: string }
 	| { type: "resultSuccess" }
-	| { type: "toolResults"; ids: string[] };
+	| { type: "toolResults"; ids: string[] }
+	/** The CLI's `system/init` line: each MCP server's connection status and, when given, the tools it will offer the model. */
+	| { type: "init"; mcpServers: CliMcpServer[]; tools?: string[] };
+
+export type CliMcpServer = { name: string; status: string };
 
 type RawUsage = {
 	input_tokens?: number | null;
@@ -82,7 +86,20 @@ type RawCliLine = {
 	subtype?: string;
 	errors?: string[];
 	abandoned_blocks?: object;
+	tools?: unknown;
+	mcp_servers?: unknown;
 };
+
+function toInit(line: RawCliLine): CliEvent {
+	const servers = Array.isArray(line.mcp_servers) ? line.mcp_servers : [];
+	const mcpServers = servers.flatMap((server: unknown) => {
+		if (typeof server !== "object" || server === null) return [];
+		const { name, status } = server as { name?: unknown; status?: unknown };
+		return typeof name === "string" && typeof status === "string" ? [{ name, status }] : [];
+	});
+	if (!Array.isArray(line.tools)) return { type: "init", mcpServers };
+	return { type: "init", mcpServers, tools: line.tools.filter((tool: unknown): tool is string => typeof tool === "string") };
+}
 
 function toUsage(raw: RawUsage): CliUsage {
 	const usage: CliUsage = {};
@@ -221,6 +238,9 @@ export function parseCliLine(text: string): CliEvent | null {
 	const line = parsed as RawCliLine;
 
 	switch (line.type) {
+		case "system":
+			return line.subtype === "init" ? toInit(line) : null;
+
 		case "stream_event":
 			// The CLI closes a stream it is about to retry with a synthetic message_stop marked this way.
 			if (line.event?.type === "message_stop" && line.abandoned_blocks) return { type: "messageAbandoned" };
