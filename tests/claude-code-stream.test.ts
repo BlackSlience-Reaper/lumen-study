@@ -93,7 +93,10 @@ function exitWith(code: number, stderr: string): string {
 function getToolScenario(): string[] {
 	const lines = readFixtureLines("tool.jsonl");
 	const firstMessageStop = lines.findIndex((line) => line.includes('"type":"message_stop"'));
-	return [...lines.slice(0, firstMessageStop + 1).filter((line) => !line.startsWith('{"type":"user"')),
+	// The recording declared only get_weather; runScenario's turn also declares read, which a
+	// connected bridge would list too.
+	const recorded = lines.slice(0, firstMessageStop + 1).map((line) => line.startsWith('{"type":"system","subtype":"init"') ? initLine("connected", BRIDGE_TOOLS) : line);
+	return [...recorded.filter((line) => !line.startsWith('{"type":"user"')),
 		callTool({ id: "toolu_01JBB4cJsPa585FWb1XrfbNX", name: "get_weather", arguments: { city: "Paris" } }), HOLD];
 }
 
@@ -233,7 +236,7 @@ function getText(message: AssistantMessage): string {
 
 function getMcpUrl(call: RunCall): string {
 	const mcpConfig = JSON.parse(call.mcpConfig) as { mcpServers: Record<string, { url: string }> };
-	const url = mcpConfig.mcpServers.learnharness?.url;
+	const url = mcpConfig.mcpServers[BRIDGE_SERVER_NAME]?.url;
 	assert.ok(url);
 	return url;
 }
@@ -284,7 +287,7 @@ test("toClaudeArgs includes every isolation flag from Global Constraints", () =>
 		effort: "high",
 		systemPromptFile: "/private/system-prompt.md",
 		mcpConfigFile: "/private/mcp.json",
-		allowedTools: ["mcp__learnharness__read", "mcp__learnharness__write"],
+		allowedTools: ["mcp__lumen-study__read", "mcp__lumen-study__write"],
 	} as const;
 
 	assert.deepEqual(toClaudeArgs({ ...input, allowedTools: [...input.allowedTools] }), [
@@ -317,7 +320,7 @@ test("toClaudeArgs includes every isolation flag from Global Constraints", () =>
 		"--permission-prompts",
 		"none",
 		"--allowedTools",
-		"mcp__learnharness__read,mcp__learnharness__write",
+		"mcp__lumen-study__read,mcp__lumen-study__write",
 	]);
 
 	assert.equal(toClaudeArgs({ ...input, allowedTools: [] }).includes("--allowedTools"), false);
@@ -409,7 +412,7 @@ test("unsupported native tool intent fails without exposing executable calls", a
 		streamEvent({
 			type: "content_block_start",
 			index: 0,
-			content_block: { type: "tool_use", id: "toolu_a", name: "mcp__learnharness__nope", input: {} },
+			content_block: { type: "tool_use", id: "toolu_a", name: "mcp__lumen-study__nope", input: {} },
 		}),
 		streamEvent({ type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: '{"path": ' } }),
 		streamEvent({ type: "content_block_stop", index: 0 }),
@@ -875,7 +878,7 @@ test("cwd is an empty temp dir; prompt and mcp config live in a separate private
 	assert.equal(call.mcpConfigMode, 0o600);
 
 	const mcpConfig = JSON.parse(call.mcpConfig) as { mcpServers: Record<string, { url: string }> };
-	assert.match(mcpConfig.mcpServers.learnharness?.url ?? "", /^http:\/\/127\.0\.0\.1:\d+\/mcp$/);
+	assert.match(mcpConfig.mcpServers[BRIDGE_SERVER_NAME]?.url ?? "", /^http:\/\/127\.0\.0\.1:\d+\/mcp$/);
 });
 
 test("spawns with the exact model id, effort, bridge tools, MCP timeout headroom and the caller's HOME", async (t) => {
@@ -883,7 +886,7 @@ test("spawns with the exact model id, effort, bridge tools, MCP timeout headroom
 	const call = getOnlyCall(calls);
 	assert.equal(getFlagValue(call.args, "--model"), "claude-opus-5-5");
 	assert.equal(getFlagValue(call.args, "--effort"), "xhigh");
-	assert.equal(getFlagValue(call.args, "--allowedTools"), "mcp__learnharness__read,mcp__learnharness__get_weather");
+	assert.equal(getFlagValue(call.args, "--allowedTools"), "mcp__lumen-study__read,mcp__lumen-study__get_weather");
 	assert.equal(call.env.MCP_TOOL_TIMEOUT, "1800000");
 	assert.equal(call.env.CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT, "1800000");
 	assert.equal(LIVE_PROCESS_IDLE_TIMEOUT_MS, 600000, "learner-wait retention stays at ten minutes");
@@ -1367,7 +1370,7 @@ test("a CLI-rejected malformed call is not exposed for execution", async (t) => 
 		streamEvent({
 			type: "content_block_start",
 			index: 0,
-			content_block: { type: "tool_use", id: "toolu_bad_json", name: "mcp__learnharness__read", input: {} },
+			content_block: { type: "tool_use", id: "toolu_bad_json", name: "mcp__lumen-study__read", input: {} },
 		}),
 		streamEvent({ type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: '{"path": ' } }),
 		streamEvent({ type: "content_block_stop", index: 0 }),
@@ -1586,7 +1589,7 @@ for (const asyncVersionFailure of [false, true]) test(`${asyncVersionFailure ? "
 	let resources: { cwd: string; privateDir: string; url: string } | undefined;
 	const stream = createClaudeCodeStreamFunction((args, options) => {
 		const config = JSON.parse(readFileSync(getFlagValue(args, "--mcp-config"), "utf8"));
-		resources = { cwd: options.cwd, privateDir: dirname(getFlagValue(args, "--mcp-config")), url: config.mcpServers.learnharness.url };
+		resources = { cwd: options.cwd, privateDir: dirname(getFlagValue(args, "--mcp-config")), url: config.mcpServers[BRIDGE_SERVER_NAME].url };
 		if (asyncVersionFailure) return Promise.reject(new ClaudeLaunchError("Claude Code requires an update"));
 		throw new Error("synthetic spawn failure");
 	});
