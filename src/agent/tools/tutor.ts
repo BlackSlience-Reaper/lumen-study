@@ -11,13 +11,14 @@ import { projectIdOf } from "../../core/contracts/projects.ts";
 import { sessionMarkdown } from "../../core/session-markdown.ts";
 import type { ChatStore } from "../../core/ports.ts";
 import type { SearchProvider } from "../../core/search.ts";
+import { loadSkillTool } from "./skills.ts";
 
 /**
  * THE TUTOR TOOLS: what the prober, the teacher and the practice agent share
  * beyond their own lesson tools — start a new session (an offer card), add to
  * the learner's memory, list and read the project's sessions, search and
- * fetch the web, calculate, rename the session, and keep the session's todo
- * list. Always on: no settings toggle; memory_commit only exists where
+ * fetch the web, calculate, rename the session, keep the session's todo
+ * list, and load subject and learner-type skills. Always on: no settings toggle; memory_commit only exists where
  * memory_read does (memory on, a session born with a snapshot).
  */
 export interface TutorToolContext {
@@ -211,5 +212,6 @@ export function tutorTools(ctx: TutorToolContext): Record<string, AgentTool<any>
 		calculate: calculateTool,
 		set_session_title: setSessionTitleTool(ctx),
 		todo: todoTool,
+		load_skill: loadSkillTool(ctx),
 	};
 }

@@ -67,6 +67,7 @@ describe("the ask prompt", () => {
 			"shared/35-side-conversations.md",
 			"shared/40-formatting.md",
 			"shared/45-tools.md",
+			"shared/47-skills.md",
 		]);
 		const prompt = composeInstructions("ask");
 		assert.ok(prompt.startsWith("# The agent"));

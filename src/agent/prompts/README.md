@@ -18,11 +18,17 @@ Directory discovery accepts only filenames matching `^\d+-[\w.-]+\.md$` and sort
 
 The side-question base is not an editable segment (it is not listed in Settings); its shared appendix honors enabled overrides by the same keys the other agents use.
 
-Practice has its own base and doctrine. Its shared appendix is explicitly allowlisted in the loader: `10-voice.md`, `15-accuracy.md`, `16-mental-model.md`, `35-side-conversations.md`, `40-formatting.md`, `45-tools.md` and `46-todo.md`, in sorted order. Other shared fragments do **not** automatically enter practice. Adding a new shared fragment includes it in prober/teacher composition, but not practice unless the allowlist changes. `22-question-asides.md` (how to answer a learner who pauses an open question) is one such fragment: prober and teacher compose it, practice and intake do not (neither lets the learner pause a question).
+Practice has its own base and doctrine. Its shared appendix is explicitly allowlisted in the loader: `10-voice.md`, `15-accuracy.md`, `16-mental-model.md`, `35-side-conversations.md`, `40-formatting.md`, `45-tools.md`, `46-todo.md` and `47-skills.md`, in sorted order. Other shared fragments do **not** automatically enter practice. Adding a new shared fragment includes it in prober/teacher composition, but not practice unless the allowlist changes. `22-question-asides.md` (how to answer a learner who pauses an open question) is one such fragment: prober and teacher compose it, practice and intake do not (neither lets the learner pause a question).
 
-Auto (`auto/00-base.md`) allowlists `10-voice.md`, `15-accuracy.md`, `30-learner-files.md`, `35-side-conversations.md`, `40-formatting.md` and `45-tools.md`: what every mode needs. Its system prompt never changes during a session; a loaded mode's instructions arrive as the load tool's result.
+Auto (`auto/00-base.md`) allowlists `10-voice.md`, `15-accuracy.md`, `30-learner-files.md`, `35-side-conversations.md`, `40-formatting.md`, `45-tools.md` and `47-skills.md`: what every mode needs. Ask allowlists the same set. Its system prompt never changes during a session; a loaded mode's instructions arrive as the load tool's result.
 
 Intake (the personal-memory interview) follows the same shape: its own base, and an allowlisted appendix of `10-voice.md`, `15-accuracy.md`, `30-learner-files.md` and `40-formatting.md`. The lesson mechanics (question tools, confidence, thinking fields) stay out: an intake session is not a lesson.
+
+## Skills
+
+[`skills/`](skills/) holds subject and learner-type guidance (`math.md`, `learner-child.md`, …) that the agent loads on demand with `load_skill` ([`tools/skills.ts`](../tools/skills.ts)), a tutor tool, so the prober, teacher, practice and ask agents and the auto base all carry it. Each file opens with front matter (`name`, matching the file name, and a one-line `description`); the catalog in the tool's description comes from it, and the body after it is what a load returns. Each body has three sections: Assess, Teach and Practice, and refines the method rather than replacing it. Names starting with `learner-` are listed as learner types; every other name is a subject.
+
+Skills are not segments: the directory is outside discovery, never composes into a system prompt, and takes no Settings override. Which skills are loaded is derived from the model-visible transcript ([`core/skills.ts`](../../core/skills.ts)), so a skill already in context is not sent again, and one that a compaction cut dropped can be loaded again. `shared/47-skills.md` says when to load. The catalog is read once at module load and must stay in the standalone trace (`next.config.ts`).
 
 ## Overrides and defaults
 

@@ -59,6 +59,7 @@ export { readContentSpans, type ContentSpan } from "./content-reader.ts";
 // pure logic, browser-safe.
 export * from "./native-messages.ts";
 export * from "./auto-mode.ts";
+export * from "./skills.ts";
 export { copyImmutableData } from "./immutable-data.ts";
 export * from "./compaction.ts";
 export * from "./input-events.ts";

@@ -94,6 +94,9 @@ const nextConfig: NextConfig = {
 			"src/agent/prompts/side-chat/*.md",
 			// Question assist (hints): the helper's prompt is read from disk per call.
 			"src/agent/prompts/question-assist/*.md",
+			// Skills (load_skill): the catalog is read from its own directory,
+			// which no agent-composition read names.
+			"src/agent/prompts/skills/*.md",
 			"src/agent/image-processing/*.mjs",
 			// The calculate tool evaluates in an unbundled worker that imports
 			// mathjs by name: the worker and mathjs's runtime closure.

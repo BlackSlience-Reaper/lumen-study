@@ -40,7 +40,7 @@ const PROMPTS_DIR = path.join(PATHS.root, "src", "agent", "prompts");
  *  truth contract, and the thinking-fields doctrine are ONE law across
  *  every agent. The question/confidence/file mechanics stay out
  *  (practice has no such tools). */
-const PRACTICE_SHARED_FRAGMENTS = ["10-voice.md", "15-accuracy.md", "16-mental-model.md", "35-side-conversations.md", "40-formatting.md", "45-tools.md", "46-todo.md"];
+const PRACTICE_SHARED_FRAGMENTS = ["10-voice.md", "15-accuracy.md", "16-mental-model.md", "35-side-conversations.md", "40-formatting.md", "45-tools.md", "46-todo.md", "47-skills.md"];
 
 /** Shared fragments the INTAKE agent composes: voice, accuracy, the
  *  learner-files guide (it reads what the learner attached) and formatting.
@@ -52,14 +52,14 @@ const INTAKE_SHARED_FRAGMENTS = ["10-voice.md", "15-accuracy.md", "30-learner-fi
  *  learner-files guide (questions arrive as files), side conversations,
  *  formatting and the working tools. No question-tool, confidence,
  *  thinking-field or todo doctrine: an ask session is not a lesson. */
-const ASK_SHARED_FRAGMENTS = ["10-voice.md", "15-accuracy.md", "30-learner-files.md", "35-side-conversations.md", "40-formatting.md", "45-tools.md"];
+const ASK_SHARED_FRAGMENTS = ["10-voice.md", "15-accuracy.md", "30-learner-files.md", "35-side-conversations.md", "40-formatting.md", "45-tools.md", "47-skills.md"];
 
 /** Shared fragments the AUTO agent's base composes: what every mode needs
  *  (voice, accuracy, the learner-files guide, side conversations,
- *  formatting and the working tools). A loaded mode's own segments and the
+ *  formatting, the working tools and the skill loader). A loaded mode's own segments and the
  *  rest of its appendix arrive as the load tool's result
  *  (composeModeInstructions in teacher-agent.ts). */
-export const AUTO_SHARED_FRAGMENTS = ["10-voice.md", "15-accuracy.md", "30-learner-files.md", "35-side-conversations.md", "40-formatting.md", "45-tools.md"];
+export const AUTO_SHARED_FRAGMENTS = ["10-voice.md", "15-accuracy.md", "30-learner-files.md", "35-side-conversations.md", "40-formatting.md", "45-tools.md", "47-skills.md"];
 
 /** Agents that bring their own base (00-base.md) and a curated shared
  *  appendix instead of the teaching base and every shared fragment. */

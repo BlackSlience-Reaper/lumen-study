@@ -36,6 +36,8 @@ const VERBS: Readonly<Record<string, readonly [string, string]>> = {
 	load_teach: ["Loaded tool", "Loading tool"],
 	load_practice: ["Loaded tool", "Loading tool"],
 	load_ask: ["Loaded tool", "Loading tool"],
+	// Subject and learner-type skills (core/skills.ts): "Loading skill math, learner-child".
+	load_skill: ["Loaded skill", "Loading skill"],
 };
 
 /** Whether the tool has row words of its own (else it is "Used <tool>"). */
@@ -59,6 +61,7 @@ export function toolRowWords(tool: string, input: unknown, running: boolean): To
 		case "calculate": return { verb, target: Array.isArray(inp.expressions) ? str(inp.expressions[0]) + (inp.expressions.length > 1 ? ` (+${inp.expressions.length - 1})` : "") : "" };
 		case "set_session_title": return { verb, target: str(inp.title) };
 		case "load_probe": case "load_teach": case "load_practice": case "load_ask": return { verb, target: tool.slice("load_".length) };
+		case "load_skill": return { verb, target: Array.isArray(inp.names) ? inp.names.map(str).filter(Boolean).join(", ") : "" };
 		default: return { verb, target: "" };
 	}
 }

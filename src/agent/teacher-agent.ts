@@ -26,6 +26,7 @@ import { practiceTools, createPracticeGate, type PracticeGate, type PracticeTool
 import { intakeTools, type IntakeToolContext } from "./tools/intake.ts";
 import { askTools, type AskToolContext } from "./tools/ask.ts";
 import { autoTools, type AutoToolContext } from "./tools/auto.ts";
+import { LOAD_SKILL_TOOL } from "../core/skills.ts";
 import { activeAutoMode, AUTO_MODES, LOAD_TOOL_NAMES, type AutoMode, type AutoModeGate } from "../core/auto-mode.ts";
 import type { PromptAgent } from "../core/prompt-segments.ts";
 import { pluginProblemTools, isPluginProblemPoseAcknowledgment, type NativePluginProblemContribution } from "./plugin-problem-tools.ts";
@@ -75,7 +76,7 @@ export type AgentKind = "prober" | "teacher" | "practice" | "intake" | "ask" | "
 export const CONVERSATION_TOOL_NAMES = Object.freeze([
 	...QUESTION_TOOLS, ...TOGGLEABLE_TOOLS, "probe_done", "read", "ls", "find", "grep",
 	"plan_init", "plan_cancel", "list_sessions", "list_propositions", "problem", "conclude", "memory_read", "memory_commit", "offer_practice", sendToUserTool.name,
-	...AUTO_MODES.map((mode) => LOAD_TOOL_NAMES[mode]),
+	...AUTO_MODES.map((mode) => LOAD_TOOL_NAMES[mode]), LOAD_SKILL_TOOL,
 ] as const);
 
 // P2 (2026-09-19): segment discovery + override resolution live in ONE

@@ -85,4 +85,6 @@ export const artifactRenderers: Record<string, ComponentType<ArtifactPartProps>>
 	load_teach: ToolCallCard,
 	load_practice: ToolCallCard,
 	load_ask: ToolCallCard,
+	// Loading subject / learner-type skills: the same quiet card.
+	load_skill: ToolCallCard,
 };

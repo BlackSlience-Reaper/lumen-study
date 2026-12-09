@@ -78,6 +78,7 @@ describe("the auto prompt", () => {
 			"shared/35-side-conversations.md",
 			"shared/40-formatting.md",
 			"shared/45-tools.md",
+			"shared/47-skills.md",
 		]);
 		assert.ok(composeInstructions("auto").includes("running an auto session"));
 		assert.ok((PROMPT_AGENTS as readonly string[]).includes("auto"));
