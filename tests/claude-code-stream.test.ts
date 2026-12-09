@@ -216,8 +216,9 @@ async function runTurn(
 	streamFunction: StreamFunction<Api, SimpleStreamOptions>,
 	messages: Message[],
 	options?: SimpleStreamOptions,
+	tools: Tool[] = [READ_TOOL],
 ): Promise<AssistantMessage> {
-	const context = normalizeContext({ systemPrompt: "You are a tutor.", messages, tools: [READ_TOOL] });
+	const context = normalizeContext({ systemPrompt: "You are a tutor.", messages, tools });
 
 	const done = getLastEvent(await collectEvents(streamFunction(getModel(), context, { sessionId: SESSION_ID, ...options })));
 
@@ -1022,13 +1023,69 @@ test("writes one user prompt after local-only control initialization and summary
 	assert(lines.slice(3).every((line) => JSON.parse(line).request.detail === "summary"));
 });
 
-test("parseCliLine ignores non-JSON, system, rate-limit and successful assistant lines", () => {
+test("parseCliLine ignores non-JSON, non-init system, rate-limit and successful assistant lines", () => {
 	assert.equal(parseCliLine("not json"), null);
 	assert.equal(parseCliLine("null"), null);
-	assert.equal(parseCliLine('{"type":"system","subtype":"init"}'), null);
 	assert.equal(parseCliLine('{"type":"system","subtype":"api_retry","attempt":1}'), null);
 	assert.equal(parseCliLine('{"type":"rate_limit_event"}'), null);
 	assert.equal(parseCliLine('{"type":"assistant","error":null,"message":{"content":[{"type":"text","text":"hello there"}]}}'), null);
+});
+
+test("parseCliLine reads MCP server status and tools from the init line", () => {
+	assert.deepEqual(parseCliLine('{"type":"system","subtype":"init"}'), { type: "init", mcpServers: [] });
+	assert.deepEqual(
+		parseCliLine(initLine("failed", [])),
+		{ type: "init", mcpServers: [{ name: BRIDGE_SERVER_NAME, status: "failed" }], tools: [] },
+	);
+	assert.deepEqual(
+		parseCliLine('{"type":"system","subtype":"init","tools":["a",7],"mcp_servers":[{"name":"x","status":"connected"},{"name":"y"},null]}'),
+		{ type: "init", mcpServers: [{ name: "x", status: "connected" }], tools: ["a"] },
+	);
+});
+
+// The init line CLI 2.1.332 wrote for the verify turn of 2026-12-09, whose bridge connect failed with EBADF.
+function initLine(status: string, tools: string[]): string {
+	return JSON.stringify({ type: "system", subtype: "init", tools, mcp_servers: [{ name: BRIDGE_SERVER_NAME, status, source: "dynamic" }], claude_code_version: "2.1.332" });
+}
+
+const BRIDGE_TOOLS = ["read", "get_weather"].map((name) => `mcp__${BRIDGE_SERVER_NAME}__${name}`);
+
+test("a bridge the CLI could not connect stops the turn with a visible error instead of a tool-less text reply", async (t) => {
+	const inventedCall = '<invoke name="ask_profile_step">\n<parameter name="heading">What should we call you?</parameter>\n</invoke>';
+	const { events, calls } = await runScenario(t, [
+		initLine("failed", []),
+		streamEvent({ type: "message_start", message: { usage: {} } }),
+		streamEvent({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }),
+		streamEvent({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: inventedCall } }),
+		streamEvent({ type: "content_block_stop", index: 0 }),
+		streamEvent({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: {} }),
+		streamEvent({ type: "message_stop" }),
+		HOLD,
+	]);
+	assert.equal(getErrorMessage(events), ClaudeCodeError.ToolsUnreachable);
+	assert.equal(events.some((event) => event.type === "text_delta"), false, "the model's reply must not reach the learner");
+	await assertCleanedUp(getOnlyCall(calls));
+});
+
+test("a connected bridge that offers too few of the turn's tools stops the turn", async (t) => {
+	const { events, calls } = await runScenario(t, [initLine("connected", BRIDGE_TOOLS.slice(0, 1)), ...readFixtureLines("text.jsonl"), HOLD]);
+	assert.equal(getErrorMessage(events), ClaudeCodeError.ToolsUnreachable);
+	await assertCleanedUp(getOnlyCall(calls));
+});
+
+test("a connected bridge offering every tool lets the turn run", async (t) => {
+	const { events, calls } = await runScenario(t, [initLine("connected", ["Read", ...BRIDGE_TOOLS]), ...readFixtureLines("text.jsonl")]);
+	const done = getLastEvent(events);
+	assert.ok(done.type === "done", `turn ended with ${done.type}`);
+	assert.equal(getText(done.message), "hello there");
+	await assertCleanedUp(getOnlyCall(calls));
+});
+
+test("a failed bridge does not stop a turn that declares no tools", async (t) => {
+	const { runClaude, calls } = createFakeRun(t, [initLine("failed", []), ...readFixtureLines("text.jsonl")]);
+	const message = await runTurn(createClaudeCodeStreamFunction(runClaude), [HI], undefined, []);
+	assert.equal(getText(message), "hello there");
+	await assertCleanedUp(getOnlyCall(calls));
 });
 
 test("parseCliLine tells an abandoned message_stop and a successful result apart from a normal stop", () => {
