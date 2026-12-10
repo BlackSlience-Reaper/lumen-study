@@ -59,7 +59,7 @@ import type { AskToolContext } from "../agent/tools/ask.ts";
 import type { PracticeToolContext } from "../agent/tools/practice.ts";
 import type { ProberToolContext, TeacherToolContext } from "../agent/tools.ts";
 import type { JobRecord } from "../core/contracts.ts";
-import { activeAutoMode, effectiveKindOf } from "../core/auto-mode.ts";
+import { activeAutoMode, effectiveKindOf, extractionKindApplies } from "../core/auto-mode.ts";
 import { memoryLimits } from "../core/memory.ts";
 import {
 	extractionEnabled,
@@ -202,7 +202,7 @@ async function tidyIdleSession(chatId: string): Promise<void> {
 	console.info(`[chat ${chatId}] idle tidy`);
 	const effective = effectiveSettings();
 	const work: Promise<void>[] = [];
-	if (effectiveKindOf(record) === "teach" && extractionEnabled(effective.graph)) {
+	if (extractionKindApplies(record) && extractionEnabled(effective.graph)) {
 		const projectId = projectIdOf(record);
 		// Threshold 1: any uncovered teacher prose at all.
 		work.push(triggerExtraction({ chatStore: stores.chatStore, graphStore: graphStoreFor(projectId) }, extractionFor(projectId), chatId, 1));
@@ -1100,9 +1100,12 @@ export async function handleChatInput(
 				// is the deliverable).
 				// Teaching sessions only: practice outcomes and intake interviews
 				// are not lesson prose for the graph.
-				// Auto sessions follow the mode the turn settled in.
-				const settledKind = effectiveKindOf({ kind: record.kind, messages: stores.chatStore.getChat(chatId)?.messages ?? stamped });
-				if ((!requestCycle || requestCycle.dispatched) && settledKind === "teach" && extractionEnabled(effective.graph)) {
+				// Auto sessions always pass: coverageOf keeps only what their
+				// probe and teach modes wrote.
+				const settledRecord = { kind: record.kind, messages: stores.chatStore.getChat(chatId)?.messages ?? stamped };
+				const settledKind = effectiveKindOf(settledRecord);
+				const extractable = extractionKindApplies(settledRecord);
+				if ((!requestCycle || requestCycle.dispatched) && extractable && extractionEnabled(effective.graph)) {
 					// Fresh per-turn read of the graph section's chunk budget
 					// (extraction-UX redesign, 2026-09-24): the trigger compares
 					// against it and the pipeline's batches share it.

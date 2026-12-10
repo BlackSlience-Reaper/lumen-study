@@ -28,7 +28,8 @@ const { listSourceSegments, PROMPT_AGENTS } = await import("../src/agent/prompt-
 const { isValidSegmentPath } = await import("../src/core/prompt-segments.ts");
 const { activeAutoMode, effectiveKindOf, modeInstructionsVisible } = await import("../src/core/auto-mode.ts");
 const { NARRATION_BLOCK_REASON } = await import("../src/agent/narration-guard.ts");
-const { phaseAt3Lh } = await import("../src/core/phases.ts");
+const { phaseAt3, phaseAt3Lh } = await import("../src/core/phases.ts");
+const { coverageOf } = await import("../src/core/coverage.ts");
 const { toolRowWords } = await import("../components/tool-row-words.ts");
 const { DEFAULT_SESSION_MODE, SESSION_MODES, SESSION_MODE_LABEL, sessionModeOf } = await import("../components/session-modes.ts");
 const { startDraftSession } = await import("../components/new-session.tsx");
@@ -256,11 +257,57 @@ describe("the auto agent", () => {
 	});
 });
 
+function taughtMsg(id: string): LhMessage {
+	return { ...callMsg(id, "quiz"), content: [{ type: "toolCall", id, name: "quiz", arguments: { nodeId: "n_1", question: "Q?" } }] } as unknown as LhMessage;
+}
+
 describe("the phase fold", () => {
 	it("loading teach without a probe starts planning", () => {
 		assert.equal(phaseAt3Lh([]), "probe");
 		assert.equal(phaseAt3Lh(loaded("1", "teach")), "plan");
 		assert.equal(phaseAt3Lh(loaded("1", "practice")), "probe");
+	});
+
+	it("loading probe once teaching began starts a new arc; a plan rewrite without it stays in teach", () => {
+		const taught = [...loaded("1", "teach"), taughtMsg("q-1")];
+		assert.equal(phaseAt3Lh(taught), "teach");
+		assert.equal(phaseAt3Lh([...taught, callMsg("2", "plan_init"), resultMsg("2", "plan_init", { ok: true })]), "teach");
+		const reprobed = [...taught, ...loaded("3", "probe")];
+		assert.equal(phaseAt3Lh(reprobed), "probe");
+		assert.equal(phaseAt3Lh([...reprobed, callMsg("4", "probe_done"), resultMsg("4", "probe_done", { ok: true })]), "plan");
+		assert.equal(phaseAt3Lh([...loaded("0", "probe"), ...loaded("1", "teach")]), "plan", "a probe load before teaching changes nothing");
+	});
+
+	it("the view fold resets the same way", () => {
+		const load = (mode: string) => ({ role: "assistant", parts: [{ type: `tool-load_${mode}`, state: "output-available", output: { ok: true, mode } }] });
+		const quiz = { role: "assistant", parts: [{ type: "tool-quiz", state: "input-available", input: { nodeId: "n_1", question: "Q?" } }] };
+		const messages = [load("teach"), quiz, load("probe")] as unknown as Parameters<typeof phaseAt3>[0];
+		assert.equal(phaseAt3(messages, 1), "teach");
+		assert.equal(phaseAt3(messages), "probe");
+	});
+});
+
+describe("graph extraction in an auto session", () => {
+	function prose(id: string, text: string): LhMessage {
+		return { ...callMsg(id, "x"), id, content: [{ type: "text", text }], stopReason: "stop" } as unknown as LhMessage;
+	}
+	const messages = [
+		prose("m-base", "An answer from the base."),
+		...loaded("1", "probe"), prose("m-probe", "Probing what you know."),
+		...loaded("2", "teach"), prose("m-teach", "Teaching the lesson."),
+		...loaded("3", "practice"), prose("m-practice", "Practice commentary."),
+		...loaded("4", "ask"), prose("m-ask", "A direct answer."),
+	];
+
+	it("reads only what the probe and teach modes wrote", () => {
+		const cov = coverageOf(messages, [], "chat_auto", "auto");
+		assert.deepEqual(cov.uncovered.map((i) => cov.slots[i]!.message.id), ["m-probe", "m-teach"]);
+		assert.equal(cov.uncoveredCount, 2);
+	});
+
+	it("other kinds keep every message", () => {
+		const cov = coverageOf(messages, [], "chat_teach", "teach");
+		assert.equal(cov.uncoveredCount, 5);
 	});
 });
 

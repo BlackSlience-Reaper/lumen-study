@@ -117,7 +117,7 @@ export function triggerExtraction(
 	try {
 		const record = deps.chatStore.getChat(chatId);
 		if (!record) return Promise.resolve();
-		const covered = coverageOf(record.messages, deps.graphStore.readCoverage(), chatId);
+		const covered = coverageOf(record.messages, deps.graphStore.readCoverage(), chatId, record.kind);
 		if (covered.uncoveredTokens === 0 || covered.uncoveredTokens < chunkTokens) return Promise.resolve();
 		return extraction.runExtraction(chatId).then(() => undefined, (err) => {
 			// BYOK (owner, 2026-09-22) + key presence (provider-key interlude,

@@ -51,14 +51,37 @@ function loadedModeOf(message: LhMessage): AutoMode | null {
  *  clean load result, unless a clean probe_done came after it (the probe
  *  then hands back to the base). null = nothing loaded. */
 export function activeAutoMode(messages: readonly LhMessage[]): AutoMode | null {
+	const modes = autoModesAt(messages);
+	return modes.length > 0 ? modes[modes.length - 1]!.after : null;
+}
+
+/** Per message (index-aligned): the mode it was written under (`during`,
+ *  the mode loaded before it) and the mode loaded once it is folded in
+ *  (`after`). */
+export function autoModesAt(messages: readonly LhMessage[]): Array<{ during: AutoMode | null; after: AutoMode | null }> {
 	const concluded = probeDoneResultIds(messages);
 	let mode: AutoMode | null = null;
-	for (const message of messages) {
+	return messages.map((message) => {
+		const during = mode;
 		const loaded = loadedModeOf(message);
 		if (loaded) mode = loaded;
 		else if (message.role === "toolResult" && concluded.has(message.id) && mode === "probe") mode = null;
-	}
-	return mode;
+		return { during, after: mode };
+	});
+}
+
+/** Graph extraction in an auto session reads only what was written under
+ *  the probe or teach mode — a teaching session's own material. Prose from
+ *  the base, ask and practice never feeds the graph. */
+export function autoModeExtractable(mode: AutoMode | null): boolean {
+	return mode === "probe" || mode === "teach";
+}
+
+/** Does a session feed graph extraction at all: a teaching session, or an
+ *  auto session whatever mode it is in now (coverageOf keeps only the
+ *  messages its probe and teach modes wrote). */
+export function extractionKindApplies(record: { kind?: ChatKind | (string & {}); messages: readonly LhMessage[] }): boolean {
+	return record.kind === "auto" || effectiveKindOf(record) === "teach";
 }
 
 /** Can the model still see `mode`'s instructions at the end of
