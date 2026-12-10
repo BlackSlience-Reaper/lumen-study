@@ -186,9 +186,11 @@ describe("plan_init — the author-once mermaid tool (execute against the real s
 		assert.equal(res.tree, undefined, "no tree echo on failure (context diet, 2026-10-09)");
 	});
 
-	it("only plan_init exists — the seven mutation/tracking tools are gone by design", () => {
+	it("only plan_init and plan_cancel exist — the seven mutation/tracking tools are gone by design", () => {
+		// plan_cancel (owner, 2026-12-07) empties the stored tree when the
+		// learner turns the plan down; it is not a mutation of a live plan.
 		const tools = planTools({ chatId: "chat_x", chatStore });
-		assert.deepEqual(Object.keys(tools), ["plan_init"]);
+		assert.deepEqual(Object.keys(tools), ["plan_init", "plan_cancel"]);
 	});
 
 	it("unknown chat returns ok:false with the empty tree", async () => {

@@ -6,7 +6,7 @@
  *     beside it goes inert;
  *   - the quick identity check: a locked send opens it, Start / Continue go
  *     to an intake, closing it is stored and locks the composer;
- *   - the composer lock: one "Verification Required" button that reopens
+ *   - the composer lock: one "Verify identity" button that reopens
  *     the check;
  *   - the lock hook follows the server's state live.
  */
@@ -53,6 +53,8 @@ async function fixture(
 	const dom = parseHTML("<!doctype html><html><head></head><body><div id='root'></div></body></html>");
 	// React listens for text input through `oninput` (see memory-section.test).
 	Object.defineProperty(dom.document, "oninput", { configurable: true, value: null });
+	// The card sends the verification flow the page to return to (its ✕ and Done).
+	Object.defineProperty(dom.window, "location", { configurable: true, value: { pathname: "/projects/p1", search: "?tab=2" } });
 	const pushed: string[] = [];
 	const lockResponses = [...(options.lockResponses ?? [])];
 	let reads = 0;
@@ -132,6 +134,10 @@ async function fixture(
 		}
 	}
 }
+
+// Start and Continue leave for /verify (components/verify/verify-paths.ts), carrying the page to return to.
+const RETURN_PARAM = encodeURIComponent("/projects/p1?tab=2");
+const RETURN_FROM = `/verify?from=${RETURN_PARAM}`;
 
 const { ComposerLock, SetupLock, useIntakeLock, useQuickCheck } = await import("../components/intake-lock.tsx");
 const { useOptionalInteractionLayers } = await import("../components/interaction-layers.tsx");
@@ -221,7 +227,7 @@ it("locked: the page stays usable until a send, which opens the quick check", as
 		const card = $("quick-check");
 		assert.ok(card, "the send opens the check");
 		assert.match(card.textContent!, /Quick identity check/);
-		assert.match(card.textContent!, /This should only take 2 minutes\./);
+		assert.match(card.textContent!, /This should only take 2–3 minutes\./);
 		assert.match(card.textContent!, /You.ll need:/);
 		assert.match(card.textContent!, /Your background/);
 		assert.match(card.textContent!, /What you want to learn/);
@@ -230,7 +236,7 @@ it("locked: the page stays usable until a send, which opens the quick check", as
 		assert.equal($("quick-check-start-new"), null);
 		assert.equal($("composer")!.textContent, "my draft", "the draft stays");
 		await click("quick-check-start");
-		assert.deepEqual(pushed, ["/chat/new?mode=intake"]);
+		assert.deepEqual(pushed, [RETURN_FROM]);
 	});
 });
 
@@ -242,11 +248,11 @@ it("an unsaved intake: Continue reopens it, Start a new check starts fresh", asy
 		assert.equal($("quick-check-start")!.textContent, "Continue");
 		await click("quick-check-start");
 		await click("quick-check-start-new");
-		assert.deepEqual(pushed, ["/chat/chat_intake1", "/chat/new?mode=intake"]);
+		assert.deepEqual(pushed, [`/verify?chat=chat_intake1&from=${RETURN_PARAM}`, RETURN_FROM]);
 	});
 });
 
-it("closing the check is stored and locks the composer; Verification Required reopens it", async () => {
+it("closing the check is stored and locks the composer; Verify identity reopens it", async () => {
 	await fixture({}, async ({ render, $, click, posts }) => {
 		await render(<Page initial={LOCKED} />);
 		await click("send");
@@ -255,7 +261,7 @@ it("closing the check is stored and locks the composer; Verification Required re
 		assert.equal(posts(), 1, "the close is stored server-side");
 		const button = $("verification-required");
 		assert.ok(button, "the composer is locked");
-		assert.equal(button.textContent, "Verification Required");
+		assert.equal(button.textContent, "Verify identity");
 		assert.equal($("composer")!.closest("[hidden]") !== null, true, "the composer is hidden, its draft kept");
 		assert.equal($("composer")!.textContent, "my draft");
 		await click("verification-required");
@@ -325,7 +331,7 @@ it("Settings → Memory, locked: an instruction or a hand edit opens the check a
 		assert.ok($("quick-check"), "the instruction opens the check");
 		assert.equal(($("memory-instruct-input") as HTMLTextAreaElement).value, "I study EE", "the instruction stays");
 		await click("quick-check-start");
-		assert.deepEqual(pushed, ["/chat/new?mode=intake"]);
+		assert.deepEqual(pushed, [RETURN_FROM]);
 		assert.equal(navigated, 1, "Start leaves Settings");
 		await click("memory-topic-new");
 		await type("memory-topic-new-name", "Circuits");
@@ -336,7 +342,7 @@ it("Settings → Memory, locked: an instruction or a hand edit opens the check a
 	});
 });
 
-it("Settings → Memory, check closed before: the instruction box is the Verification Required button", async () => {
+it("Settings → Memory, check closed before: the instruction box is the Verify identity button", async () => {
 	const stored: IntakeLockState = { locked: true, resumeChatId: null, composerLocked: true };
 	await fixture({ lockResponses: [stored] }, async ({ render, $, click }) => {
 		await render(<MemoryPage />);

@@ -39,6 +39,7 @@ import { jobStore } from "../src/store/jobs.ts";
 import { buildAnswer, dismissedAnswer, normalizeOptions, resolveCorrect, type QuestionData } from "../src/core/question-core.ts";
 import { danglingQuestionOf, endsInDismissal, needsContinuation, newAnswerResult, newUserMessage, reconstructRequestCause, toLlmMessages } from "../src/core/native-messages.ts";
 import { projectView } from "../src/core/view.ts";
+import { todoReminderText } from "../src/core/todo.ts";
 import type { PiEngine } from "../src/agent/models.ts";
 import type { LhMessage } from "../src/core/native-messages.ts";
 
@@ -97,6 +98,19 @@ function defaultLesson(calls: string[][]): FauxResponseStep[] {
 			return fauxAssistantMessage([fauxText("Right — Mercury it is.")]);
 		},
 	];
+}
+
+/** The app's todo nudge (core/todo.ts): a teaching session whose agent has
+ *  replied once without a `todo` list gets ONE model-only "start" reminder
+ *  at the next learner input's first model call. The scripted teachers here
+ *  never call `todo`, so every such input persists this marker ahead of the
+ *  reaction. */
+function assertTodoStartReminder(message: unknown): void {
+	const marker = message as { role?: string; customType?: string; content?: unknown; display?: boolean };
+	assert.equal(marker.role, "custom");
+	assert.equal(marker.customType, "todo-reminder", "the marker ahead of the reaction is the todo reminder");
+	assert.equal(marker.content, todoReminderText("start"));
+	assert.equal(marker.display, false, "model-only: never rendered");
 }
 
 /** The handler seam (stateless per turn): each request builds a fresh agent
@@ -326,9 +340,12 @@ describe("teacher chat flow (scripted model)", () => {
 		// grouping canon: consecutive assistant/toolResult messages bounded
 		// by user messages form one group). ──
 		const saved2 = chatStore.getChat(chat.id)!;
-		// Native: user, assistant, answer toolResult, reaction assistant.
-		assert.equal(saved2.messages.length, 4, "the answer + reaction append natively");
+		// Native: user, assistant, answer toolResult, todo reminder, reaction
+		// assistant.
+		assert.equal(saved2.messages.length, 5, "the answer + todo reminder + reaction append natively");
 		assert.equal((saved2.messages[2] as { role?: string }).role, "toolResult", "the graded answer is the call's tool result");
+		assertTodoStartReminder(saved2.messages[3]);
+		assert.equal((saved2.messages[4] as { role?: string }).role, "assistant", "the reaction closes the record");
 		const view2 = projectView(saved2.messages);
 		assert.equal(view2.length, 2, "the reaction continues the same assistant message (one group)");
 		const finalParts = view2[1]!.parts;
@@ -996,9 +1013,11 @@ describe("mid-turn navigation (turn liveness + write-ahead)", () => {
 
 		await drainRunning(chat.id); // finish → persist the full turn → endTurn
 		const saved2 = chatStore.getChat(chat.id)!;
-		// Native: user, assistant, answer result, reaction — one append-only
-		// history; the projection still renders ONE assistant group.
-		assert.equal(saved2.messages.length, 4, "full turn persisted as usual at finish");
+		// Native: user, assistant, answer result, todo reminder, reaction — one
+		// append-only history; the projection still renders ONE assistant group.
+		assert.equal(saved2.messages.length, 5, "full turn persisted as usual at finish");
+		assertTodoStartReminder(saved2.messages[3]);
+		assert.equal((saved2.messages[4] as { role?: string }).role, "assistant");
 		assert.equal(projectView(saved2.messages).length, 2, "the projection groups the answered quiz + reaction");
 		assert.equal(isTurnRunning(chat.id), false, "registry cleared at finish");
 	});
@@ -1528,9 +1547,11 @@ describe("parallel question calls: the answer defers its wake while a sibling da
 		assert.match(prompt2, /Mercury/, "the quiz result rode the wake's context");
 		assert.match(prompt2, /History/, "the ask answer rode the wake's context");
 		// The shape law: both results sit directly after the batch's assistant
-		// message, before the reaction — nothing intervenes.
+		// message — nothing intervenes between a call and its results. Only
+		// the app's todo reminder stands between the results and the reaction.
 		const roles = saved.messages.map((m) => (m as { role?: string }).role);
-		assert.deepEqual(roles.slice(1, 5), ["assistant", "toolResult", "toolResult", "assistant"], "batch → both results → reaction");
+		assert.deepEqual(roles.slice(1), ["assistant", "toolResult", "toolResult", "custom", "assistant"], "batch → both results → todo reminder → reaction");
+		assertTodoStartReminder(saved.messages[4]);
 	});
 });
 
@@ -1773,7 +1794,8 @@ describe("question-aside: the learner pauses an open question to ask the teacher
 		await drainTurn(post(chat.id, { type: "text", text: "teach me the solar system" }), agentFactory(engine));
 		await drainTurn(post(chat.id, asideInput("call-1", { opened: false, working: "maybe Venus", readingThinking: "orbits" })), agentFactory(engine));
 		const saved = chatStore.getChat(chat.id)!;
-		assert.deepEqual(roles(saved.messages), ["user", "assistant", "toolResult", "user", "assistant"], "call, paused result, his message, the reply");
+		assert.deepEqual(roles(saved.messages), ["user", "assistant", "toolResult", "user", "custom", "assistant"], "call, paused result, his message, the todo reminder, the reply");
+		assertTodoStartReminder(saved.messages[4]);
 		assert.equal(danglingQuestionOf(saved.messages), null);
 		const paused = JSON.parse(((saved.messages[2] as { content: Array<{ text: string }> }).content)[0]!.text);
 		assert.deepEqual(paused, { kind: "quiz", paused: true, opened: false, workingSoFar: "maybe Venus", thinkingWhileReading: "orbits" });
@@ -1793,7 +1815,8 @@ describe("question-aside: the learner pauses an open question to ask the teacher
 		await drainTurn(post(chat.id, { type: "answer", toolCallId: "call-1", answer: gradedAnswer(QUIZ_INPUT, ["Mercury"]) }), agentFactory(engine));
 		await drainTurn(post(chat.id, asideInput("call-2")), agentFactory(engine));
 		const saved = chatStore.getChat(chat.id)!;
-		assert.deepEqual(roles(saved.messages), ["user", "assistant", "toolResult", "toolResult", "user", "assistant"]);
+		assert.deepEqual(roles(saved.messages), ["user", "assistant", "toolResult", "toolResult", "user", "custom", "assistant"]);
+		assertTodoStartReminder(saved.messages[5]);
 		assert.equal((saved.messages[2] as { details: { aside?: unknown } }).details.aside, undefined, "the answered sibling keeps its answer");
 		assert.deepEqual((saved.messages[3] as { details: { aside: { role: string } } }).details.aside, { role: "asked" });
 	});
@@ -1805,7 +1828,8 @@ describe("question-aside: the learner pauses an open question to ask the teacher
 		await drainTurn(post(chat.id, { type: "text", text: "two questions" }), agentFactory(engine));
 		await drainTurn(post(chat.id, asideInput("call-1")), agentFactory(engine));
 		const saved = chatStore.getChat(chat.id)!;
-		assert.deepEqual(roles(saved.messages), ["user", "assistant", "toolResult", "toolResult", "user", "assistant"]);
+		assert.deepEqual(roles(saved.messages), ["user", "assistant", "toolResult", "toolResult", "user", "custom", "assistant"]);
+		assertTodoStartReminder(saved.messages[5]);
 		assert.deepEqual(saved.messages.slice(2, 4).map((m) => (m as { details: { aside: { role: string } } }).details.aside.role), ["asked", "batch"]);
 		assert.equal(danglingQuestionOf(saved.messages), null);
 	});

@@ -12,7 +12,8 @@ import { ChatGPTConnection, ChatGPTUIProvider } from "../components/settings/cha
 import { GraphCostControl } from "../components/graph-view.tsx";
 import { InteractionLayersProvider } from "../components/interaction-layers.tsx";
 import { graphCostSummary as foldGraphCostSummary, type CostSummaryInput } from "../src/core/cost-summary.ts";
-const graphCostSummary = (input: CostSummaryInput) => foldGraphCostSummary(input, () => null);
+import { callCost } from "../src/server/pricing.ts";
+const graphCostSummary = (input: CostSummaryInput) => foldGraphCostSummary(input, callCost);
 import type { ModelCatalogResponse, ChatGPTStatus } from "../src/core/index.ts";
 const dom = parseHTML("<html><body></body></html>");
 Object.assign(globalThis, { window: dom.window, document: dom.document, Element: dom.window.Element, HTMLElement: dom.window.HTMLElement, CustomEvent: dom.window.CustomEvent, IS_REACT_ACT_ENVIRONMENT: true, localStorage: { getItem: () => null, setItem() {} } });
@@ -49,8 +50,8 @@ test("shared ChatGPT-only readiness admits without API keys; connection invalida
  assert(!document.body.textContent?.includes("chatgpt:A"));
 });
 
-test("plan plus unknown graph rows keep the existing unknown suffix without fabricating API dollars", async () => {
- const step = { inputTokens: 100, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0 };
+test("plan plus unknown graph rows price the plan stage at API rates and keep the unknown stage disclosed without fabricating dollars", async () => {
+ const step = { inputTokens: 100000, outputTokens: 20000, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0 };
  const plan = { model: "chatgpt:gpt-5", steps: [step] };
  const unknown = { model: "unknown:missing", steps: [step] };
  const costs = graphCostSummary({ chats: [{ title: "Scratch", extractions: [{ startedAt: 1, at: "2026-10-24T00:00:00Z", durationMs: 1, stages: { extractor: plan, auditor: unknown } }, { startedAt: 2, at: "2026-10-24T00:00:00Z", durationMs: 1, stages: { extractor: unknown, auditor: plan } }] }], sources: [] });
@@ -58,8 +59,11 @@ test("plan plus unknown graph rows keep the existing unknown suffix without fabr
  await act(async () => { document.querySelector("button")!.click(); });
  const recent = [...document.querySelectorAll(".border-t .shrink-0.tabular-nums")];
  assert.equal(recent.length, 2);
- for (const row of recent) assert.equal(row.textContent, "ChatGPT +1 unpriced", "both recent two-stage runs disclose their unknown stage");
- assert.equal((document.body.textContent?.match(/\+1 unpriced/g) ?? []).length, 4, "both mixed stage rows also retain their unknown suffix");
+ const planDollars = callCost(step, "chatgpt:gpt-5");
+ assert.ok(planDollars !== null && planDollars > 0, "a ChatGPT plan stage is priced at the API twin's rates");
+ for (const row of recent) assert.equal(row.textContent, `$${planDollars.toFixed(3)}`, "each recent two-stage run counts only its priced plan stage; the unknown stage adds no dollars");
+ assert.equal((document.body.textContent?.match(/\+1 unpriced/g) ?? []).length, 2, "both mixed stage rows retain their unknown suffix");
+ assert(!document.body.textContent?.includes("ChatGPT"), "no plan name is appended any more");
  assert(!document.body.textContent?.includes("$0.00"));
 });
 

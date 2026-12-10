@@ -86,7 +86,8 @@ test("API keys sub-page has three ordered sections; unknown variables stay maske
   return Response.json({ providers: [{ id: "openai", envVar: "OPENAI_API_KEY", label: "OpenAI" }], keys: [{ id: "FUTURE_VAR", info: null, present: true, masked: "…abcd", source: "file", shadowedByEnv: false }] });
  };
  fixture(); await mount(<KeysSection />);
- const headings = [...document.querySelectorAll('[data-testid^="group-"] > p')].map((el) => el.textContent);
+ // A group's label is the first line of its header block (an optional hint follows it), above the card.
+ const headings = [...document.querySelectorAll('[data-testid^="group-"] > div:first-child > p:first-child')].map((el) => el.textContent);
  assert.deepEqual(headings, ["Models", "Dictation", "Web search"]);
  assert(!document.querySelector('[data-testid="claude-code-installation"]'));
  assert(byTest("key-deepgram_api_key").closest('[data-testid="group-dictation"]'));

@@ -666,7 +666,7 @@ describe("daily CI workflow", () => {
 		assert.equal(quality.steps.filter(step => step.id === id).length, 1);
 
 		for (const check of checks) {
-			const step = quality.steps[check]!;
+			const step: (typeof quality.steps)[number] = quality.steps[check]!;
 			// Not the implicit success(): an earlier failed check must not skip this one…
 			assert.equal(step.if, `\${{ !cancelled() && steps.${id}.outcome == 'success' }}`, step.name);
 			// …and not always(): a cancelled run or a failed install/setup still skips it.
