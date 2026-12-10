@@ -4,6 +4,7 @@ const path = require('node:path');
 const { openStore } = require('./store.cjs');
 const scheduler = require('./scheduler.cjs');
 const { statistics } = require('./statistics.cjs');
+const { cramQueue, daysUntilExam, weakestCue, isDay } = require('./cram.cjs');
 const fileGeneration = require('./file-generation.cjs');
 
 const { graphInstructions: instructions, graphPromptFor: promptFor } = require('./generation-prompts.cjs');
@@ -544,11 +545,54 @@ function activate(ctx) {
     if (!ids.includes(p.id)) fail('The review selection changed. Load the next card.');
     const c = reviewCues(p, t.scope).find(c => c.id === t.cueId) ?? fail('This card is no longer available in the review selection.');
     if (mustReveal && !t.revealed) fail('Reveal the answer before rating.');
+    // A cram ticket reviews ahead of schedule and is not held to the new-card limit.
+    if (t.scope.cram !== undefined) return { t, p, c, s };
     if (p.schedule.state === 0) { const d = deck(s, t.admittingDeckId); if (counts(s, now)[d.id] >= d.newLimit) fail('The new-proposition limit has been reached for this deck.'); }
     else if (!scheduler.isDue(p.schedule, now, s.settings.dayStart)) fail('This proposition is not due.');
     return { t, p, c, s };
   }
+  // CRAM BEFORE THE EXAM (finals-week plan #14): the project's exam date, read
+  // from the host on every call (older hosts have none).
+  function examDateOf(projectId) {
+    try {
+      const info = typeof ctx.learning.project === 'function' ? ctx.learning.project(projectId) : null;
+      return isDay(info?.examDate) ? info.examDate : null;
+    } catch { return null; }
+  }
+  function cramPlan(s, scope, now) {
+    const projectId = current(), live = liveIds(s, projectId);
+    const candidates = scopeIds(s, scope).ids.map(id => s.propositions[id]).filter(p => p && projectOf(p) === projectId && live.has(p.id) && reviewCues(p, scope).length);
+    const struggles = new Map();
+    for (const r of s.reviews) if (r.rating <= 2 && !(struggles.get(r.propositionId) >= r.at)) struggles.set(r.propositionId, r.at);
+    const examDate = examDateOf(projectId);
+    const queue = cramQueue(candidates, { now, examDay: examDate, dayStart: s.settings.dayStart, retention: s.settings.retention, struggles });
+    return { examDate, queue, byId: new Map(candidates.map(p => [p.id, p])) };
+  }
+  // The queue with one cue per card, for practice that leaves the schedule alone.
+  register('cram-queue', scope => {
+    const s = store.get(), now = Date.now(), { examDate, queue, byId } = cramPlan(s, scope, now);
+    const cards = queue.map(({ id, reason }) => {
+      const p = byId.get(id), cue = weakestCue(reviewCues(p, scope));
+      return { propositionId: p.id, cueId: cue.id, propositionName: p.name, question: cue.question, answer: cue.answer, reason };
+    });
+    return { examDate, daysLeft: examDate ? daysUntilExam(examDate, now, s.settings.dayStart) : null, cards };
+  });
+  // Graded cram: next-review with scope.cram = { since }. Each card in the queue
+  // once, in order; a card graded since the session began is done.
+  function nextCram(scope) {
+    if (!scope.cram || typeof scope.cram !== 'object' || !Number.isFinite(scope.cram.since)) fail('Invalid cram session.');
+    const s = store.get(), now = Date.now(), { queue, byId } = cramPlan(s, scope, now);
+    const graded = new Set(s.reviews.filter(r => r.at >= scope.cram.since).map(r => r.propositionId));
+    const left = queue.filter(entry => !graded.has(entry.id));
+    if (!left.length) return { ticket: null, remaining: 0, cramComplete: true };
+    const p = byId.get(left[0].id), active = reviewCues(p, scope);
+    const chosen = ([1, 3].includes(p.schedule.state) && active.find(c => c.id === p.learningCueId)) || weakestCue(active);
+    const id = randomUUID();
+    tickets.set(id, { id, propositionId: p.id, cueId: chosen.id, version: p.version, settingsHash: reviewConfiguration(s.settings), day: scheduler.studyDay(now, s.settings.dayStart), scope: structuredClone(scope), admittingDeckId: null, revealed: false });
+    return { ticket: { id, propositionId: p.id, cueId: chosen.id, question: chosen.question, propositionName: p.name }, remaining: left.length };
+  }
   register('next-review', scope => {
+    if (scope.cram !== undefined) return nextCram(scope);
     const s = store.get(), projectId = current(), live = liveIds(s, projectId), now = Date.now();
     const selection = scopeIds(s, scope), used = counts(s, now);
     const candidates = selection.ids.map(id => s.propositions[id]).filter(p => p && projectOf(p) === projectId && live.has(p.id) && reviewCues(p, scope).length);

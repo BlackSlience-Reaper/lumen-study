@@ -148,7 +148,7 @@ export function createReviewController({ ctx, signal, button, markdown, onRated 
           if (pending.aborted) return;
           const cs = reset();
           if (!result.ticket) {
-            footer.append(el("p", "fc-review-meta", result.nextDue ? t().nextDue(new Date(result.nextDue).toLocaleString(locale())) : t().noneDue));
+            footer.append(el("p", "fc-review-meta", result.cramComplete ? t().cramComplete : result.nextDue ? t().nextDue(new Date(result.nextDue).toLocaleString(locale())) : t().noneDue));
             if (result.nextDue) {
               const arm = () => {
                 if (cs.aborted) return;

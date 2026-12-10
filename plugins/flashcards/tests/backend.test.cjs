@@ -88,7 +88,7 @@ function harness(t, initialGraph = graph('p1')) {
   h.activate = () => {
     h.dispose(); handlers = new Map(); controller = new AbortController();
     activate({ dataDirectory: directory, signal: controller.signal,
-      workers: workers.service, learning: { currentProjectId: () => h.project, graph: projectId => {
+      workers: workers.service, learning: { currentProjectId: () => h.project, project: projectId => ({ id: projectId ?? h.project, name: 'Project', ...(h.examDate ? { examDate: h.examDate } : {}) }), graph: projectId => {
         h.graphReads.push(projectId);
         if (h.graphs && Object.hasOwn(h.graphs, projectId)) return structuredClone(h.graphs[projectId]);
         if (projectId === h.project) return structuredClone(h.graph);
@@ -1453,4 +1453,52 @@ test('a project switch in the app resets the picker\'s project and tells the pag
   assert.deepEqual(h.emitted, ['project-reset'], 'the current project changed: the page reloads its decks');
   for (const listener of h.listeners) listener({ type: 'projects-changed' });
   assert.deepEqual(h.emitted, ['project-reset'], 'once per switch');
+});
+
+test('cram before the exam: unstable, then struggled, then at-risk cards; graded cram reviews each once, ahead of schedule', async t => {
+  const { studyDay } = require('../src/scheduler.cjs');
+  const day = 86400000;
+  let now = +new Date(2026, 11, 1, 12); t.mock.method(Date, 'now', () => now);
+  const h = harness(t, graph('p1', 'p2', 'p3', 'p4'));
+  await h.generate(cards('p1', 'Q1'), cards('p2', 'Q2'), cards('p3', 'Q3a', 'Q3b'), cards('p4', 'Q4'));
+  // Shape the schedules on disk, then reload: p1 never studied; p2 holds a
+  // week and a half but is next due only after the exam; p3 was rated Hard
+  // two days ago; p4 holds for months.
+  const disk = h.disk();
+  const review = (stability, dueIn, lastAgo) => ({ ...disk.propositions.p1.schedule, state: 2, stability, difficulty: 5, reps: 3, due: now + dueIn * day, dueDay: studyDay(now + dueIn * day, 4), last_review: now - lastAgo * day, scheduled_days: dueIn + lastAgo });
+  disk.propositions.p2.schedule = review(10, 20, 5);
+  disk.propositions.p3.schedule = review(30, 3, 2);
+  disk.propositions.p4.schedule = review(60, 30, 1);
+  disk.propositions.p3.cues[1].latestRating = 2;
+  disk.reviews.push({ id: 'r-hard', requestId: 'r-hard', ticketId: 't', projectId: 'default', propositionId: 'p3', cueId: disk.propositions.p3.cues[1].id, rating: 2, at: now - 2 * day, before: {}, after: {}, introduced: false, deckIds: [], settings: disk.settings });
+  fs.writeFileSync(path.join(h.directory, 'flashcards.json'), JSON.stringify(disk)); h.activate();
+
+  const plan = await h.call('cram-queue', {});
+  assert.deepEqual([plan.examDate, plan.daysLeft], [null, null]);
+  assert.deepEqual(plan.cards.map(c => [c.propositionId, c.reason]), [['p1', 'unstable'], ['p3', 'struggled']], 'without an exam date nothing is at risk');
+  assert.equal(plan.cards[1].question, 'Q3b', 'the cue rated worst');
+
+  h.examDate = '2026-12-15';
+  const exam = await h.call('cram-queue', {});
+  assert.deepEqual([exam.examDate, exam.daysLeft], ['2026-12-15', 14]);
+  assert.deepEqual(exam.cards.map(c => [c.propositionId, c.reason]), [['p1', 'unstable'], ['p3', 'struggled'], ['p2', 'at-risk']]);
+  assert.ok(exam.cards.every(c => c.answer.startsWith('Answer:')), 'practice cards carry their answers');
+  assert.equal(h.disk().reviews.length, 1, 'reading the queue grades nothing');
+
+  assert.equal((await h.call('next-review', {})).ticket?.propositionId, 'p1', 'the normal review offers only the new card');
+  const since = now, seen = [];
+  for (;;) {
+    const next = await h.call('next-review', { cram: { since } });
+    if (!next.ticket) { assert.equal(next.cramComplete, true); break; }
+    seen.push([next.ticket.propositionId, next.remaining]);
+    await h.call('reveal-review', { ticketId: next.ticket.id });
+    await h.call('rate-review', { ticketId: next.ticket.id, rating: 3, requestId: randomUUID() });
+    now += 1000;
+  }
+  assert.deepEqual(seen, [['p1', 3], ['p3', 2], ['p2', 1]]);
+  const after = h.disk();
+  assert.equal(after.reviews.length, 4, 'each cram grade counts');
+  assert.notEqual(after.propositions.p2.schedule.due, disk.propositions.p2.schedule.due, 'graded ahead of schedule');
+  assert.deepEqual(after.propositions.p4.schedule, disk.propositions.p4.schedule, 'a card that holds is left alone');
+  await assert.rejects(h.call('next-review', { cram: { since: 'yesterday' } }), /Invalid cram session/);
 });

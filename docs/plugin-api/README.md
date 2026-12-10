@@ -128,6 +128,7 @@ The SDK is **type-only**. Call the contexts supplied by Lumen Study, not runtime
 | [PluginProblemSubmissionValidationContext](plugin-problems.md#pluginproblemsubmissionvalidationcontext) | `plugin-problems` |
 | [PluginProblemTypeDefinition](plugin-problems.md#pluginproblemtypedefinition) | `plugin-problems` |
 | [PluginProblemValidationContext](plugin-problems.md#pluginproblemvalidationcontext) | `plugin-problems` |
+| [PluginProjectInfo](plugins.md#pluginprojectinfo) | `plugins` |
 | [PluginQuestionAnnotationRead](plugin-questions.md#pluginquestionannotationread) | `plugin-questions` |
 | [PluginQuestionAnswer](plugin-questions.md#pluginquestionanswer) | `plugin-questions` |
 | [PluginQuestionAnswerState](plugin-questions.md#pluginquestionanswerstate) | `plugin-questions` |
@@ -274,4 +275,4 @@ These are reachable through public data, event, inheritance or helper-type relat
 
 Standard JavaScript/DOM types (`Promise`, `AbortSignal`, `File`, `HTMLElement`, and utility types) use their standard contracts. Pi model/messages/tools and TypeBox schemas use the exact peer versions declared by the bundled SDK's `package.json`. Supply those peers when typechecking; they are development types, not permission to import private Lumen Study runtime modules.
 
-Coverage: **142 public types**, **71 supporting declarations**, **1020 declared member signatures/variants**. Generation contains no build timestamps or absolute source paths.
+Coverage: **143 public types**, **71 supporting declarations**, **1026 declared member signatures/variants**. Generation contains no build timestamps or absolute source paths.

@@ -280,6 +280,21 @@ export function activate(ctx) {
     const currentScope = () => selection.count ? { cueIds: [...selection.cueIds], propositionIds: [...selection.propositionIds] } : {};
     const reviewAction = button(scopeActions, t().reviewAll, () => review.open(currentScope()), signal);
     const practiceAction = button(scopeActions, t().practiceAll, () => practice(currentScope()), signal, { disabled: true });
+    // Cram before the exam (finals-week plan #14): the whole library's queue for
+    // the project's exam, practised without touching the schedule or reviewed as
+    // usual. Its own row between the decks and the statistics.
+    const cramRow = el('section', 'fc-actions fc-cram-row'), cramSlot = el('span', 'fc-cram');
+    cramRow.setAttribute('aria-label', t().cram); cramRow.append(cramSlot);
+    const cramAction = button(cramSlot, t().cram, async () => {
+      const plan = await ctx.call('cram-queue', {});
+      if (signal.aborted) return;
+      if (!plan.cards.length) { showError(t().cramEmpty); return; }
+      error.textContent = '';
+      ctx.ui.openMenu(cramSlot.querySelector('button') ?? cramSlot, { label: t().cramMenu(plan.cards.length, plan.daysLeft), items: [
+        { key: 'practice', label: t().cramPractice, onSelect: () => review.openPractice(plan.cards) },
+        { key: 'review', label: t().cramReview, onSelect: () => review.open({ cram: { since: Date.now() } }) },
+      ] }, { signal });
+    }, signal, { disabled: true });
     const deleteSlot = el('span', 'fc-delete-selected');
     const deleteAction = button(deleteSlot, t().deleteSelected, () => deleteContents({ cueIds: [...selection.cueIds], propositionIds: [...selection.emptyPropositionIds], deckIds: [...selection.emptyDeckIds] }, signal), signal, { icon: trashIcon, iconOnly: true, size: 'icon-sm', variant: 'ghost', title: t().deleteSelected });
     const clearSelection = button(selectionSummary, t().clear, () => tree.clearSelection(), signal, { variant: 'ghost', disabled: true });
@@ -288,6 +303,7 @@ export function activate(ctx) {
       selectionCount.textContent = t().selected(selection.count);
       reviewAction.update({ label: selected ? t().reviewSelected : t().reviewAll, disabled: selected && !selection.cueIds.length });
       practiceAction.update({ label: selected ? t().practiceSelected : t().practiceAll, disabled: selected ? !selection.cueIds.length : !hasPracticeCards });
+      cramAction.update({ label: t().cram, disabled: !hasPracticeCards }); cramRow.setAttribute('aria-label', t().cram);
       const blocked = !!activeBatch(snapshot?.batch);
       deleteAction.update({ disabled: !selected || blocked, title: blocked ? t().deletionBlocked : t().deleteSelected });
       if (selected) scopeActions.append(deleteSlot); else deleteSlot.remove();
@@ -298,7 +314,7 @@ export function activate(ctx) {
     const createDeckAction = button(deckToolbar, t().createDeck, () => editDeck(null, signal), signal);
     deckPanel.append(deckToolbar, selectionActions, treeSlot);
     const dashboardSlot = el('div', 'fc-dashboard-slot');
-    root.append(toolbar, fileStatus, error, batchArea, deckPanel, dashboardSlot); container.append(root);
+    root.append(toolbar, fileStatus, error, batchArea, deckPanel, cramRow, dashboardSlot); container.append(root);
     const dashboard = mountDashboard({ container: dashboardSlot, signal });
     tree = mountLibraryTree({ ctx, container: treeSlot, signal, button,
       onReview: scope => review.open(scope), onPreview: (p, cue, archive) => previewCue(p, cue, archive, signal),

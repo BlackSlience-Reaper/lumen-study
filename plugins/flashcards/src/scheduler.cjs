@@ -214,4 +214,13 @@ function isDue(schedule, now = Date.now(), startHour = 4) {
   return schedule.due <= now;
 }
 
-module.exports = { createSchedule, rate, preview, chooseCue, studyDay, dayBounds, isDue };
+/** Predicted recall (0-1) at the moment `at`, by the FSRS-6 forgetting curve
+ *  over whole study days since the last review; 0 for a card never reviewed. */
+function retrievability(schedule, at, startHour = 4) {
+  timestamp(at);
+  if (schedule.state === 0 || schedule.last_review == null || !(schedule.stability > 0)) return 0;
+  const elapsed = Math.max(0, ordinal(at, startHour) - ordinal(schedule.last_review, startHour));
+  return Math.pow(1 + FACTOR * elapsed / schedule.stability, DECAY);
+}
+
+module.exports = { createSchedule, rate, preview, chooseCue, studyDay, dayBounds, isDue, retrievability };

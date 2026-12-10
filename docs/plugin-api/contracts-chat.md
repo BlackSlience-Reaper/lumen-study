@@ -1250,6 +1250,7 @@ export interface ExtractionRunUsage {
     stages: {
         extractor: ExtractionStageUsage;
         auditor: ExtractionStageUsage;
+        ocr?: ExtractionStageUsage;
     };
 }
 ```
@@ -1265,6 +1266,7 @@ export interface ExtractionRunUsage {
 - [stages](#extractionrunusage-stages)
 - [stages.extractor](#extractionrunusage-stagesextractor)
 - [stages.auditor](#extractionrunusage-stagesauditor)
+- [stages.ocr](#extractionrunusage-stagesocr)
 
 ### ExtractionRunUsage startedAt
 
@@ -1303,6 +1305,7 @@ no model call, no entry).
 stages: {
     extractor: ExtractionStageUsage;
     auditor: ExtractionStageUsage;
+    ocr?: ExtractionStageUsage;
 };
 ```
 
@@ -1316,6 +1319,16 @@ extractor: ExtractionStageUsage;
 
 ```ts
 auditor: ExtractionStageUsage;
+```
+
+### ExtractionRunUsage stages.ocr
+
+Scanned PDF pages read by the vision model before an import
+(finals-week plan #7); its own ledger entry, counted with
+extraction.
+
+```ts
+ocr?: ExtractionStageUsage;
 ```
 
 ## ExtractionStageUsage

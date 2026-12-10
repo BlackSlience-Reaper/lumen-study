@@ -12,6 +12,7 @@ it("plugin learning reader preserves native data and provides reads only", () =>
 		chatStore: { getChat: (id: string) => id === "chat_a" ? record : null, listChats: () => [{ id: "chat_a", kind: "teach" }] } as unknown as ChatStore,
 		graphStore: () => ({ readNodes: () => nodes, readChains: () => [], readCheckpoints: () => checkpoints, readCoverage: () => [], readSources: () => sources, readPositions: () => ({ node: { x: 1, y: 2 } }) }) as unknown as GraphStore,
 		readMetadata: (name) => name === "format.json" ? { version: 1 } : { enabled: true },
+		readProject: () => ({ id: "default", name: "Default" }),
 	});
 	assert.equal(reader.directory, "/learning");
 	assert.deepEqual(reader.getSession("chat_a"), record);
@@ -28,7 +29,7 @@ it("plugin learning reader preserves native data and provides reads only", () =>
 	assert.deepEqual(graph.positions, { node: { x: 1, y: 2 } });
 	assert.throws(() => reader.getSession("../../auth"), /Invalid/);
 	assert.throws(() => reader.readGraphFile("../../auth.json" as never), /Unknown/);
-	assert.deepEqual(Object.keys(reader).sort(), ["currentProjectId", "directory", "getSession", "graph", "listSessions", "readGraphFile"]);
+	assert.deepEqual(Object.keys(reader).sort(), ["currentProjectId", "directory", "getSession", "graph", "listSessions", "project", "readGraphFile"]);
 });
 
 it("plugin learning reads follow the named project and default to the host's choice", () => {
@@ -43,6 +44,7 @@ it("plugin learning reads follow the named project and default to the host's cho
 			return { readNodes: () => nodes, readChains: () => [], readCheckpoints: () => [], readCoverage: () => [], readSources: () => [], readPositions: () => ({}) } as unknown as GraphStore;
 		},
 		readMetadata: (name, projectId) => ({ name, projectId }),
+		readProject: (projectId) => projectId === "physics" ? { id: "physics", name: "Physics", examDate: "2026-12-25", goal: "A" } : { id: shown, name: shown },
 	});
 	assert.equal((reader.listSessions()[0] as { projectId?: string }).projectId, "physics");
 	assert.deepEqual(reader.readGraphFile("nodes.jsonl").map((n) => n.id), ["current"]);
@@ -56,6 +58,9 @@ it("plugin learning reads follow the named project and default to the host's cho
 	assert.throws(() => reader.readGraphFile("nodes.jsonl", 3 as never), /Invalid project/);
 	assert.deepEqual(asked.length, 4, "an invalid project id reaches no store");
 	assert.equal(reader.currentProjectId(), "default");
+	assert.deepEqual(reader.project("physics"), { id: "physics", name: "Physics", examDate: "2026-12-25", goal: "A" });
+	assert.deepEqual(reader.project(), { id: "default", name: "default" });
+	assert.throws(() => reader.project("../x"), /Invalid project/);
 	shown = "physics";
 	assert.equal(reader.currentProjectId(), "physics", "read fresh on every call");
 });
