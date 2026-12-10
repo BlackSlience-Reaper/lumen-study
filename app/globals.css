@@ -1437,6 +1437,11 @@ body {
 		opacity: 0.95;
 		transform: translateX(2px);
 	}
+	/* An open thought: its fold button lies over the first line, so the
+	   words of that line light up instead of a bar. */
+	.lh-thinking-fold:hover + .lh-thinking-open-text::first-line {
+		color: var(--foreground);
+	}
 }
 
 .lh-disclosure-reveal {
