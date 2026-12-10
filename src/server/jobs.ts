@@ -67,7 +67,7 @@ import {
 	type SteerMessage,
 } from "../core/contracts.ts";
 import type { TurnInput, UserSteerInput } from "../core/input-events.ts";
-import { hasUnresolvedQuestion, endsInDismissal, endsInQuestionRecovery, newUserSteer, type LhMessage } from "../core/native-messages.ts";
+import { hasUnresolvedQuestion, endsInDismissal, endsInQuestionRecovery, newUserSteer, probeDoneResultIds, type LhMessage } from "../core/native-messages.ts";
 import { prepareSubmissionImages, submissionImagePolicyKey } from "./submission-images.ts";
 import { fireJobAbort, isJobLive } from "../agent/subagents/aborts.ts";
 import { stores, effectiveSettings } from "./stores.ts";
@@ -199,8 +199,27 @@ export function noteSteersDurable(chatId: string, persisted: readonly LhMessage[
 		if (message.role === "custom") finalizeSteer(message);
 	}
 	for (const entry of [...(state().queues.get(chatId) ?? [])]) {
-		if (persisted.some((message) => message.id === entry.steer.id)) completeEntry(chatId, entry);
+		if (persisted.some((message) => message.id === entry.steer.id) || handoffSuperseded(entry.steer, persisted)) completeEntry(chatId, entry);
 	}
+}
+
+/** A queued probe handoff whose probe already has a plan: a successful
+ *  plan_init was persisted after that handoff's concluding probe_done (some
+ *  other turn planned first). Firing it would make the teacher redraw the
+ *  plan a second time, so the handoff counts as served. An auto session's
+ *  handoff is keyed by its probe_done call; a teach session's by the chat
+ *  alone (its one probe). */
+function handoffSuperseded(steer: SteerMessage, persisted: readonly LhMessage[]): boolean {
+	if (steer.customType !== "probe-handoff") return false;
+	const chatId = (steer.details as { chatId?: unknown } | undefined)?.chatId;
+	if (typeof chatId !== "string") return false;
+	const keyed = `steer_probe_${chatId}_`;
+	const probeCallId = steer.id.startsWith(keyed) ? steer.id.slice(keyed.length) : undefined;
+	const concluded = probeDoneResultIds(persisted);
+	const at = persisted.findIndex((m) => m.role === "toolResult" && concluded.has(m.id) && (probeCallId === undefined || m.toolCallId === probeCallId));
+	if (at < 0) return false;
+	return persisted.slice(at + 1).some((m) =>
+		m.role === "toolResult" && m.toolName === "plan_init" && !m.isError && (m.details as { ok?: unknown } | null)?.ok === true);
 }
 
 function removeEntry(chatId: string, entry: QueuedSteer): void {

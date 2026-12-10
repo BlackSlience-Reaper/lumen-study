@@ -1192,6 +1192,16 @@ export function needsContinuation(record: readonly LhMessage[]): boolean {
 				!!pluginProblemForCall(messages, { messageId: owner.id, contentIndex, toolCallId: call.id, toolName: call.name }))),
 	);
 	if (posedProblem) return false;
+	// PROBE (2026-12-11, the double-plan incident): a clean probe_done ends
+	// its turn on purpose (the question stopper's clean-stop contract) and
+	// queues the probe-handoff steer; that wake starts the teacher. A client
+	// continuation here would plan first and the handoff would make the
+	// teacher plan a second time. A refused or errored probe_done still owes
+	// its retry.
+	const concludedProbe = results.some(
+		(m) => !m.isError && m.toolName === "probe_done" && (m.details as { ok?: unknown } | null)?.ok !== false,
+	);
+	if (concludedProbe) return false;
 	const answered = new Set(results.map((m) => m.toolCallId));
 	const calls = (content as Array<{ type?: string; id?: string; name?: string }>).filter(
 		(b) => b.type === "toolCall" && typeof b.id === "string",
