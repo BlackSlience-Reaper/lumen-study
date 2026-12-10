@@ -6,6 +6,7 @@ import { ArrowDownIcon, ChevronRightIcon, PlayIcon, RadicalIcon } from "lucide-r
 import { Button } from "@/components/ui/button";
 import { finishDictation, isDictationActive, joinDictation, useDictationTarget } from "@/components/dictation";
 import { useEnterSubmits } from "@/components/enter-submits";
+import { useQuestionDockStrings } from "@/components/i18n/question-dock";
 import { useOptionalInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
 import { INSERT_TEXT_EVENT, PathInput, pathInputClassName } from "@/components/path-input";
@@ -179,8 +180,9 @@ export function questionCardStandIn(doc: Document, c: QuestionCardContent): { qu
  * with Submit docked inside it exactly like the chat composer's send.
  *
  * The thinking field is the transfer channel of the whole product (wave-2):
- * never called "optional", Enter makes a NEWLINE (it is for dumping — soon
- * dictated, not typed), submission is the button only, and its size scales
+ * never called "optional"; Enter submits and Shift+Enter makes a newline,
+ * as in the practice dock and the composer (finals-week plan #3); Enter on
+ * a card without an answer only says what is missing. Its size scales
  * with the phase (probing stays quick; teaching invites depth). The
  * "Other…" option is an editable option ROW — circle + inline input,
  * styled like its siblings — so picking Other never displaces thinking.
@@ -471,6 +473,7 @@ function QuestionDockForm({
 	setStep,
 }: Omit<QuestionDockProps, "expanded" | "onExpand" | "reveal">) {
 	const kind = toolQuestionKind(toolName);
+	const dockT = useQuestionDockStrings();
 	const controller = useOptionalInteractionLayers();
 	const rootRef = useRef<HTMLDivElement>(null);
 	useEffect(() => {
@@ -825,11 +828,35 @@ function QuestionDockForm({
 		slot.current = fire;
 		return () => { if (slot.current === fire) slot.current = null; };
 	}, [setStep]);
+	/* THE EMPTY-ENTER NUDGE (finals-week plan #3, 2026-12-11): Enter on a
+	 * card that has no answer yet does nothing but say what is missing, in
+	 * the hint line, for a moment. The button is disabled then, so only
+	 * Enter reaches it. */
+	const [enterNudge, setEnterNudge] = useState<string | null>(null);
+	const nudgeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+	useEffect(() => () => { if (nudgeTimer.current) clearTimeout(nudgeTimer.current); }, []);
+	useEffect(() => { if (canSubmit) setEnterNudge(null); }, [canSubmit]);
+	const nudgeMissingAnswer = () => {
+		if (checking || compactionRunning || preparing) return;
+		const message = qd.mode === "text"
+			? ownText(text).trim().length > 0 ? dockT.nudgeChange : dockT.nudgeType
+			: kind === "quiz" ? dockT.nudgePick : dockT.nudgePickOption;
+		setEnterNudge(message);
+		if (nudgeTimer.current) clearTimeout(nudgeTimer.current);
+		nudgeTimer.current = setTimeout(() => setEnterNudge(null), 2600);
+	};
 	/** The button and Enter: submit, or in a set Next / Submit all. */
 	const primary = () => {
-		if (!setStep) { submit(); return; }
+		if (!setStep) {
+			if (!canSubmit) { nudgeMissingAnswer(); return; }
+			submit();
+			return;
+		}
 		if (setStep.last) {
-			if (setStep.othersReady && !setStep.waiting && !setStep.checking) submit();
+			if (setStep.othersReady && !setStep.waiting && !setStep.checking) {
+				if (!canSubmit) { nudgeMissingAnswer(); return; }
+				submit();
+			}
 			return;
 		}
 		leave(true);
@@ -1432,10 +1459,9 @@ function QuestionDockForm({
 
 			{/* The learner's half of the dock — a composer TWIN: a labeled, bordered
 			    field with Submit docked inside, exactly like the chat composer's
-			    send. Select modes get "Your thinking" (Enter makes a newline — it
-			    is for dumping, soon dictated; the button submits); text mode
-			    keeps "Your answer" with Enter-to-submit. A numeric question has
-			    both: a one-line answer above, then the thinking field. */}
+			    send. Select modes get "Your thinking", text mode "Your answer";
+			    both: Enter submits, Shift+Enter is a newline. A numeric question
+			    has both: a one-line answer above, then the thinking field. */}
 			<form
 				className="border-t border-border/60 p-1.5"
 				onSubmit={(e) => {
@@ -1594,9 +1620,15 @@ function QuestionDockForm({
 						/>
 					)}
 					<div className="flex items-center justify-between gap-2 p-1">
-						<span aria-hidden className="pl-1.5 text-xs text-muted-foreground">
-								{compactionRunning ? "compacting session…" : template ? "↵ submits · ⇥ next blank" : `↵ submits · ⇧↵ newline · ${FORMULA_CHORD_LABEL} formula`}
-						</span>
+						{enterNudge ? (
+							<span role="status" data-testid="answer-enter-nudge" className="pl-1.5 text-xs font-medium text-warning">
+								{enterNudge}
+							</span>
+						) : (
+							<span aria-hidden className="pl-1.5 text-xs text-muted-foreground">
+								{compactionRunning ? dockT.compacting : template ? dockT.hintTemplate : dockT.hintSubmitNewlineFormula(FORMULA_CHORD_LABEL)}
+							</span>
+						)}
 						{!template && (
 							<Button
 								type="button"
