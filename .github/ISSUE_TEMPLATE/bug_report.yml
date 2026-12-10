@@ -1,67 +1,82 @@
-name: Bug report
-description: Report something that is not working as expected.
-labels: [bug]
+name: Bug 报告 · Bug report
+description: 报告不符合预期的行为。Report something that is not working as expected.
+labels: [bug, needs triage]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for helping improve LearnHarness. Describe what you observed; you do not need to know the cause.
+        感谢帮助改进 Lumen Study。描述你观察到的现象即可，不需要知道原因。中文或英文都可以。
+        Thanks for helping improve Lumen Study. Describe what you observed; you do not need to know the cause.
 
-        **This report is public.** Remove API keys, tokens, passwords and private information before posting. Never attach credential files or your whole data folder. Share only the learning content you are comfortable making public.
+        **这份报告是公开的。** 发布前请删掉 API 密钥、令牌、密码和私人信息；不要上传凭据文件或整个数据文件夹；只分享你愿意公开的学习内容。
+        **This report is public.** Remove API keys, tokens, passwords and private information before posting. Never attach credential files or your whole data folder.
   - type: textarea
     id: description
     attributes:
-      label: What happened?
-      description: Describe the problem and what you expected to happen instead.
+      label: 发生了什么？ · What happened?
+      description: 描述问题，以及你原本期望发生什么。Describe the problem and what you expected instead.
     validations:
       required: true
   - type: input
     id: version
     attributes:
-      label: LearnHarness version or build
-      description: Include the app version, installer filename or source commit. If you cannot find it, write "unknown".
+      label: Lumen Study 版本 · Version
+      description: 设置 → 通用 里的版本号、安装包文件名或源码 commit；找不到就写 unknown。The app version (Settings → General), installer filename or source commit.
+    validations:
+      required: true
+  - type: dropdown
+    id: operating_system
+    attributes:
+      label: 操作系统 · Operating system
+      options:
+        - Windows
+        - macOS
+        - Linux
     validations:
       required: true
   - type: input
-    id: operating_system
+    id: os_version
     attributes:
-      label: Operating system
-      description: For example, Windows, macOS or your Linux distribution. Include the OS version if known.
+      label: 系统版本（可选） · OS version (optional)
+      description: 例如 Windows 11 24H2、macOS 26、Ubuntu 24.04。
     validations:
-      required: true
+      required: false
   - type: textarea
     id: reproduction
     attributes:
-      label: Steps or context (optional)
-      description: How can we reproduce it? If it is intermittent or you are unsure, describe what you were doing when it happened.
+      label: 复现步骤或背景（可选） · Steps or context (optional)
+      description: 怎样能复现？如果是偶发或不确定，描述出现时你正在做什么，以及是否每次都出现。How can we reproduce it? If it is intermittent, describe what you were doing when it happened.
     validations:
       required: false
-  - type: input
+  - type: dropdown
     id: installation
     attributes:
-      label: Installation method (optional)
-      description: For example, desktop installer, AppImage, system package, self-hosted web or source build.
+      label: 安装方式（可选） · Installation method (optional)
+      options:
+        - 安装包 · Installer from Releases
+        - 源码运行 · Running from source
+        - 其他 · Other
     validations:
       required: false
   - type: input
     id: provider_model
     attributes:
-      label: Provider and model (if relevant)
-      description: Include the provider, model and API-key or subscription connection type if relevant. Do not include any keys or tokens.
+      label: 模型提供方和模型（相关时填写） · Provider and model (if relevant)
+      description: 提供方、模型，以及是 API 密钥、订阅登录还是命令行（Claude Code / Antigravity）。不要填任何密钥或令牌。Provider, model and connection type. Do not include any keys or tokens.
     validations:
       required: false
   - type: textarea
     id: transcript_excerpt
     attributes:
-      label: Sanitized raw JSON or chat-log excerpt (optional)
-      description: A few relevant entries around the affected turn or tool call are especially helpful. Paste the excerpt directly, preserving JSON escaping where possible. Remove credentials, personal information and private learning content first. Leave this blank if the records are difficult to find.
+      label: 脱敏后的原始 JSON 或日志片段（可选） · Sanitized raw JSON or log excerpt (optional)
+      description: 出问题的那一轮或那次工具调用附近的几条记录最有帮助，桌面端日志在 logs/main.log。请先删掉凭据、个人信息和私人学习内容；不好找就留空。A few entries around the affected turn or tool call help most. Remove credentials, personal information and private learning content first.
       render: json
     validations:
       required: false
   - type: textarea
     id: screenshots
     attributes:
-      label: Screenshots or other context (optional)
-      description: Attach screenshots or add other relevant details. Check for private information before posting.
+      label: 截图或其他信息（可选） · Screenshots or other context (optional)
+      description: 发布前检查截图里有没有私人信息。Check for private information before posting.
     validations:
       required: false

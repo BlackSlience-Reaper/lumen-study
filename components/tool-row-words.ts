@@ -6,6 +6,8 @@
  * (tool-run-groups.ts runVerb) uses the verb alone.
  */
 
+import { batchCalls } from "@/src/core";
+
 export interface ToolRowWords {
 	verb: string;
 	/** What the call acted on, shown as given; empty when it names nothing. */
@@ -31,6 +33,7 @@ const VERBS: Readonly<Record<string, readonly [string, string]>> = {
 	calculate: ["Calculated", "Calculating"],
 	set_session_title: ["Renamed session", "Renaming session"],
 	plan_cancel: ["Cancelled plan", "Cancelling plan"],
+	batch: ["Ran", "Running"],
 };
 
 /** Whether the tool has row words of its own (else it is "Used <tool>"). */
@@ -53,6 +56,7 @@ export function toolRowWords(tool: string, input: unknown, running: boolean): To
 		case "web_fetch": return { verb, target: str(inp.url) };
 		case "calculate": return { verb, target: Array.isArray(inp.expressions) ? str(inp.expressions[0]) + (inp.expressions.length > 1 ? ` (+${inp.expressions.length - 1})` : "") : "" };
 		case "set_session_title": return { verb, target: str(inp.title) };
+		case "batch": { const n = batchCalls(inp).length; return { verb, target: n === 1 ? "1 lookup" : n > 1 ? `${n} lookups` : "lookups" }; }
 		default: return { verb, target: "" };
 	}
 }

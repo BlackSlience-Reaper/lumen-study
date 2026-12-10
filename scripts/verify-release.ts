@@ -1,51 +1,36 @@
 /**
- * verify-release.ts — the final desktop-release gate (2026-10-13).
+ * verify-release.ts — the final desktop-release gate (2026-10-13; tag
+ * releases are Windows-only since 2026-12-09).
  *
- * Runs in the release workflow's LAST job, after all three packaging jobs
- * have uploaded to the tag's single draft GitHub Release, and fails the
+ * Runs in the release workflow's LAST job, after the Windows packaging job
+ * has uploaded to the tag's single draft GitHub Release, and fails the
  * workflow unless that draft holds exactly what end users and
  * electron-updater need. The workflow never publishes; this script only
- * reads (release list via the workflow's read-only token, update feeds
- * downloaded by the workflow's own gh steps).
+ * reads (release list via the workflow's token, the update feed downloaded
+ * by the workflow's own gh step).
+ *
+ * A tag release ships the unsigned Windows x64 installer and nothing else.
+ * macOS and Linux installers are built only as manual rehearsal artifacts
+ * and never reach a release, so a mac/linux file on the draft is an
+ * unexpected extra and fails the gate.
  *
  * Every expected file name below was verified against the INSTALLED
- * builder (app-builder-lib 26.16.1) — these are the artifacts it actually
- * emits for this repo's electron-builder.yml, not pattern guesses. The
- * productName "Lumen Study" contains a space, so the file written to dist/
- * ("Lumen Study-<v>-arm64.dmg") is NOT the GitHub asset name: GitHub only
- * accepts [0-9A-Za-z._-], and where a target computes a safeArtifactName
+ * builder (app-builder-lib 26.16.1) and confirmed on the published v1.0.0
+ * release — these are the artifacts it actually emits for this repo's
+ * electron-builder.yml, not pattern guesses. The productName "Lumen Study"
+ * contains a space, so the file written to dist/
+ * ("Lumen Study-<v>-x64-setup.exe") is NOT the GitHub asset name: GitHub only
+ * accepts [0-9A-Za-z._-], and the NSIS target computes a safeArtifactName
  * (computeSafeArtifactNameIfNeeded: a space is the only problem, so each
- * space becomes "-") the GitHub publisher uploads under it and the feeds
- * reference it. The names below are the GITHUB ASSET names:
+ * space becomes "-") under which the GitHub publisher uploads and which the
+ * feed references. The names below are the GITHUB ASSET names:
  *
- *   mac (dmg + zip, arm64; no user artifactName there):
- *     dmg    Lumen-Study-<v>-arm64.dmg       + .blockmap (createBlockmap
- *            with the dmg's safe name)
- *     zip    Lumen-Study-<v>-arm64-mac.zip   (Squirrel.Mac updates from the
- *            ZIP — it IS the updater payload)
- *            + Lumen.Study-<v>-arm64-mac.zip.blockmap — the one exception:
- *            ArchiveTarget passes the ZIP's RAW artifact name to
- *            createBlockmap as the blockmap's "safe" name, so it is uploaded
- *            WITH its space and GitHub's own asset renaming turns the space
- *            into "." (GitHub's documented rename; not yet observed on a
- *            release of this repo — v1.0.0 shipped Windows assets only).
- *     feed   latest-mac.yml — files[0] is the ZIP (writeUpdateInfoFiles
- *            sorts zip first) and the legacy top-level path/sha512 point
- *            at it.
  *   win (nsis x64; artifactName "${productName}-${version}-${arch}-setup.${ext}"):
  *     exe    Lumen-Study-<v>-x64-setup.exe   + .blockmap (createBlockmap
- *            with the exe's safe name; both names confirmed on v1.0.0)
+ *            with the exe's safe name)
  *     feed   latest.yml — a single file entry, the exe.
- *   linux (AppImage + deb, x64; artifactName "${productName}-${version}-${arch}.${ext}"
- *            is user-forced at the linux level, so it overrides BOTH targets'
- *            default name formats, and ${arch} expands per target ext:
- *            x64→x86_64 for AppImage, x64→amd64 for deb):
- *     image  Lumen-Study-<v>-x86_64.AppImage (no blockmap in 26.16.1)
- *     deb    Lumen-Study-<v>-amd64.deb       (no blockmap)
- *     feed   latest-linux.yml — the AppImage and deb entries merged by
- *            writeUpdateInfoFiles (order not deterministic; checked as a set).
  *
- * Every yml files[].url (and legacy path) is the uploaded safe asset name.
+ * The yml files[].url (and legacy path) is the uploaded safe asset name.
  *
  * Draft selection is FAIL-CLOSED and replicates the existing matching used
  * by the workflow's draft job and electron-builder's GitHub publisher:
@@ -71,13 +56,14 @@
  *     when the packaging config changes — deliberately strict);
  *   - draft selection problems (above);
  *   - expected assets missing, zero-size, not in state "uploaded",
- *     duplicated, or unexpected extras (stale names from an older run);
- *   - update feeds that do not parse, carry the wrong version, reference
- *     a path/URL instead of a bare asset name (traversal / untrusted
- *     origin), reference an asset the release does not hold, disagree
- *     with the API-reported asset size, lack/misplace entries (mac ZIP
- *     must be first and back the legacy path/sha512), or carry an
- *     implausible sha512.
+ *     duplicated, or unexpected extras (stale names from an older run, or
+ *     a mac/linux installer);
+ *   - an update feed that does not parse, carries the wrong version,
+ *     references a path/URL instead of a bare asset name (traversal /
+ *     untrusted origin), references an asset the release does not hold,
+ *     disagrees with the API-reported asset size, lacks or adds entries,
+ *     has legacy path/sha512 fields that do not back files[0], or carries
+ *     an implausible sha512.
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -99,12 +85,10 @@ export type DraftSelection =
 	| { ok: true; release: ReleaseRecord; warnings: string[] }
 	| Failures;
 
-/** The full expected asset inventory for one version (11 files). */
+/** The full expected asset inventory for one version (3 files, Windows only). */
 export type ExpectedAssets = {
 	version: string;
-	mac: { dmg: string; zip: string; feed: string };
 	win: { exe: string; feed: string };
-	linux: { appImage: string; deb: string; feed: string };
 	/** Every asset name the draft must hold, and no others. */
 	files: string[];
 };
@@ -121,11 +105,8 @@ const PRODUCT_NAME = "Lumen Study";
 /** Verified package.json name (the builder's appInfo.name). */
 const PACKAGE_NAME = "lumen-study";
 /** The product name inside GitHub asset names electron-builder made safe
- *  itself (each space → "-"); the feeds reference these. */
+ *  itself (each space → "-"); the feed references these. */
 const SAFE_PRODUCT_NAME = PRODUCT_NAME.replace(/ /g, "-");
-/** The product name inside the one asset uploaded with its raw spaced name
- *  (the mac ZIP blockmap), after GitHub's asset renaming (each space → "."). */
-const GITHUB_RENAMED_PRODUCT_NAME = PRODUCT_NAME.replace(/ /g, ".");
 
 const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
 
@@ -136,36 +117,20 @@ export function checkVersion(version: unknown): { ok: true; version: string } | 
 	return { ok: true, version };
 }
 
-/** The exact asset set the installed builder emits for this repo's config. */
+/** The exact asset set a tag release holds: what the installed builder emits
+ *  for the Windows target of this repo's config, and nothing else. */
 export function expectedAssets(version: string): ExpectedAssets {
-	const mac = {
-		dmg: `${SAFE_PRODUCT_NAME}-${version}-arm64.dmg`,
-		zip: `${SAFE_PRODUCT_NAME}-${version}-arm64-mac.zip`,
-		feed: "latest-mac.yml",
-	};
 	const win = {
 		exe: `${SAFE_PRODUCT_NAME}-${version}-x64-setup.exe`,
 		feed: "latest.yml",
 	};
-	const linux = {
-		appImage: `${SAFE_PRODUCT_NAME}-${version}-x86_64.AppImage`,
-		deb: `${SAFE_PRODUCT_NAME}-${version}-amd64.deb`,
-		feed: "latest-linux.yml",
-	};
-	// Sidecar differential-update blockmaps: emitted for dmg, mac zip and
-	// NSIS exe (createBlockmap); AppImage/deb have none in app-builder-lib 26.16.1.
-	// The ZIP's blockmap is uploaded under its raw spaced name (see header).
-	const blockmaps = [
-		`${mac.dmg}.blockmap`,
-		`${GITHUB_RENAMED_PRODUCT_NAME}-${version}-arm64-mac.zip.blockmap`,
-		`${win.exe}.blockmap`,
-	];
+	// Sidecar differential-update blockmap: emitted for the NSIS exe
+	// (createBlockmap) under the exe's safe name.
+	const blockmap = `${win.exe}.blockmap`;
 	return {
 		version,
-		mac,
 		win,
-		linux,
-		files: [mac.dmg, mac.zip, win.exe, linux.appImage, linux.deb, ...blockmaps, mac.feed, win.feed, linux.feed],
+		files: [win.exe, blockmap, win.feed],
 	};
 }
 
@@ -277,9 +242,11 @@ export function selectDraft(releases: ReleaseRecord[], tag: string, version: str
 // Packaging-config drift guard
 // ---------------------------------------------------------------------------
 
-/** Names below were derived from these exact config shapes; drift means the
+/** Names above were derived from these exact config shapes; drift means the
  *  expectations in this file must be re-derived against the new builder
- *  output. Failing here is deliberate: a silently stale gate is worse. */
+ *  output. Failing here is deliberate: a silently stale gate is worse.
+ *  Only what shapes the Windows assets is checked: the mac/linux sections
+ *  feed manual rehearsal builds and local builds, never a release. */
 export function verifyConfigAssumptions(config: unknown, pkg: unknown): { ok: true } | { ok: false; errors: Issues } {
 	const errors: Issues = [];
 	const bad = (message: string) => errors.push(message);
@@ -292,13 +259,6 @@ export function verifyConfigAssumptions(config: unknown, pkg: unknown): { ok: tr
 	if (config.artifactName != null) bad("a top-level artifactName now overrides target defaults — expected names no longer hold");
 	const sameTargets = (actual: unknown, expected: Array<Record<string, unknown>>) =>
 		JSON.stringify(actual) === JSON.stringify(expected);
-	if (!isPlainObject(config.mac)) bad("mac section missing");
-	else {
-		if (config.mac.artifactName != null) bad("mac.artifactName set — expected names no longer hold");
-		if (!sameTargets(config.mac.target, [{ target: "dmg", arch: ["arm64"] }, { target: "zip", arch: ["arm64"] }])) {
-			bad(`mac.target changed (${JSON.stringify(config.mac.target)}) — expected names no longer hold`);
-		}
-	}
 	if (!isPlainObject(config.win)) bad("win section missing");
 	else {
 		if (config.win.artifactName !== "${productName}-${version}-${arch}-setup.${ext}") {
@@ -306,15 +266,6 @@ export function verifyConfigAssumptions(config: unknown, pkg: unknown): { ok: tr
 		}
 		if (!sameTargets(config.win.target, [{ target: "nsis", arch: ["x64"] }])) {
 			bad(`win.target changed (${JSON.stringify(config.win.target)}) — expected names no longer hold`);
-		}
-	}
-	if (!isPlainObject(config.linux)) bad("linux section missing");
-	else {
-		if (config.linux.artifactName !== "${productName}-${version}-${arch}.${ext}") {
-			bad(`linux.artifactName changed (${JSON.stringify(config.linux.artifactName)}) — expected names no longer hold`);
-		}
-		if (!sameTargets(config.linux.target, [{ target: "AppImage", arch: ["x64"] }, { target: "deb", arch: ["x64"] }])) {
-			bad(`linux.target changed (${JSON.stringify(config.linux.target)}) — expected names no longer hold`);
 		}
 	}
 	const publish = Array.isArray(config.publish) ? config.publish[0] : undefined;
@@ -353,22 +304,18 @@ export function verifyAssets(release: ReleaseRecord, expected: ExpectedAssets): 
 }
 
 // ---------------------------------------------------------------------------
-// Update-feed (latest*.yml) verification
+// Update-feed (latest.yml) verification
 // ---------------------------------------------------------------------------
 
 type FeedExpectation = {
 	file: string;
 	/** Every files[].url the feed must reference — exactly these, no more. */
 	urls: string[];
-	/** If set, files[0].url must be this entry (mac: the updater ZIP). */
-	first?: string;
 };
 
 export function feedExpectations(expected: ExpectedAssets): FeedExpectation[] {
 	return [
-		{ file: expected.mac.feed, urls: [expected.mac.zip, expected.mac.dmg], first: expected.mac.zip },
 		{ file: expected.win.feed, urls: [expected.win.exe] },
-		{ file: expected.linux.feed, urls: [expected.linux.appImage, expected.linux.deb] },
 	];
 }
 
@@ -457,9 +404,6 @@ export function verifyMetadataFiles(
 		const actualSet = [...urls].sort().join("\n");
 		if (actualSet !== expectedSet) {
 			errors.push(`${expectation.file}: references [${urls.join(", ")}] but must reference exactly [${expectation.urls.join(", ")}]`);
-		}
-		if (expectation.first != null && urls[0] !== expectation.first) {
-			errors.push(`${expectation.file}: files[0] must be "${expectation.first}" (got "${urls[0] ?? "nothing"}")`);
 		}
 		// Legacy single-file fields electron-updater still reads on some paths:
 		// the builder backs them with files[0].
@@ -615,7 +559,7 @@ function main(argv: string[]): number {
 	const assets = verifyAssets(selection.release, expected);
 	if (!assets.ok) errors.push(...assets.errors);
 	const files: Record<string, string> = {};
-	for (const name of [expected.mac.feed, expected.win.feed, expected.linux.feed]) {
+	for (const name of [expected.win.feed]) {
 		try {
 			files[name] = fs.readFileSync(path.join(metadataDir, name), "utf8");
 		} catch {
@@ -627,7 +571,7 @@ function main(argv: string[]): number {
 	if (errors.length > 0) return fail(errors);
 	const present = expected.files.filter((name) => selection.release.assets.some((asset) => asset.name === name));
 	console.log(`assets: ${present.length}/${expected.files.length} expected files present, non-zero size, and "uploaded"`);
-	console.log(`feeds: ${expected.mac.feed}, ${expected.win.feed}, ${expected.linux.feed} parse, carry version ${start.version}, and reference only uploaded assets by exact name`);
+	console.log(`feed: ${expected.win.feed} parses, carries version ${start.version}, and references only the uploaded installer by exact name`);
 	console.log(`OK: draft for ${start.tag} is complete and consistent — ready for the owner to review and publish.`);
 	return 0;
 }

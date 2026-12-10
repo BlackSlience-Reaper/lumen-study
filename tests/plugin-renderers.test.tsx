@@ -190,8 +190,8 @@ describe("native tool renderer dispatch", () => {
 
 	it("reserves only real built-in presentation and keeps those cards/hidden plans authoritative", async () => {
 		const names = reservedToolRendererNames();
-		for (const name of ["read", "research", "quiz", "probe", "problem", "conclude", "plan_init"]) assert.ok(names.includes(name), name);
-		for (const name of ["web_search", "web_fetch", "pdf_info", "pdf_extract", "write_svg"]) assert.ok(!names.includes(name), name);
+		for (const name of ["read", "research", "quiz", "probe", "problem", "conclude", "plan_init", "web_search", "web_fetch"]) assert.ok(names.includes(name), name);
+		for (const name of ["pdf_info", "pdf_extract", "write_svg"]) assert.ok(!names.includes(name), name);
 		let pluginMounts = 0;
 		const h = await harness({ activate(ctx) {
 			ctx.registerCodeBlock({ language: "mermaid", mount() { pluginMounts++; } });
@@ -207,9 +207,9 @@ describe("native tool renderer dispatch", () => {
 
 	it("ordinary host tools without dedicated presentation can acquire plugin renderers", async () => {
 		let mounted = false;
-		const h = await harness({ activate(ctx) { ctx.registerToolRenderer({ toolName: "web_search", mount(container) { mounted = true; container.textContent = "custom search display"; } }); } });
+		const h = await harness({ activate(ctx) { ctx.registerToolRenderer({ toolName: "pdf_info", mount(container) { mounted = true; container.textContent = "custom search display"; } }); } });
 		try {
-			await h.render(<ToolPartRenderer part={nativePart({ type: "tool-web_search" })} />);
+			await h.render(<ToolPartRenderer part={nativePart({ type: "tool-pdf_info" })} />);
 			assert.equal(mounted, true); assert.ok(document.body.textContent?.includes("custom search display"));
 		} finally { await h.close(); }
 	});

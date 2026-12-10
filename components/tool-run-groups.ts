@@ -18,7 +18,7 @@ import type { LhViewPart } from "@/src/core";
 /** Built-in tools whose transcript row is the plain one-line tool card. */
 export const QUIET_TOOLS: ReadonlySet<string> = new Set([
 	"read", "ls", "find", "grep", "list_sessions", "list_propositions", "memory_read",
-	"list_chats", "read_chat", "web_search", "web_fetch", "calculate", "set_session_title", "plan_cancel",
+	"list_chats", "read_chat", "web_search", "web_fetch", "calculate", "set_session_title", "plan_cancel", "batch",
 ]);
 
 /** Built-in background dispatches and the name their card shows. */
@@ -78,8 +78,8 @@ export function runRole(part: LhViewPart, index: number, ctx: RunContext): RunRo
 	if (isRetryPart(part)) return "retry";
 	switch (part.type) {
 		case "reasoning":
-			// A folded recap is prose the learner already has, not thinking.
-			return part.recap === true ? "break" : "thinking";
+			// A recap is prose the learner already has: it renders nothing.
+			return part.recap === true ? "glue" : "thinking";
 		case "step-start":
 			return ctx.stepCarries(index) ? "break" : boundaryRole(index, ctx);
 		case "text":
@@ -133,11 +133,17 @@ export function laterQuestionFlags(messages: ReadonlyArray<{ role: string; parts
  *  the checks on the turn's last step sit. The question the learner answered
  *  last stays outside the groups, so its result stays in view, until the
  *  next question is answered (owner, 2026-12-05: "刚回答完的题目不要立刻收进去，
- *  我还要看结果呢"); every earlier answer folds. */
+ *  我还要看结果呢"); every earlier answer folds. A question posed in a set
+ *  stays out with the whole set's answers (owner, 2026-12-08). */
 export function runRoles(parts: readonly LhViewPart[], ctx: RunContext): RunRole[] {
 	const roles = [...parts.map((part, index) => runRole(part, index, ctx)), boundaryRole(parts.length, ctx)];
 	const newest = ctx.laterQuestion ? -1 : roles.lastIndexOf("question");
-	if (newest !== -1) roles[newest] = "break";
+	if (newest !== -1) {
+		const posedIn = parts[newest]!.sourceMessageId;
+		roles.forEach((role, index) => {
+			if (index === newest || (posedIn && role === "question" && parts[index]?.sourceMessageId === posedIn)) roles[index] = "break";
+		});
+	}
 	// The live tail (owner, 2026-12-05): a card tool still being written
 	// rides in the group so its header can say "Drawing"; once the card has
 	// something to show, it leaves as before.
@@ -301,6 +307,8 @@ export function runVerb({ role, part }: RunItem, running: boolean): string | nul
 		case "check": return pick(["checked", "checking"], running);
 		case "tool": {
 			if (!hasToolRowWords(tool) && CARD_VERBS[tool]) return pick(CARD_VERBS[tool]!, running);
+			// The row reads "Ran 3 lookups"; the verb alone would say nothing.
+			if (tool === "batch") return pick(["ran lookups", "running lookups"], running);
 			return lowerFirst(toolRowWords(tool, part?.input, running).verb);
 		}
 		default: return null;
@@ -394,7 +402,15 @@ export function liveActionText(items: ReadonlyArray<RunItem & { index: number }>
 
 /** How the learner did on one question, in the card badge's own words. */
 export type Verdict = "correct" | "incorrect" | "didn't know" | "showed answer" | "paused" | "dismissed";
-const VERDICTS: readonly Verdict[] = ["correct", "incorrect", "didn't know", "showed answer", "paused", "dismissed"];
+export const VERDICTS: readonly Verdict[] = ["correct", "incorrect", "didn't know", "showed answer", "paused", "dismissed"];
+
+/** Results in color (owner, 2026-12-06): correct green, incorrect red,
+ *  didn't know yellow; the rest stay muted. */
+export const VERDICT_COLORS: Partial<Record<Verdict, string>> = {
+	correct: "var(--lh-success)",
+	incorrect: "var(--lh-error)",
+	"didn't know": "var(--lh-warning)",
+};
 
 /** AnsweredCard's verdict: null for an ungraded ask/explain answer. */
 export function answerVerdict(output: unknown): Verdict | null {

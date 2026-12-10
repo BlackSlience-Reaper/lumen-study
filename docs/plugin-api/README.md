@@ -100,8 +100,10 @@ The SDK is **type-only**. Call the contexts supplied by Lumen Study, not runtime
 | [PluginInfo](plugins.md#plugininfo) | `plugins` |
 | [PluginInstructions](plugins.md#plugininstructions) | `plugins` |
 | [PluginKnowledgePickerProps](plugin-ui.md#pluginknowledgepickerprops) | `plugin-ui` |
+| [PluginLanguage](plugins.md#pluginlanguage) | `plugins` |
 | [PluginLearningData](plugins.md#pluginlearningdata) | `plugins` |
 | [PluginManifest](plugins.md#pluginmanifest) | `plugins` |
+| [PluginManifestText](plugins.md#pluginmanifesttext) | `plugins` |
 | [PluginMarkdownProps](plugin-ui.md#pluginmarkdownprops) | `plugin-ui` |
 | [PluginMenuItem](plugin-ui.md#pluginmenuitem) | `plugin-ui` |
 | [PluginMenuProps](plugin-ui.md#pluginmenuprops) | `plugin-ui` |
@@ -202,6 +204,7 @@ These are reachable through public data, event, inheritance or helper-type relat
 - [AssistantRedo](contracts-chat.md#assistantredo) — `contracts-chat`
 - [AssistantSeverity](contracts-chat.md#assistantseverity) — `contracts-chat`
 - [CallUsage](contracts-chat.md#callusage) — `contracts-chat`
+- [ChatFlow](contracts-chat.md#chatflow) — `contracts-chat`
 - [ChatKind](contracts-chat.md#chatkind) — `contracts-chat`
 - [ChatSettings](contracts-chat.md#chatsettings) — `contracts-chat`
 - [ChatSummary](contracts-chat.md#chatsummary) — `contracts-chat`
@@ -271,4 +274,4 @@ These are reachable through public data, event, inheritance or helper-type relat
 
 Standard JavaScript/DOM types (`Promise`, `AbortSignal`, `File`, `HTMLElement`, and utility types) use their standard contracts. Pi model/messages/tools and TypeBox schemas use the exact peer versions declared by the bundled SDK's `package.json`. Supply those peers when typechecking; they are development types, not permission to import private Lumen Study runtime modules.
 
-Coverage: **140 public types**, **70 supporting declarations**, **1010 declared member signatures/variants**. Generation contains no build timestamps or absolute source paths.
+Coverage: **142 public types**, **71 supporting declarations**, **1020 declared member signatures/variants**. Generation contains no build timestamps or absolute source paths.

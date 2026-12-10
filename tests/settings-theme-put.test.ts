@@ -37,10 +37,15 @@ const put = (section: string, body: unknown) =>
 /** The Settings section exactly as the app mounts it after a reload. */
 function renderSection(): string {
 	const { appearance, theme } = readThemeBoot();
+	// AppearanceProvider's children prop is required, so it rides in the
+	// props object (createElement's rest argument does not satisfy the type).
 	return renderToStaticMarkup(
 		React.createElement(InteractionLayersProvider, null,
-			React.createElement(AppearanceProvider, { initialAppearance: appearance, initialTheme: theme },
-				React.createElement(AppearanceSection, { appearance, onSectionChange: () => true }))),
+			React.createElement(AppearanceProvider, {
+				initialAppearance: appearance,
+				initialTheme: theme,
+				children: React.createElement(AppearanceSection, { appearance, onSectionChange: () => true }),
+			})),
 	);
 }
 const pressed = (html: string, id: string) => {

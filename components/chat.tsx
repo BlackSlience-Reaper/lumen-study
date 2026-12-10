@@ -26,7 +26,7 @@ import {
 } from "@/components/ai-elements/conversation";
 import { Message, MessageContent } from "@/components/ai-elements/message";
 import { PathText } from "@/components/file-path-chip";
-import { Reasoning, ReasoningContent, ReasoningTrigger } from "@/components/ai-elements/reasoning";
+import { Reasoning, ReasoningContent } from "@/components/ai-elements/reasoning";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { BrailleSpinner } from "@/components/braille-spinner";
 import { WorkingStatusLine, activityOf, useTurnClock } from "@/components/working-status-line";
@@ -97,8 +97,9 @@ import { ArrowRightIcon, BookUserIcon, DumbbellIcon, LightbulbIcon, MessageCircl
 import type { IntakeLockState, MemorySnapshot, PlanBlockData } from "@/src/core";
 import { ComposerLock, SetupLock, useIntakeLock, useQuickCheck } from "@/components/intake-lock";
 import { QuestionDock, type QuestionSetStep } from "@/components/question-dock";
-import { allReady, allSkipped, othersReady as setOthersReady, sendPlan, questionSetPosition, useQuestionSet, type HeldAnswer, type SetMemberState } from "@/components/question-set";
+import { allReady, allSkipped, answeredQuestionSet, checkSetAnswers, othersReady as setOthersReady, sendPlan, setCheckWaits, useQuestionSet, type HeldAnswer, type SetMemberState } from "@/components/question-set";
 import { QuestionSetHeldView, QuestionSetNav } from "@/components/question-set-nav";
+import { AnsweredQuestionSet } from "@/components/answered-set";
 import { QuestionAskBox } from "@/components/question-ask-box";
 import { QuestionHints } from "@/components/question-hints";
 import { HINT_UNAVAILABLE, hintableQuestion, useQuestionAssist, type HintArgs, type QuestionAssistView } from "@/components/use-question-assist";
@@ -886,23 +887,38 @@ export function Chat({
 	};
 	// ── The question set's moves (components/question-set.ts) ──
 	const [setSending, setSetSending] = useState(false);
+	const [setChecking, setSetChecking] = useState(false);
 	const setLeaveRef = useRef<(() => void) | null>(null);
 	const currentPhase = phases.at(-1) ?? "probe";
 	/** Submit all: every answer and skip in call order (the server takes a
 	 *  set's results in that order and wakes the teacher on the last). A set
 	 *  ending on a skip still gets the teacher's reply unless all were
-	 *  skipped (then it closes silently, like one discarded question). */
-	const sendQuestionSet = async (held: ReadonlyMap<string, HeldAnswer>) => {
-		const { steps, continueAfter } = sendPlan(questionSetRef.current.members, held);
+	 *  skipped (then it closes silently, like one discarded question). The
+	 *  set's numeric answers are checked first, all at once; when a send
+	 *  fails they stay held with their verdicts, never checked again. */
+	const sendQuestionSet = async (initial: ReadonlyMap<string, HeldAnswer>) => {
 		setSetSending(true);
 		try {
+			const set = questionSetRef.current;
+			setSetChecking(true);
+			let checked: Map<string, HeldAnswer>;
+			try {
+				checked = await checkSetAnswers(set.members, initial, currentPhase, questionAssist.requestQuestionGrade?.bind(questionAssist));
+			} finally {
+				setSetChecking(false);
+			}
+			const held = new Map([...initial, ...checked]);
+			const { steps, continueAfter } = sendPlan(set.members, held);
 			for (const step of steps) {
 				if (step.held.kind === "skip") {
 					await dismissQuestion(step.member.toolCallId, step.held.answer, step.member.key);
 					continue;
 				}
 				markAnswerFresh(step.member.toolCallId);
-				if (!(await send(step.held.input, undefined, step.member.key))) return;
+				if (!(await send(step.held.input, undefined, step.member.key))) {
+					for (const [key, entry] of checked) set.hold(key, entry);
+					return;
+				}
 			}
 			if (continueAfter) await send({ type: "continue" });
 		} finally {
@@ -924,7 +940,9 @@ export function Chat({
 	};
 	const holdSetAnswer = (member: { key: string; tool: string; input: unknown }, input: Extract<ChatInput, { type: "answer" }>) => {
 		const set = questionSetRef.current;
-		const entry: HeldAnswer = { kind: "answer", input, answer: input.answer, locked: assistMode(member.tool, member.input, currentPhase) !== "none" };
+		// A challenge was checked on Next: it is settled. A numeric answer
+		// waits for Submit all's check and stays editable until then.
+		const entry: HeldAnswer = { kind: "answer", input, answer: input.answer, locked: assistMode(member.tool, member.input, currentPhase) === "ladder" };
 		const held = new Map(set.held).set(member.key, entry);
 		set.hold(member.key, entry);
 		advanceQuestionSet(member.key, held);
@@ -943,6 +961,8 @@ export function Chat({
 	const questionSetStep: QuestionSetStep | undefined = questionSet.active && questionSet.shown ? {
 		last: questionSet.shownIndex === questionSet.members.length - 1,
 		othersReady: setOthersReady(questionSet.members, questionSet.held, questionSet.shown.key),
+		waiting: setCheckWaits(questionSet.members, questionSet.held, currentPhase),
+		checking: setChecking,
 		onLeaveUnheld: () => {
 			const set = questionSetRef.current;
 			if (!set.shown) return;
@@ -974,7 +994,7 @@ export function Chat({
 			card: shownHeld.kind === "answer" ? <AnsweredCard answer={shownHeld.answer} input={questionSet.shown.input} toolCallId={questionSet.shown.toolCallId} /> : undefined,
 			onPrimary: () => {
 				const set = questionSetRef.current;
-				if (questionSetStep.last) { if (allReady(set.members, set.held)) void sendQuestionSet(set.held); }
+				if (questionSetStep.last) { if (allReady(set.members, set.held) && !setCheckWaits(set.members, set.held, currentPhase)) void sendQuestionSet(set.held); }
 				else set.go(set.shownIndex + 1);
 			},
 			onUnskip: () => { if (questionSet.shown) questionSet.release(questionSet.shown.key); },
@@ -2592,9 +2612,11 @@ ${draft}` : item.text);
 														);
 													}
 													case "reasoning":
+														// A recap (text written after a delivered send_to_user)
+														// repeats prose the learner already has: never shown.
+														if (part.recap === true) return null;
 														return (
-															<Reasoning key={pi} isStreaming={status === "streaming" && isLastPart} startCollapsed={part.recap === true} className="mb-2">
-																<ReasoningTrigger />
+															<Reasoning key={pi} isStreaming={status === "streaming" && isLastPart} className="mb-2">
 																<ReasoningContent>{part.text ?? ""}</ReasoningContent>
 															</Reasoning>
 														);
@@ -2630,8 +2652,12 @@ ${draft}` : item.text);
 														// Pending/streaming questions live in the dock, not the
 														// transcript; answered ones render as graded records.
 														if (part.state === "output-available") {
+															// A set posed together shows as one card where its
+															// first answered question is (owner, 2026-12-08).
+															const answeredSet = answeredQuestionSet(m.parts, part);
+															if (answeredSet) return answeredSet.first ? <AnsweredQuestionSet key={pi} members={answeredSet.members} /> : null;
 															return (
-																<AnsweredCard key={pi} answer={part.output as QuestionAnswerData} input={part.input} toolCallId={part.toolCallId} sourceMessageId={part.sourceMessageId} setPosition={questionSetPosition(m.parts, part)} />
+																<AnsweredCard key={pi} answer={part.output as QuestionAnswerData} input={part.input} toolCallId={part.toolCallId} sourceMessageId={part.sourceMessageId} />
 															);
 														}
 														return null;
@@ -3902,7 +3928,8 @@ export function DockOverlay({
 										card={questionSet.held.card}
 										last={questionSet.step.last}
 										othersReady={questionSet.step.othersReady}
-										busy={questionSet.sending || !!preparing}
+										busy={questionSet.sending || !!preparing || (questionSet.step.last && !!questionSet.step.waiting)}
+										checking={questionSet.step.checking}
 										onPrimary={questionSet.held.onPrimary}
 										onUnskip={questionSet.held.onUnskip}
 									/>

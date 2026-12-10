@@ -10,6 +10,10 @@ import type { LhMessage } from "../src/core/native-messages.ts";
 import { collectCitations, sideSegmentId, type QuestionAssistEntry } from "../src/core/index.ts";
 import { mountPluginChrome } from "./helpers/plugin-chrome.tsx";
 import { installSelectionStub, type StubSelectionSpec } from "./helpers/selection-stub.ts";
+import { installFakeMathlive, typeIntoMathField } from "./helpers/fake-mathlive.ts";
+
+// The numeric answer is a formula field (MathLive); stand in the fake one.
+installFakeMathlive();
 
 // The ask box and the hints through the production Chat → DockOverlay →
 // QuestionDock path (plan 6): placement, Mod+J, Enter/Esc, the aside POST
@@ -86,7 +90,7 @@ async function mount(messages: LhMessage[], opts: { kind?: "teach" | "intake"; i
 			if (init?.method === "POST") posts.push({ url, body });
 			const custom = await opts.respond?.(url, body);
 			if (custom) return custom;
-			if (url === "/api/models") return Response.json({ providers: [], models: [], slots: {} });
+			if (url === "/api/models") return Response.json({ providers: [{ id: "fixture", keyPresent: true }], models: [], slots: Object.fromEntries(["strong", "cheap", "vision"].map(slot => [slot, { model: { provider: "fixture", id: "fixture" } }])) });
 			if (url === "/api/settings") return Response.json({});
 			if (url === "/api/chats/one") return Response.json({ id: "one", messages });
 			if (url === "/api/chats/one/side-chats") return Response.json({ threads: [] });
@@ -138,7 +142,7 @@ it("the ask box is the dock's last row under a builtin question, even behind the
 	assert.equal(hint.disabled, true, "Hint waits until the card is open");
 	const event = await key(f, f.document.body as HTMLElement, "j", { code: "KeyJ", ctrlKey: true });
 	assert.equal(event.defaultPrevented, true);
-	assert.equal(f.document.activeElement, box(f), "Mod+J focuses the ask box, never the side helper");
+	assert.ok(f.document.activeElement === box(f), "Mod+J focuses the ask box, never the side helper");
 	assert.equal(q(f, "[data-testid='side-thread-popover']"), null);
 });
 
@@ -203,18 +207,18 @@ it("a numeric check through Chat: the helper grades first, then the answer goes 
 	} });
 	await click(q(f, "[data-testid='teach-check-reveal']")!);
 	assert.match(q(f, "[data-question-part]")!.textContent!, /^Numeric/);
-	await type(q(f, "[data-testid='numeric-answer-field'] [data-file-path-input]")!, "1.7 V");
+	await act(async () => { typeIntoMathField(q(f, "[data-testid='numeric-answer-input']")!, "1.7 V"); });
 	await type(q(f, "[data-testid='thinking-field'] [data-file-path-input]")!, "five over three");
 	await act(async () => { q(f, "[data-testid='question-dock'] form")!.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })); });
 	await settle(); await settle();
 	const check = f.posts.find((p) => p.url === "/api/chats/one/question-assist")!.body as Record<string, unknown>;
 	assert.equal(check.op, "grade");
-	assert.deepEqual(check.answer, { text: "1.7 V" });
+	assert.deepEqual(check.answer, { text: "$1.7 V$" }, "the formula field sends $…$");
 	assert.equal(check.thinking, "five over three");
 	const answer = (f.posts.find((p) => p.url === "/api/chat")!.body as { input: { type: string; answer: Record<string, unknown> } }).input;
 	assert.equal(answer.type, "answer");
 	assert.equal(answer.answer.correct, true);
-	assert.equal(answer.answer.text, "1.7 V");
+	assert.equal(answer.answer.text, "$1.7 V$");
 	assert.equal(answer.answer.thinking, "five over three");
 	assert.deepEqual(answer.answer.assist, { grade: { correct: true, feedback: "Within 1%.", model: "cheap:fixture" } });
 });
@@ -291,7 +295,7 @@ it("words typed in the composer while the question streamed in move into the box
 	await event({ type: "tool_execution_end", toolCallId: "q1", toolName: "quiz", isError: false, result: { content: [{ type: "text", text: "Question posed" }], details: null } });
 	assert.ok(box(f), "the live question is up with its box");
 	assert.equal(box(f)!.textContent, "Does the sign matter here?");
-	assert.equal(f.document.activeElement, box(f));
+	assert.ok(f.document.activeElement === box(f), "the ask box has focus");
 	const ask = q<HTMLButtonElement>(f, "[data-testid='question-ask-button']")!;
 	assert.equal(ask.disabled, true, "the posing turn has not saved the question yet");
 	assert.match(q(f, "[data-testid='question-ask-box']")!.textContent!, /Wait for the teacher to finish/);
@@ -327,7 +331,7 @@ it("a composer steer that loses the race to the question lands once in the box, 
 	await act(async () => { refuse(new Response("busy", { status: 409 })); });
 	await settle();
 	assert.equal(box(f)!.textContent, "Is it the sign?", "the refused steer is in the box, once");
-	assert.equal(f.document.activeElement, box(f));
+	assert.ok(f.document.activeElement === box(f), "the ask box has focus");
 	assert.equal(f.posts.filter((p) => p.url === "/api/chat").length, 0, "never posted as plain text");
 	await act(async () => { wire.enqueue(encoder.encode("data: [DONE]\n\n")); wire.close(); });
 	await settle();
@@ -354,9 +358,9 @@ it("Tab reaches the box behind the reveal (the card waits behind its invitation)
 	assert.ok(reveal, "the card waits behind its invitation");
 	await act(async () => { reveal.focus(); });
 	await key(f, reveal, "Tab");
-	assert.equal(f.document.activeElement, box(f), "from elsewhere Tab enters the first live field: the box");
+	assert.ok(f.document.activeElement === box(f), "from elsewhere Tab enters the first live field: the box");
 	await key(f, box(f)!, "Tab");
-	assert.equal(f.document.activeElement, box(f), "the box is the only live field here, so Tab wraps to it");
+	assert.ok(f.document.activeElement === box(f), "the box is the only live field here, so Tab wraps to it");
 });
 
 it("an identical re-pose after the aside comes back as he left it: open, the same option (by value), his thinking", async () => {
@@ -415,7 +419,7 @@ const toolbarButton = (f: Fixture, label: string) => [...f.document.querySelecto
 const prose = () => q(open!, "[data-source-message-id='lesson']");
 /** A lesson with nothing open: the probe done, then plain teaching prose. */
 const lessonOnly = (): LhMessage[] => [...teaching().slice(0, 2), { ...assistant("lesson", [{ type: "text", text: "Lesson prose about current." }]), stopReason: "stop" } as unknown as LhMessage];
-const withKeys = (url: string) => url === "/api/models" ? Response.json({ providers: [{ id: "fixture", keyPresent: true }], models: [], slots: {} }) : undefined;
+const withKeys = (url: string) => url === "/api/models" ? Response.json({ providers: [{ id: "fixture", keyPresent: true }], models: [], slots: Object.fromEntries(["strong", "cheap", "vision"].map(slot => [slot, { model: { provider: "fixture", id: "fixture" } }])) }) : undefined;
 async function typeArea(area: HTMLTextAreaElement, text: string) {
 	await act(async () => {
 		Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(area, text);
@@ -494,7 +498,7 @@ it("Mod+J with nothing open focuses the composer and never opens the side helper
 	assert.equal(event.defaultPrevented, true);
 	const composer = q(f, "[data-testid='composer'] [data-file-path-input]");
 	assert.ok(composer);
-	assert.equal(f.document.activeElement, composer);
+	assert.ok(f.document.activeElement === composer, "the composer has focus");
 	assert.equal(q(f, "[data-testid='side-thread-popover']"), null);
 });
 

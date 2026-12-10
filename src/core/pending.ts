@@ -182,6 +182,7 @@ const ACTIVITY_LABELS: Record<string, string> = {
 	web_search: "Searching the web…",
 	web_fetch: "Fetching a page…",
 	calculate: "Calculating…",
+	batch: "Running lookups…",
 	set_session_title: "Renaming the session…",
 	todo: "Updating the list…",
 };

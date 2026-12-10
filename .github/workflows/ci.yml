@@ -22,16 +22,32 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - name: Check out the repository
+        uses: actions/checkout@v7
+      - name: Set up Node 26
+        uses: actions/setup-node@v7
         with:
           node-version: "26"
           cache: npm
-      - run: npm ci
-      - run: npm run plugins:setup
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run lint
+      - name: Install dependencies
+        run: npm ci
+      - name: Prepare plugin sources
+        id: setup
+        run: npm run plugins:setup
+      # The three checks below are independent: each one runs and reports
+      # even when an earlier check failed, so one run shows every broken
+      # gate. A failed check still fails the job. None of them runs when
+      # the setup above did not finish (its last step only runs after a
+      # successful install) or when the run was cancelled.
+      - name: Typecheck
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: npm run typecheck
+      - name: Tests
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: npm test
+      - name: Lint
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: npm run lint
 
   standalone:
     name: Standalone (${{ matrix.platform }})
@@ -52,22 +68,31 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - name: Check out the repository
+        uses: actions/checkout@v7
+      - name: Set up Node 26
+        uses: actions/setup-node@v7
         with:
           node-version: "26"
           cache: npm
-      - run: npm ci
-      - run: npm run plugins:setup
+      - name: Install dependencies
+        run: npm ci
+      - name: Prepare plugin sources
+        run: npm run plugins:setup
       - name: Native renderer tests on this OS
         run: npx electron --import tsx --test tests/pdf-native-render.test.ts tests/pdf-ops.test.ts tests/svg-native-render.test.ts tests/browser-service.test.ts
         env:
           NODE_ENV: test
           ELECTRON_RUN_AS_NODE: "1"
-      - run: npm run build
+      - name: Build the app
+        run: npm run build
       # Check the fresh trace before any static copying/curation.
-      - run: node scripts/smoke-provider-runtime.mjs
+      - name: Check the fresh provider trace
+        run: node scripts/smoke-provider-runtime.mjs
       # Plan map labels fit their boxes in real Chrome, in any font (#671).
-      - run: node scripts/smoke-plan-labels.mjs
-      - run: node scripts/build-server.mjs
-      - run: node scripts/smoke-server.mjs --electron
+      - name: Check plan map labels in Chrome
+        run: node scripts/smoke-plan-labels.mjs
+      - name: Curate the standalone server
+        run: node scripts/build-server.mjs
+      - name: Boot the standalone server under Electron's Node
+        run: node scripts/smoke-server.mjs --electron

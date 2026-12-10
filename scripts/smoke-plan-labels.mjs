@@ -403,7 +403,24 @@ async function shoot(page, selector, file) {
  *  own fetch), and box widths hold still for three polls in a row. */
 async function openChat(page, origin, id, font) {
 	await page.goto(`${origin}/chat/${id}`, { waitUntil: "load", timeout: 120_000 });
-	await page.waitForSelector('[data-testid=plan-block-full] svg[aria-label="Plan diagram"]', { timeout: 60_000 });
+	try {
+		await page.waitForSelector('[data-testid=plan-block-full] svg[aria-label="Plan diagram"]', { timeout: 60_000 });
+	} catch (error) {
+		// The plan never mounted: say what the page showed instead, so a CI
+		// failure can be read without a rerun.
+		const state = await page.evaluate(() => ({
+			url: location.href,
+			title: document.title,
+			transcriptRows: document.querySelectorAll("[data-message-id], [data-older-transcript-row]").length,
+			dialogs: [...document.querySelectorAll("[role=dialog], [role=alertdialog]")].map((d) => (d.textContent ?? "").slice(0, 200)),
+			text: (document.body.innerText ?? "").replace(/\s+/g, " ").slice(0, 1500),
+		})).catch((e) => ({ evaluateFailed: String(e) }));
+		console.error(`Plan diagram never mounted for ${id}:`, JSON.stringify(state, null, 2));
+		console.error("Console errors:", JSON.stringify(consoleErrors.slice(-20), null, 2));
+		console.error("Server log tail:", serverLogs.slice(-2000));
+		await page.screenshot({ path: path.join(out, `no-plan-${id}.png`) }).catch(() => {});
+		throw error;
+	}
 	await page.waitForFunction(
 		(fontPattern) => {
 			const svg = document.querySelector("[data-testid=plan-block-full] svg[aria-label='Plan diagram']");

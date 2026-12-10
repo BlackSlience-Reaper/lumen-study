@@ -71,13 +71,15 @@ export function QuestionSetNav({ index, states, onGo, disabled = false }: {
 
 /** A question the dock cannot reopen as a form: a checked numeric answer
  *  or challenge (locked, its result shows) or a skipped one. */
-export function QuestionSetHeldView({ state, card, last, othersReady, busy, onPrimary, onUnskip }: {
+export function QuestionSetHeldView({ state, card, last, othersReady, busy, checking = false, onPrimary, onUnskip }: {
 	state: "locked" | "skipped";
 	/** The checked answer's card (locked). */
 	card?: ReactNode;
 	last: boolean;
 	othersReady: boolean;
 	busy: boolean;
+	/** Submit all is checking the set's numeric answers. */
+	checking?: boolean;
 	onPrimary: () => void;
 	onUnskip: () => void;
 }) {
@@ -99,7 +101,7 @@ export function QuestionSetHeldView({ state, card, last, othersReady, busy, onPr
 					onClick={onPrimary}
 					className="h-9 rounded-[6px] px-3.5 text-sm font-medium"
 				>
-					{last ? "Submit all" : "Next"}
+					{checking ? "Checking…" : last ? "Submit all" : "Next"}
 				</Button>
 			</div>
 		</div>

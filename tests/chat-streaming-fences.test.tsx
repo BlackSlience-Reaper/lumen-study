@@ -95,7 +95,7 @@ test("only the streaming message's open fence is incomplete; it compiles once th
 
 		// Mermaid keeps its own waiting placeholder while its message streams.
 		// (Before the send_to_user step: text after delivered prose is a recap and folds into thinking.)
-		const busyMermaid = () => document.querySelectorAll('[data-testid="md-mermaid"][aria-busy="true"]').length;
+		const busyMermaid = () => document.querySelectorAll('[data-testid="md-mermaid"] [data-testid="figure-drawing"][aria-busy="true"]').length;
 		push({ type: "message_start", message: assistant([{ type: "text", text: "Flow:\n\n```mermaid\ngraph TD\nA-->" }]) });
 		await settle();
 		assert.equal(busyMermaid(), 1);
@@ -165,7 +165,7 @@ test("a streaming thinking block's open fence is incomplete; it compiles once th
 		await settle();
 
 		// Mermaid in thinking keeps its waiting placeholder while the block streams.
-		const busyMermaid = () => document.querySelectorAll('[data-testid="md-mermaid"][aria-busy="true"]').length;
+		const busyMermaid = () => document.querySelectorAll('[data-testid="md-mermaid"] [data-testid="figure-drawing"][aria-busy="true"]').length;
 		const flow = { type: "thinking", thinking: "Flow:\n\n```mermaid\ngraph TD\nA-->B" };
 		push({ type: "message_start", message: assistant([flow]) });
 		await settle();

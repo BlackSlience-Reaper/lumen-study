@@ -1,13 +1,8 @@
-import { createContext } from "react";
-
 /**
- * Claude-style thinking rows (owner, 2026-12-05): inside an opened fold
- * group the teacher's thinking is one muted line, the start of the
+ * Claude-style thinking rows (owner, 2026-12-05): the teacher's thinking
+ * is one muted line, the start of the
  * thought cut off with "…", that unfolds in place into the full text.
  */
-
-/** True for what renders inside a fold group's rows (ToolRunGroup). */
-export const InToolRunGroupContext = createContext(false);
 
 /** A line that carries no words of its own: a fence, a display-math delimiter, a rule. */
 const BARE_LINE = /^(?:`{3,}.*|~{3,}.*|\$\$|\\\[|\\\]|[-*_]{3,})$/;
