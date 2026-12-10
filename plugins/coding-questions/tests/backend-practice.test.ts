@@ -3,23 +3,19 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import type { PluginBackendContext, PluginProblemProcessingContext, PluginProblemTypeDefinition, JsonValue } from "lumen-study-plugin-api";
+import type { PluginProblemProcessingContext, JsonValue } from "lumen-study-plugin-api";
 import { activate } from "../src/backend.ts";
 import type { CodingPayload } from "../src/contract.ts";
 import { readTestResult } from "../src/test-result.ts";
+import { fakeContext } from "./fake-context.ts";
 
 test("practice processor observes repeated submissions, keeps thinking/solution separate, and cooperates with cancellation", async (t) => {
   const dataDirectory = await mkdtemp(path.join(os.tmpdir(), "coding-practice-test-"));
   t.after(() => rm(dataDirectory, { recursive: true, force: true }));
-  let processSubmission!: (context: PluginProblemProcessingContext<CodingPayload, string>) => JsonValue | Promise<JsonValue>;
-  let disposed = 0;
-  const cleanup = activate({
-    dataDirectory,
-    registerQuestionType() { return () => { disposed++; }; },
-    registerProblemType(value: PluginProblemTypeDefinition) { processSubmission = value.processSubmission!; return () => { disposed++; }; },
-    registerInstructions() { return () => { disposed++; }; },
-  } as unknown as PluginBackendContext);
-  t.after(() => { if (!disposed) cleanup(); });
+  const fake = fakeContext(dataDirectory);
+  const cleanup = activate(fake.ctx);
+  t.after(() => { if (!fake.disposed) cleanup(); });
+  const processSubmission = fake.problem.processSubmission! as (context: PluginProblemProcessingContext<CodingPayload, string>) => JsonValue | Promise<JsonValue>;
   const payload: CodingPayload = {
     language: "JavaScript", starterCode: "function square(x) {}",
     tests: { program: process.execPath, args: ["-"], code: `const fs=require('node:fs'),vm=require('node:vm'),scope={};
@@ -57,5 +53,9 @@ if(scope.square(3)!==9){console.error('Expected 9');process.exitCode=1;}else con
   assert.deepEqual(await readdir(path.join(dataDirectory, "test-runs", context.problemId)), []);
   await assert.rejects(Promise.resolve().then(() => processSubmission(context)), { name: "AbortError" });
   cleanup();
-  assert.equal(disposed, 4);
+  // Everything it registered is gone (detection may have re-registered instructions).
+  assert.deepEqual(fake.instructionsFor("teacher"), []);
+  assert.deepEqual(fake.instructionsFor("practice"), []);
+  assert.deepEqual(fake.toolsFor("teacher"), []);
+  assert.equal(fake.hasHandler("trial-run"), false);
 });

@@ -3,10 +3,11 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import type { PluginBackendContext, PluginQuestionGradingContext, PluginQuestionTypeDefinition, JsonValue } from "lumen-study-plugin-api";
+import type { PluginQuestionGradingContext, JsonValue } from "lumen-study-plugin-api";
 import { activate } from "../src/backend.ts";
 import type { CodingQuestionPayload } from "../src/contract.ts";
 import { readTestResult } from "../src/test-result.ts";
+import { fakeContext } from "./fake-context.ts";
 
 type SavedPayload = Omit<CodingQuestionPayload, "modelSolution"> & { modelSolution?: string };
 
@@ -30,14 +31,10 @@ else console.log('Supplied test passed');
 test("public registered grader executes the supplied recipe after submission, returns observations and honors the host signal", async (t) => {
   const dataDirectory = await mkdtemp(path.join(os.tmpdir(), "coding-backend-test-"));
   t.after(() => rm(dataDirectory, { recursive: true, force: true }));
-  let grade!: (context: PluginQuestionGradingContext<SavedPayload, string>) => JsonValue | Promise<JsonValue>;
-  let disposed = 0;
-  const cleanup = activate({
-    dataDirectory,
-    registerQuestionType(value: PluginQuestionTypeDefinition) { assert.equal(typeof value.gradeAnswer, "function"); grade = value.gradeAnswer!; return () => { disposed++; }; },
-    registerProblemType() { return () => { disposed++; }; },
-    registerInstructions() { return () => { disposed++; }; },
-  } as unknown as PluginBackendContext);
+  const fake = fakeContext(dataDirectory);
+  const cleanup = activate(fake.ctx);
+  assert.equal(typeof fake.question.gradeAnswer, "function");
+  const grade = fake.question.gradeAnswer! as (context: PluginQuestionGradingContext<SavedPayload, string>) => JsonValue | Promise<JsonValue>;
   const controller = new AbortController();
   // Existing pending snapshots without a model solution must still grade.
   const payload: SavedPayload = { language: "JavaScript", tests: { program: process.execPath, args: ["-"], code: testCode } };
@@ -70,5 +67,9 @@ test("public registered grader executes the supplied recipe after submission, re
   controller.abort();
   await assert.rejects(Promise.resolve().then(() => grade(context)), { name: "AbortError" });
   cleanup();
-  assert.equal(disposed, 4);
+  // Everything it registered is gone (detection may have re-registered instructions).
+  assert.deepEqual(fake.instructionsFor("teacher"), []);
+  assert.deepEqual(fake.instructionsFor("practice"), []);
+  assert.deepEqual(fake.toolsFor("teacher"), []);
+  assert.equal(fake.hasHandler("trial-run"), false);
 });

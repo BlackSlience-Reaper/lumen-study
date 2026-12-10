@@ -1,5 +1,6 @@
 import type { PluginProblemTypeDefinition, PluginQuestionTypeDefinition } from "lumen-study-plugin-api";
 import type { CodingTests } from "./test-result.ts";
+import { LANGUAGE_NAMES, type Settings } from "./settings.ts";
 
 export const QUESTION_TYPE_ID = "code";
 export const PROBLEM_TYPE_ID = "code";
@@ -10,11 +11,74 @@ export type CodingPayload = {
 };
 export type CodingQuestionPayload = CodingPayload & { modelSolution: string };
 
-const executionInstructions = "On submission the exact learner code is written to answer.txt in a fresh working directory, and tests.code is sent unchanged to the standard input of tests.program with tests.args. Choose arguments that read a program from stdin, such as python3 with ['-'], node with ['-'], or a shell with ['-s']; use the test code to load answer.txt, create any small driver files, compile if needed, and actually check the answer. Exit 0 only when the supplied tests pass; a nonzero exit means tests failed. Runtimes/compilers must already be installed; never install or download runtimes, compilers, or packages, or change machine configuration. Executables are resolved through the application's PATH or an explicit path. The run has a 30-second limit and captures at most 64 KiB each of stdout and stderr. Temporary files are removed afterward. Any language is permitted; highlighting depends on the bundled catalog. After submission, review the learner's exact code, separate thinking, and recorded test outcome. Tests passed/failed are observations, not proof of correctness.";
+export type InstructionSettings = Pick<Settings, "frequency" | "starter" | "examples" | "defaultLanguage" | "testTimeoutSeconds" | "trialRun" | "commandAutoApprove">;
 
-export const instructions = "When a teaching prediction or understanding check calls for writing or editing code, you may use coding_question. Specify the language, optionally supply starter code, and always supply tests:{program,args,code} and modelSolution. Write modelSolution as Markdown with the model code in a fenced code block and an optional explanation; author it with the question, not after seeing the learner's answer. It is preserved with the question and revealed only in the answered transcript, not executed or automatically checked. " + executionInstructions;
+function executionInstructions(timeoutSeconds: number): string {
+  return `On submission the exact learner code is written to answer.txt in a fresh working directory, and tests.code is sent unchanged to the standard input of tests.program with tests.args. Choose arguments that read a program from stdin, such as ['-'] for Python or Node, or ['-s'] for a shell; use the test code to load answer.txt, create any small driver files, compile if needed, and actually check the answer. Exit 0 only when the supplied tests pass; a nonzero exit means tests failed. Runtimes/compilers must already be installed; tests must never install or download runtimes, compilers, or packages, or change machine configuration. Executables are resolved through the application's PATH or an explicit path. The run has a ${timeoutSeconds}-second limit (the learner's setting) and captures at most 64 KiB each of stdout and stderr. Temporary files are removed afterward. Any language is permitted; highlighting depends on the bundled catalog. After submission, review the learner's exact code, separate thinking, and recorded test outcome. Tests passed/failed are observations, not proof of correctness.`;
+}
 
-export const practiceInstructions = "When a practice problem calls for writing or editing code, use coding_problem. Supply the host's statement, mode, optional target, and committed modelSolution, plus payload:{language,starterCode?,tests:{program,args,code}}. Write modelSolution as Markdown with fenced solution code and an optional explanation; commit it when posing, not after seeing learner submissions. Never execute the model solution. " + executionInstructions + " A practice problem accepts repeated submissions. Test results are per-submission observations, not the final assessment and not an automatic conclusion. Review the code, separate thinking and test observations, and allow revisions. Only the existing conclude tool records your final assessment and closes the problem; the host then reveals the original committed modelSolution. Do not reveal it before conclusion.";
+const STARTER_TEXT: Record<Settings["starter"], string> = {
+  auto: "Decide how much starter code to give from the learner's level and the task.",
+  blank: "Give no starter code: the learner writes the whole solution from scratch (omit starterCode).",
+  signature: "Starter code gives only the function/class signatures and input/output conventions, with empty bodies; the learner writes every body.",
+  "key-lines": "Starter code gives most of a working program and leaves only the few lines that exercise the concept for the learner to fill in; mark each gap clearly (for example with a TODO comment).",
+  "fix-bug": "Pose fix-the-bug tasks: starterCode is always a complete program that contains one or more realistic bugs tied to the concept, and the learner finds and fixes them. Do not mark where the bugs are; the tests must fail on the starter code and pass once it is fixed.",
+};
+
+function authoringInstructions(settings: InstructionSettings): string {
+  return [
+    "Learner preferences for coding tasks (from the Coding questions settings):",
+    settings.examples
+      ? "- In the question text, always state the exact interface the tests use (function/class names and signatures, or the stdin/stdout format) and give 1-2 worked examples of input and expected output, so correct code never fails on format alone."
+      : "- In the question text, always state the exact interface the tests use (function/class names and signatures, or the stdin/stdout format), but give no worked examples: the learner works out cases and edge cases alone.",
+    `- ${STARTER_TEXT[settings.starter]}`,
+    settings.defaultLanguage === "auto"
+      ? "- Language: use the language the topic is about; when the topic fixes none (algorithms, data structures), pick one that is installed here and suits the learner."
+      : `- Language: when the topic does not itself fix a programming language (algorithms, data structures and the like), use ${LANGUAGE_NAMES[settings.defaultLanguage]}. When the topic is a specific language, use that language.`,
+  ].join("\n");
+}
+
+function trialInstructions(settings: InstructionSettings, practice: boolean): string {
+  const since = practice ? "since the previous submission (or since posing)" : "since the question was posed";
+  return settings.trialRun
+    ? `The learner can press Try run to run your tests on their current code before submitting; a try run is not a submission. The recorded test result includes trialRuns: the outcome of each try run ${since}, in order (empty if none). Use it to tell a first-time pass from one reached by trial and error; iterating is legitimate, so never penalize it as such.`
+    : "Try run is turned off: the learner cannot run the tests before submitting. The recorded trialRuns list is then empty.";
+}
+
+const MISSING_RUNTIME = "If a coding task needs a language that is not installed here, still pose it, but tell the learner first that the runtime is missing, so the tests cannot run and a \"could not run tests\" result is not their mistake.";
+
+function commandInstructions(settings: InstructionSettings): string {
+  return `You also have run_command: it runs one command string in the system shell (PowerShell on Windows, sh elsewhere) in the learner's home folder, with the learner's own permissions and no sandbox, for up to 10 minutes. Use it only when the learner's study needs it, chiefly to install or check a missing runtime, compiler or package; offer it when a needed runtime is missing. Say why in reason. ${settings.commandAutoApprove ? "The learner has turned on running commands without approval, so it runs at once: be careful and conservative." : "The learner sees the exact command and must approve it before it runs; a declined command is final, so do not retry it unless they ask."} Use non-interactive flags (stdin is closed), prefer the official package manager (winget on Windows with --accept-package-agreements --accept-source-agreements, brew on macOS, the distribution's package manager on Linux), and never change unrelated machine configuration. After each command the runtime list is detected again and included in the result.`;
+}
+
+export function buildTeacherInstructions(settings: InstructionSettings, runtimes: string): string {
+  if (settings.frequency === "off") {
+    return `The learner turned coding questions off in the Coding questions settings: do not use coding_question.\n\n${commandInstructions(settings)}`;
+  }
+  const usage = {
+    few: "Use coding_question sparingly: only when the concept itself is about writing code and no other question type can check it.",
+    medium: "When a teaching prediction or understanding check calls for writing or editing code, you may use coding_question.",
+    many: "The learner wants hands-on coding: whenever a concept can be practiced or checked by writing or editing code, prefer coding_question over other question types.",
+  }[settings.frequency];
+  return [
+    `${usage} Specify the language, optionally supply starter code, and always supply tests:{program,args,code} and modelSolution. Write modelSolution as Markdown with the model code in a fenced code block and an optional explanation; author it with the question, not after seeing the learner's answer. It is preserved with the question and revealed only in the answered transcript, not executed or automatically checked. ${executionInstructions(settings.testTimeoutSeconds)}`,
+    authoringInstructions(settings),
+    trialInstructions(settings, false),
+    runtimes,
+    MISSING_RUNTIME,
+    commandInstructions(settings),
+  ].join("\n\n");
+}
+
+export function buildPracticeInstructions(settings: InstructionSettings, runtimes: string): string {
+  return [
+    `When a practice problem calls for writing or editing code, use coding_problem. Supply the host's statement, mode, optional target, and committed modelSolution, plus payload:{language,starterCode?,tests:{program,args,code}}. Write modelSolution as Markdown with fenced solution code and an optional explanation; commit it when posing, not after seeing learner submissions. Never execute the model solution. ${executionInstructions(settings.testTimeoutSeconds)} A practice problem accepts repeated submissions. Test results are per-submission observations, not the final assessment and not an automatic conclusion. Review the code, separate thinking and test observations, and allow revisions. Only the existing conclude tool records your final assessment and closes the problem; the host then reveals the original committed modelSolution. Do not reveal it before conclusion.`,
+    authoringInstructions(settings),
+    trialInstructions(settings, true),
+    runtimes,
+    MISSING_RUNTIME,
+  ].join("\n\n");
+}
 
 export const definition = {
   id: QUESTION_TYPE_ID,
