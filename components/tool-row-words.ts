@@ -6,7 +6,7 @@
  * (tool-run-groups.ts runVerb) uses the verb alone.
  */
 
-import { batchCalls } from "@/src/core/batch";
+import { batchCalls } from "@/src/core";
 
 export interface ToolRowWords {
 	verb: string;
