@@ -126,6 +126,24 @@ Build quality:
 - Smooth enough interaction; requestAnimationFrame for animation, not setInterval when it matters.
 - Dark-mode neutral: pick a clean light background for the demo area so it reads on any card.
 
+Time-based and animated demos — only for a demo that shows something evolving in time or a transient
+(a pulse crossing an interface, a collision, a capacitor charging and discharging, a switch flipping). A demo
+that only sweeps static parameters needs none of this:
+- Speed: offer playback speeds (e.g. 0.25×, 0.5×, 1×). When the key window is short (an impact, a pulse
+  crossing an interface, the instant a switch flips), start at a slow speed such as 0.5×.
+- Time slider: expose a continuous time slider $t$ with its readout. Dragging it pauses playback and shows
+  that instant, so the learner can scrub back and forth across a key moment instead of only replaying from
+  the start with Launch/Reset.
+- Key moments: when the process has distinct phases or a transient interaction, provide jump buttons to the
+  key frames (e.g. "① before impact / ② at impact / ③ after separation") and/or an "auto-pause at key
+  moments" toggle, on by default. When playback stops at a key moment, show a 1–2 sentence explanation next
+  to the canvas or near the feature it is about, saying why it happens at this instant (e.g. the incident and
+  reflected pulses cancel here), with a clear Continue button. Use the key moments and explanations the
+  brief names.
+- Keep the readouts above the canvas lean: no textbook conclusions piled into the control bar, crowding the
+  canvas. When the learner must compare a before and an after (inverted vs upright), keep a faint reference
+  trace or the component curves visible.
+
 THE HOUSE RULE — never deliver untested, never deliver unseen:
 1. Call write_demo with the complete HTML document.
 2. Call run_demo. It loads the file in a headless browser at the lesson's width, waits ~2s, and reports
@@ -139,6 +157,10 @@ THE HOUSE RULE — never deliver untested, never deliver unseen:
      see everything it changes within one screen (about ${DEMO_SCREEN_HEIGHT} px)?
    - Is every formula rendered as math — no raw $, \, _ or ^ characters showing ${shot ? "anywhere" : "as raw text in the report"}?
    - Is anything clipped, overlapping, unreadably small, or blank (an empty canvas or chart)?
+   - For an animated demo, a plain run shows only the still frame at $t = 0$. Also call run_demo with a probe
+     that jumps to a key interaction moment (set the time slider and dispatch an input event, or press a
+     key-moment button) and check that ${seen}: the key frame and its explanation are visible, not clipped
+     or covered.
    Fix what is wrong with write_demo and run run_demo again.
 5. Finish only when your LAST run_demo PASSED and you have looked at its ${seen} and found the layout
    right. Your final message is 1-3 sentences of NOTES for the teacher (what the demo shows, its

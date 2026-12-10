@@ -48,7 +48,8 @@ export const demoInputSchema = Type.Object({
 	brief: Type.String({
 		description:
 			"Precise brief for the builder: the concept, the parameters/controls, what each does and which visualization(s) it drives, the interactions, and the visual style. " +
-			"The builder sees NOTHING else of the lesson — include everything it needs, including necessary formulas (in LaTeX, $...$) and constants.",
+			"The builder sees NOTHING else of the lesson — include everything it needs, including necessary formulas (in LaTeX, $...$) and constants. " +
+			"When the demo shows a process that unfolds in time or a short transient, name the key moments it should pause at or mark, and the one-sentence mechanism each moment must make plain to the learner.",
 	}),
 });
 
