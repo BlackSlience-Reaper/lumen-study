@@ -45,6 +45,7 @@ export function ModelMenuList({
 	vision,
 	shortlist: withShortlist = true,
 	sections = true,
+	quickTicks,
 }: {
 	/** The full catalog — undefined while it loads. */
 	models: ModelCatalogEntry[] | undefined;
@@ -68,6 +69,18 @@ export function ModelMenuList({
 	shortlist?: boolean;
 	/** Vendor section headings (default on); off where one maker is listed. */
 	sections?: boolean;
+	/** The quick menu's ticks (owner, 2026-12-11): a tick per row puts the
+	 *  model in the quick menu's rows. Shown only where the shortlist is off. */
+	quickTicks?: {
+		isTicked: (m: ModelCatalogEntry) => boolean;
+		/** false once the rows are full; a ticked row can always be unticked. */
+		canTick: boolean;
+		/** The cap, for the full rows' hint. */
+		max: number;
+		toggle: (m: ModelCatalogEntry) => void;
+		/** Present when the user edited these rows: back to the computed newest. */
+		reset?: () => void;
+	};
 }) {
 	const s = useSettingsStrings();
 	// Vision slot: built-ins must report image input; custom-endpoint models
@@ -123,7 +136,24 @@ export function ModelMenuList({
 						onMouseDown={(e) => e.preventDefault()}
 						className="size-3.5 shrink-0 cursor-pointer accent-primary"
 					/>
-				) : undefined}
+				) : quickTicks ? (m) => {
+					const ticked = quickTicks.isTicked(m);
+					const full = !ticked && !quickTicks.canTick;
+					return (
+						<input
+							type="checkbox"
+							data-testid={`model-quick-tick-${m.id.replace(/[^a-z0-9-]/gi, "_")}`}
+							aria-label={s.modelShowInQuickMenu(m.name)}
+							title={full ? s.modelQuickMenuFull(quickTicks.max) : undefined}
+							checked={ticked}
+							disabled={full}
+							onChange={() => quickTicks.toggle(m)}
+							// Focus stays in the search field (the keyboard machine's home).
+							onMouseDown={(e) => e.preventDefault()}
+							className="size-3.5 shrink-0 cursor-pointer accent-primary disabled:cursor-not-allowed disabled:opacity-40"
+						/>
+					);
+				} : undefined}
 				onPick={onPick}
 				searchTestid="model-search"
 				listTestid="model-list"
@@ -159,6 +189,17 @@ export function ModelMenuList({
 			)}
 			{footer && (
 				<div className={`px-2 pt-1.5 text-xs text-muted-foreground${items && startedShort ? "" : " mt-1 border-t"}`}>{footer}</div>
+			)}
+			{quickTicks?.reset && (
+				<div className={`flex justify-end px-2 pt-1.5 text-xs text-muted-foreground${footer ? "" : " mt-1 border-t"}`}>
+					<button
+						type="button"
+						data-testid="model-quick-reset"
+						onClick={quickTicks.reset}
+						onMouseDown={(e) => e.preventDefault()}
+						className="transition-colors hover:text-foreground"
+					>{s.modelQuickMenuReset}</button>
+				</div>
 			)}
 		</>
 	);

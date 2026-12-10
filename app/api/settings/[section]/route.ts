@@ -5,7 +5,7 @@
  * discipline, same as the per-chat and defaults routes); sections are
  * independent, so partial writes can never clobber each other.
  *
- *   section ∈ general | profile | chat | agent | appearance | graph | compaction | memory | models | dictation | modelShortlist
+ *   section ∈ general | profile | chat | agent | appearance | graph | compaction | memory | models | dictation | modelShortlist | modelQuickMenu
  *   Body: the complete desired section object. Parse + validate strictly
  *   (server/settings-body.ts): a bad shape/type is a 400 carrying the
  *   supported list where one exists. The chat and models sections
