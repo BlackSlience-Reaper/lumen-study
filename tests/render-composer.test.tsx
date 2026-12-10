@@ -14,16 +14,17 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Composer, enterAction } from "../components/composer.tsx";
 
 function render(
-	opts: { busy?: boolean; canSend?: boolean; placeholder?: string; nextProblem?: boolean } = {},
+	opts: { busy?: boolean; canSend?: boolean; hasContent?: boolean; value?: string; placeholder?: string; nextProblem?: boolean } = {},
 ) {
 	return renderToStaticMarkup(
 		<Composer
 			busy={opts.busy ?? false}
-			value=""
+			value={opts.value ?? ""}
 			onChange={() => {}}
 			onSend={() => {}}
 			onStop={() => {}}
 			canSend={opts.canSend ?? true}
+			{...(opts.hasContent !== undefined ? { hasContent: opts.hasContent } : {})}
 			{...(opts.placeholder ? { placeholder: opts.placeholder } : {})}
 			{...(opts.nextProblem ? { nextProblem: true, onNext: () => {} } : {})}
 		/>,
@@ -114,5 +115,14 @@ describe("enterAction", () => {
 	it("busy outranks the pause — steering and Stop keep their lanes", () => {
 		assert.equal(enterAction({ busy: true, canSend: false, nextProblem: true }), "stop");
 		assert.equal(enterAction({ busy: true, canSend: true, nextProblem: true }), "send");
+	});
+
+	it("busy stream with draft content while send is momentarily gated never stops (M6)", () => {
+		assert.equal(enterAction({ busy: true, canSend: false, hasContent: true }), "none");
+		assert.equal(enterAction({ busy: true, canSend: false, hasContent: false }), "stop");
+		const html = render({ busy: true, canSend: false, hasContent: true, value: "steer draft" });
+		assert.ok(html.includes('aria-label="Send"'), "keeps Send affordance while draft text is present");
+		assert.ok(!html.includes('aria-label="Stop"'), "never flips to Stop while draft text is present");
+		assert.ok(/aria-label="Send"[^>]*disabled|disabled[^>]*aria-label="Send"/.test(html), "Send button is disabled until sendAllowed recovers");
 	});
 });

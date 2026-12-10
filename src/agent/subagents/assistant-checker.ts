@@ -334,6 +334,14 @@ export function createAssistantChecker(deps: AssistantCheckerDeps): AssistantChe
 		);
 	}
 
+	/** Live in-process side corrections keyed by `${chatId}:${checkId}:${redoId}`.
+	 *  A persisted `"running"` state with no live entry here is a leftover from a
+	 *  previous crashed/exited process and must not block redo or dismiss (M11). */
+	const activeCorrections = new Set<string>();
+	const correctionKey = (chatId: string, checkId: string, redoId: string) => `${chatId}:${checkId}:${redoId}`;
+	const isCorrectionLive = (chatId: string, checkId: string, redo: AssistantRedo) =>
+		redo.correction?.state === "running" && activeCorrections.has(correctionKey(chatId, checkId, redo.id));
+
 	/** Add a redo to a check (or change one) and announce it. */
 	function saveRedo(chatId: string, checkId: string, redo: AssistantRedo): boolean {
 		const saved = deps.chatStore.updateAssistantChecks(chatId, (checks) => checks.map((check) => {
@@ -365,6 +373,8 @@ export function createAssistantChecker(deps: AssistantCheckerDeps): AssistantChe
 		const running = deps.isTurnRunning(chatId);
 		if (!running && hasUnresolvedQuestion(record.messages)) {
 			saveRedo(chatId, checkId, { ...base, via: "correction", correction: { state: "running" } });
+			const key = correctionKey(chatId, checkId, redoId);
+			activeCorrections.add(key);
 			const state = stateOf(chatId);
 			const previous = state.corrections ?? Promise.resolve();
 			const next = previous.then(() => runCorrection(chatId, checkId, redoId, findings, background));
@@ -383,79 +393,89 @@ export function createAssistantChecker(deps: AssistantCheckerDeps): AssistantChe
 	/** The side correction: the conversation's model rewrites the broken parts
 	 *  of the teacher's messages since the learner spoke, in place. */
 	async function runCorrection(chatId: string, checkId: string, redoId: string, findings: readonly AssistantFinding[], background: boolean): Promise<void> {
+		const key = correctionKey(chatId, checkId, redoId);
 		const learner = learnerComments(findings);
+		let terminalWritten = false;
 		const failed = (error: string) => {
+			terminalWritten = true;
 			const check = deps.chatStore.getChat(chatId)?.assistantChecks?.find((entry) => entry.id === checkId);
 			const redo = check && redosOf(check).find((entry) => entry.id === redoId);
 			if (redo) saveRedo(chatId, checkId, { ...redo, correction: { state: "failed", error } });
 		};
-		const resolved = await deps.correctionEngineFor(chatId, background);
-		if (!resolved.ok) { failed(`model unavailable: ${JSON.stringify(resolved.body)}`); return; }
-		const record = deps.chatStore.getChat(chatId);
-		const anchor = record?.assistantChecks?.find((entry) => entry.id === checkId)?.messageId;
-		if (!record || !anchor) return;
-		const since = new Set(messagesSinceLearner(record.messages).map((message) => message.id));
-		const { earlier } = serializeForAssistant(record.messages, since);
-		const prompt = [
-			`Earlier conversation (context only):\n\n${earlier || "(none)"}`,
-			`Your messages since the learner last spoke (the targets):\n\n${correctionTargetsText(record.messages) || "(none)"}`,
-			`${learner ? LEARNER_COMMENT_CORRECTION_HEADER : "Problems the teaching assistant found:"}\n\n${assistantRedoNoteText({ kind: record.kind, findings, when: "now" }).split("\n\n").slice(1).join("\n\n")}`,
-		].join("\n\n---\n\n");
-		const steps: CallUsage[] = [];
-		let submitted: TeacherCorrection;
 		try {
-			submitted = await correct({
-				prompt, engine: resolved.engine, modelId: resolved.modelId, chatId, foreground: !background,
-				validate: (proposed) => {
-					const current = deps.chatStore.getChat(chatId);
-					if (!current) return "The session is gone.";
-					const applied = applyCorrectionEdits(current.messages, proposed);
-					return applied.ok ? null : applied.problem;
-				},
-				onUsage: (usage) => steps.push(...usage),
+			const resolved = await deps.correctionEngineFor(chatId, background);
+			if (!resolved.ok) { failed(`model unavailable: ${JSON.stringify(resolved.body)}`); return; }
+			const record = deps.chatStore.getChat(chatId);
+			const anchor = record?.assistantChecks?.find((entry) => entry.id === checkId)?.messageId;
+			if (!record || !anchor) { terminalWritten = true; return; }
+			const since = new Set(messagesSinceLearner(record.messages).map((message) => message.id));
+			const { earlier } = serializeForAssistant(record.messages, since);
+			const prompt = [
+				`Earlier conversation (context only):\n\n${earlier || "(none)"}`,
+				`Your messages since the learner last spoke (the targets):\n\n${correctionTargetsText(record.messages) || "(none)"}`,
+				`${learner ? LEARNER_COMMENT_CORRECTION_HEADER : "Problems the teaching assistant found:"}\n\n${assistantRedoNoteText({ kind: record.kind, findings, when: "now" }).split("\n\n").slice(1).join("\n\n")}`,
+			].join("\n\n---\n\n");
+			const steps: CallUsage[] = [];
+			let submitted: TeacherCorrection;
+			try {
+				submitted = await correct({
+					prompt, engine: resolved.engine, modelId: resolved.modelId, chatId, foreground: !background,
+					validate: (proposed) => {
+						const current = deps.chatStore.getChat(chatId);
+						if (!current) return "The session is gone.";
+						const applied = applyCorrectionEdits(current.messages, proposed);
+						return applied.ok ? null : applied.problem;
+					},
+					onUsage: (usage) => steps.push(...usage),
+				});
+			} finally {
+				if (steps.length > 0 && resolved.usageAdmitted()) {
+					try {
+						deps.chatStore.appendTurnUsage(chatId, { id: `acu_${randomUUID()}`, kind: "assistant-correction", messageId: anchor, at: now(), model: resolved.modelId, steps });
+						emit("record-changed", { chatId });
+					} catch { /* the session was deleted */ }
+				}
+			}
+			const { edits, reason } = submitted;
+			if (edits.length === 0) {
+				// The teacher checked and found nothing wrong: not a failure.
+				terminalWritten = true;
+				const check = deps.chatStore.getChat(chatId)?.assistantChecks?.find((entry) => entry.id === checkId);
+				const redo = check && redosOf(check).find((entry) => entry.id === redoId);
+				if (redo) saveRedo(chatId, checkId, { ...redo, correction: { state: "unchanged", ...(reason ? { reason } : {}) } });
+				return;
+			}
+			// From here to the save nothing awaits, so no turn can start in between.
+			const fresh = deps.chatStore.getChat(chatId);
+			const check = fresh?.assistantChecks?.find((entry) => entry.id === checkId);
+			const redo = check && redosOf(check).find((entry) => entry.id === redoId);
+			if (!fresh || !check || !redo) { terminalWritten = true; return; }
+			if (deps.isTurnRunning(chatId) || !hasUnresolvedQuestion(fresh.messages)) {
+				// The question was answered meanwhile: the teacher is taking a turn
+				// (or will), so the redo goes as a note after all.
+				terminalWritten = true;
+				const note: AssistantRedo = { ...redo, via: "now", correction: undefined, steerId: assistantSteerId(checkId, redoId), content: assistantRedoNoteText({ kind: fresh.kind, findings, when: "now" }) };
+				if (saveRedo(chatId, checkId, note)) sendNote(chatId, checkId, note, check.failureKeys);
+				return;
+			}
+			const applied = applyCorrectionEdits(fresh.messages, edits);
+			if (!applied.ok) { failed(applied.problem); return; }
+			deps.chatStore.saveMessages(chatId, applied.messages);
+			emit("record-changed", { chatId });
+			terminalWritten = true;
+			saveRedo(chatId, checkId, {
+				...redo,
+				steerId: assistantSteerId(checkId, redoId),
+				content: assistantCorrectionNoteText(applied.edits, !!applied.optionsChanged, learner),
+				correction: { state: "done", edits: applied.edits, ...(applied.optionsChanged ? { optionsChanged: applied.optionsChanged } : {}), ...(reason ? { reason } : {}) },
 			});
 		} catch (error) {
 			console.error(`[chat ${chatId}] side correction failed:`, error);
 			failed(error instanceof Error ? error.message : String(error));
-			return;
 		} finally {
-			if (steps.length > 0 && resolved.usageAdmitted()) {
-				try {
-					deps.chatStore.appendTurnUsage(chatId, { id: `acu_${randomUUID()}`, kind: "assistant-correction", messageId: anchor, at: now(), model: resolved.modelId, steps });
-					emit("record-changed", { chatId });
-				} catch { /* the session was deleted */ }
-			}
+			activeCorrections.delete(key);
+			if (!terminalWritten) failed("side correction exited without completing");
 		}
-		const { edits, reason } = submitted;
-		if (edits.length === 0) {
-			// The teacher checked and found nothing wrong: not a failure.
-			const check = deps.chatStore.getChat(chatId)?.assistantChecks?.find((entry) => entry.id === checkId);
-			const redo = check && redosOf(check).find((entry) => entry.id === redoId);
-			if (redo) saveRedo(chatId, checkId, { ...redo, correction: { state: "unchanged", ...(reason ? { reason } : {}) } });
-			return;
-		}
-		// From here to the save nothing awaits, so no turn can start in between.
-		const fresh = deps.chatStore.getChat(chatId);
-		const check = fresh?.assistantChecks?.find((entry) => entry.id === checkId);
-		const redo = check && redosOf(check).find((entry) => entry.id === redoId);
-		if (!fresh || !check || !redo) return;
-		if (deps.isTurnRunning(chatId) || !hasUnresolvedQuestion(fresh.messages)) {
-			// The question was answered meanwhile: the teacher is taking a turn
-			// (or will), so the redo goes as a note after all.
-			const note: AssistantRedo = { ...redo, via: "now", correction: undefined, steerId: assistantSteerId(checkId, redoId), content: assistantRedoNoteText({ kind: fresh.kind, findings, when: "now" }) };
-			if (saveRedo(chatId, checkId, note)) sendNote(chatId, checkId, note, check.failureKeys);
-			return;
-		}
-		const applied = applyCorrectionEdits(fresh.messages, edits);
-		if (!applied.ok) { failed(applied.problem); return; }
-		deps.chatStore.saveMessages(chatId, applied.messages);
-		emit("record-changed", { chatId });
-		saveRedo(chatId, checkId, {
-			...redo,
-			steerId: assistantSteerId(checkId, redoId),
-			content: assistantCorrectionNoteText(applied.edits, !!applied.optionsChanged, learner),
-			correction: { state: "done", edits: applied.edits, ...(applied.optionsChanged ? { optionsChanged: applied.optionsChanged } : {}), ...(reason ? { reason } : {}) },
-		});
 	}
 
 	/** One review per session: run the request now (after `graceMs`), or merge
@@ -509,7 +529,18 @@ export function createAssistantChecker(deps: AssistantCheckerDeps): AssistantChe
 			const record = deps.chatStore.getChat(chatId);
 			if (!record) return null;
 			return (record.assistantChecks ?? []).flatMap((check) => {
-				const view = assistantCheckView(check, record.messages);
+				const redos = check.redos;
+				const normalized = redos?.some((redo) => redo.correction?.state === "running" && !isCorrectionLive(chatId, check.id, redo))
+					? {
+						...check,
+						redos: redos.map((redo) =>
+							redo.correction?.state === "running" && !isCorrectionLive(chatId, check.id, redo)
+								? { ...redo, correction: { state: "failed" as const, error: "interrupted before completing" } }
+								: redo,
+						),
+					}
+					: check;
+				const view = assistantCheckView(normalized, record.messages);
 				return view ? [view] : [];
 			});
 		},
@@ -518,7 +549,7 @@ export function createAssistantChecker(deps: AssistantCheckerDeps): AssistantChe
 			const check = record?.assistantChecks?.find((entry) => entry.id === checkId);
 			if (!record || !check || !check.findings[finding]) return "not_found";
 			const redo = redosOf(check).filter((entry) => entry.findings.includes(finding)).at(-1);
-			if (redo && ((redo.via === "now" && !redoDelivered(redo, record.messages)) || redo.correction?.state === "running")) return "busy";
+			if (redo && ((redo.via === "now" && !redoDelivered(redo, record.messages)) || isCorrectionLive(chatId, checkId, redo))) return "busy";
 			// A note still waiting for the next turn is withdrawn with its finding.
 			const withdrawn = redo?.via === "next-turn" && !redoDelivered(redo, record.messages) ? redo.id : undefined;
 			deps.chatStore.updateAssistantChecks(chatId, (checks) => checks.map((entry) => entry.id !== checkId ? entry : {
@@ -544,7 +575,7 @@ export function createAssistantChecker(deps: AssistantCheckerDeps): AssistantChe
 			const check = record?.assistantChecks?.find((entry) => entry.id === checkId);
 			if (!record || !check || !check.findings[finding] || check.findings[finding]!.dismissedAt) return "not_found";
 			const redo = redosOf(check).filter((entry) => entry.findings.includes(finding)).at(-1);
-			if (redo && ((redo.via === "now" && !redoDelivered(redo, record.messages)) || redo.correction?.state === "running")) return "busy";
+			if (redo && ((redo.via === "now" && !redoDelivered(redo, record.messages)) || isCorrectionLive(chatId, checkId, redo))) return "busy";
 			if (redo?.via === "next-turn" && !redoDelivered(redo, record.messages)) {
 				// Already waiting for the next turn: "now" replaces it, "next turn" again is a no-op.
 				if (when === "next-turn") return "ok";

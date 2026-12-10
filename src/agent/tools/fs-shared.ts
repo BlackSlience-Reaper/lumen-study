@@ -81,25 +81,41 @@ const SENSITIVE_HOME_PATHS = [
 	"AppData/Local/BraveSoftware",
 	"AppData/Local/Microsoft/Edge",
 	"AppData/Roaming/Mozilla",
+	// Upstream LearnHarness userData dirs: Lumen Study copies auth/credentials on
+	// first launch (electron/inherit-data.cjs) and leaves the originals behind.
+	"AppData/Roaming/LearnHarness",
+	"AppData/Roaming/LearnHarness-dev",
+	"Library/Application Support/LearnHarness",
+	"Library/Application Support/LearnHarness-dev",
+	".config/LearnHarness",
+	".config/LearnHarness-dev",
 ];
 
 /** Templates are deliberately included: their names do not guarantee safe contents. */
 const ENV_FILE = /^\.env(\..*)?$/i;
-const SUBSCRIPTION_FILES = ["chatgpt-credentials.json", "github-copilot-credentials.json", "xai-credentials.json"];
-// Match the actual writers in store/auth.ts and electron/{chatgpt,subscription-store}.cjs.
-const CREDENTIAL_TEMP = /^(?:\.auth\.json\.tmp-\d+|(?:chatgpt|github-copilot|xai)-credentials\.json\.[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.tmp)$/i;
+const SUBSCRIPTION_FILES = ["chatgpt-credentials.json", "github-copilot-credentials.json", "xai-credentials.json", "hub-session.json"];
+const CREDENTIAL_FILENAME = /^(?:[a-z0-9-]+-credentials\.json|hub-session\.json)$/i;
+// Match the actual writers in store/auth.ts and electron/{chatgpt,subscription-store,hub-auth}.cjs.
+const CREDENTIAL_TEMP = /^(?:\.auth\.json\.tmp-\d+|(?:[a-z0-9-]+-credentials\.json|hub-session\.json)\.[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.tmp)$/i;
 const ATOMIC_TEMP_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function credentialFiles(authFile: string): string[] {
 	return [authFile, ...SUBSCRIPTION_FILES.map((name) => path.join(/* turbopackIgnore: true */ path.dirname(authFile), name))];
 }
 
-function isCredentialTemp(absolute: string, directory: string, authBasename: string): boolean {
+function extraProtectedDirs(): string[] {
+	const raw = process.env.LH_PROTECTED_DIRS;
+	if (!raw) return [];
+	return raw.split(path.delimiter).map((dir) => dir.trim()).filter(Boolean);
+}
+
+function isCredentialSibling(absolute: string, directory: string, authBasename: string): boolean {
 	const file = comparisonPath(absolute);
 	if (path.relative(comparisonPath(directory), path.dirname(file)) !== "") return false;
 	const name = path.basename(file);
 	const prefix = `${authBasename}.tmp-`;
-	return CREDENTIAL_TEMP.test(name) ||
+	return CREDENTIAL_FILENAME.test(name) ||
+		CREDENTIAL_TEMP.test(name) ||
 		(name.toLowerCase().startsWith(prefix.toLowerCase()) && ATOMIC_TEMP_UUID.test(name.slice(prefix.length)));
 }
 
@@ -110,8 +126,9 @@ export function isSensitivePath(absolute: string, home: string = os.homedir(), a
 	const file = comparisonPath(absolute);
 	return ENV_FILE.test(path.basename(file)) ||
 		SENSITIVE_HOME_PATHS.some((p) => isWithin(file, path.join(home, p), true)) ||
+		extraProtectedDirs().some((dir) => isWithin(file, dir, true)) ||
 		credentialFiles(authFile).some((p) => isWithin(file, p)) ||
-		isCredentialTemp(file, path.dirname(authFile), path.basename(comparisonPath(authFile)));
+		isCredentialSibling(file, path.dirname(authFile), path.basename(comparisonPath(authFile)));
 }
 
 /** An unrelated inaccessible/broken protected root must not break ordinary
@@ -155,12 +172,12 @@ export function sensitiveHomeLocations(
  *  roots too: a sensitive directory or AUTH_FILE can itself be a symlink to
  *  a location outside home. Never read credential contents or app records. */
 function sourcePathCheck(home = os.homedir()): (absolute: string) => boolean {
-	const homeRoots = sensitiveHomeLocations(home).map(protectedRealPath);
+	const homeRoots = [...sensitiveHomeLocations(home), ...extraProtectedDirs()].map(protectedRealPath);
 	const files = credentialFiles(AUTH_FILE).map(protectedRealPath);
 	const credentialDir = protectedRealPath(path.dirname(AUTH_FILE));
 	return (absolute) => isSensitivePath(absolute, home) ||
 		homeRoots.some((p) => isWithin(absolute, p, true)) ||
-		files.some((p) => isWithin(absolute, p)) || isCredentialTemp(absolute, credentialDir, path.basename(comparisonPath(AUTH_FILE)));
+		files.some((p) => isWithin(absolute, p)) || isCredentialSibling(absolute, credentialDir, path.basename(comparisonPath(AUTH_FILE)));
 }
 
 function checkedSourcePath(absolute: string, denied: (absolute: string) => boolean): string {

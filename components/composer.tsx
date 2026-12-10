@@ -29,17 +29,22 @@ import { isInteractionScopeEligible } from "./plugin-input-focus";
 export function enterAction(state: {
 	busy: boolean;
 	canSend: boolean;
+	/** Whether the composer currently holds draft content (text, dictation,
+	 *  pasted images, or pending plugin input). Defaults to `canSend` for
+	 *  callers that do not distinguish draft content from send readiness. */
+	hasContent?: boolean;
 	/** The between-problems pause is live: practice session, nothing
 	 *  active, no turn/compaction in flight (the caller's fold). */
 	nextProblem?: boolean;
 }): "stop" | "send" | "next" | "none" {
 	// Composer steering (owner arc 2026-10-03): while a turn runs, typed
-	// text makes Enter a STEER (the queue-and-redirect send); Enter with
-	// an empty composer stays the stop shortcut. The button itself keeps
-	// the square — Stop stays one click away at all times.
-	if (state.busy) return state.canSend ? "send" : "stop";
+	// text makes Enter a STEER (or a no-op if sending is momentarily gated,
+	// never an accidental Stop — M6); Enter with an empty composer stays the
+	// stop shortcut.
+	const hasContent = state.hasContent ?? state.canSend;
+	if (state.busy) return hasContent ? (state.canSend ? "send" : "none") : "stop";
 	if (state.canSend) return "send";
-	if (state.nextProblem) return "next";
+	if (state.nextProblem && !hasContent) return "next";
 	return "none";
 }
 
@@ -90,7 +95,8 @@ export function ChatSessionComposer({
 }) {
 	const [draft, setDraft] = useState(value);
 	useLayoutEffect(() => { setDraft(value); }, [revision, value]);
-	const canSend = sendAllowed && (draft.trim().length > 0 || dictationActive || pendingInput || (images?.length ?? 0) > 0);
+	const hasContent = draft.trim().length > 0 || dictationActive || pendingInput || (images?.length ?? 0) > 0;
+	const canSend = sendAllowed && hasContent;
 	const applyDraft = useCallback((next: string) => {
 		setDraft(next);
 		onChange(next);
@@ -104,6 +110,7 @@ export function ChatSessionComposer({
 			onSend={onSend}
 			onStop={onStop}
 			canSend={canSend}
+			hasContent={hasContent}
 			autoFocus={autoFocus}
 			inputRef={inputRef}
 			onEscape={onEscape}
@@ -124,6 +131,7 @@ export function Composer({
 	onSend,
 	onStop,
 	canSend,
+	hasContent,
 	autoFocus,
 	inputRef,
 	onEscape,
@@ -144,6 +152,9 @@ export function Composer({
 	onSend: () => void;
 	onStop: () => void;
 	canSend: boolean;
+	/** Whether the composer holds unsent content (distinguishes "empty → Stop"
+	 *  from "has draft while send is momentarily gated → disabled Send", M6). */
+	hasContent?: boolean;
 	autoFocus?: boolean;
 	/** The page's handle to the textarea — the dictation-end focus (owner,
 	 *  2026-10-01): a run ending hands the cursor to the bare composer. */
@@ -180,8 +191,10 @@ export function Composer({
 	toolbarEnd?: ReactNode;
 }) {
 	const controller = useOptionalInteractionLayers();
+	const effectiveHasContent = hasContent ?? canSend;
+	const showStop = busy && !effectiveHasContent;
 	const act = () => {
-		const action = enterAction({ busy, canSend, nextProblem });
+		const action = enterAction({ busy, canSend, hasContent: effectiveHasContent, nextProblem });
 		if (action === "stop") onStop();
 		else if (action === "send") onSend();
 		else if (action === "next") onNext?.();
@@ -203,7 +216,7 @@ export function Composer({
 	 * app's correct-answer register (answered-card's success token).
 	 *
 	 * Stacked (Claude style) uses a smaller 32px square to sit in the toolbar. */
-	const sendButton = nextProblem && !busy && !canSend ? (
+	const sendButton = nextProblem && !busy && !effectiveHasContent && !canSend ? (
 		<button
 			type="submit"
 			data-testid="next-problem-button"
@@ -219,18 +232,18 @@ export function Composer({
 	) : (
 		<button
 			type="submit"
-			aria-label={busy && !canSend ? "Stop" : "Send"}
-			data-lh-primary={busy && !canSend ? undefined : ""}
-			disabled={!busy && !canSend}
+			aria-label={showStop ? "Stop" : "Send"}
+			data-lh-primary={showStop ? undefined : ""}
+			disabled={!showStop && !canSend}
 			className={cn(
 				"flex shrink-0 items-center justify-center transition-colors",
 				stacked ? "size-8 rounded-lg" : "size-10 rounded-[10px]",
-				busy && !canSend
+				showStop
 					? "bg-secondary text-foreground hover:bg-accent"
 					: "bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-40",
 			)}
 		>
-			{busy && !canSend ? <SquareIcon className="size-4" /> : <CornerDownLeftIcon className={stacked ? "size-4" : "size-5"} />}
+			{showStop ? <SquareIcon className="size-4" /> : <CornerDownLeftIcon className={stacked ? "size-4" : "size-5"} />}
 		</button>
 	);
 	return (
@@ -270,7 +283,7 @@ export function Composer({
 						// across every input in the app (thinking field, answers).
 						if (e.key === "Enter" && (e.metaKey || e.ctrlKey || !e.shiftKey)) {
 							e.preventDefault();
-							act();
+							if (!e.repeat) act();
 						}
 					}}
 					placeholder={placeholder}

@@ -1047,15 +1047,27 @@ export function GraphView({
 				}
 			});
 	}, []);
+	const renderSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	useEffect(() => {
 		if (!userTouched.current) return; // mount-run / server-apply: no save
 		if (!serverLoaded.current) {
 			savePending.current = true; // hold until the GET settles
 			return;
 		}
-		const id = setTimeout(() => saveToServer(settings), 400);
-		return () => clearTimeout(id);
+		if (renderSaveTimerRef.current) clearTimeout(renderSaveTimerRef.current);
+		renderSaveTimerRef.current = setTimeout(() => {
+			renderSaveTimerRef.current = null;
+			saveToServer(settingsRef.current);
+		}, 400);
 	}, [settings]);
+	// Flush any pending debounced render-settings save on unmount (L13).
+	useEffect(() => () => {
+		if (renderSaveTimerRef.current) {
+			clearTimeout(renderSaveTimerRef.current);
+			renderSaveTimerRef.current = null;
+			saveToServer(settingsRef.current);
+		}
+	}, []);
 
 	// The renderer instance lives across snapshot refetches and settings
 	// changes (its camera is never reset by either); `posRef` carries the
@@ -1401,9 +1413,13 @@ export function GraphView({
 					setCtxNode(null);
 					persistCamera(t);
 				},
-				// Live physics settled: persist the new rest state. Fire-and-
-				// forget — the next snapshot fetch carries the ledger anyway.
+				// Live physics settled: persist the new rest state and keep posRef
+				// current so any subsequent setData does not snap back to stale
+				// snapshot coordinates (M7).
 				onCommit: (positions) => {
+					const map = posRef.current ?? new Map<string, { x: number; y: number }>();
+					for (const [id, pos] of Object.entries(positions)) map.set(id, { x: pos.x, y: pos.y });
+					posRef.current = map;
 					void projectFetch(projectId, "/api/graph/positions", {
 						method: "PUT",
 						headers: { "Content-Type": "application/json" },
@@ -1427,16 +1443,17 @@ export function GraphView({
 					// best-effort
 				}
 			}
+			// Flush any pending drag commit before tearing down the canvas (L13).
+			renderer.flushCommit();
 			renderer.destroy();
 		};
 	}, [isEmpty]);
 
-	// Feed #1 — data: positions + edges + clusters + resolved colors. Runs
-	// after the layout effect (same commit, declaration order) and after
-	// the construct effect, so the renderer exists and positions are fresh.
-	// Palette changes (including same-mode theme switches and overrides)
-	// must refresh the canvas's captured paint, not just DOM CSS. The
-	// provider applies tokens in a layout effect before this passive feed.
+	// Feed #1 — data: positions + edges + clusters + initial paint. Does NOT
+	// depend on theme/colors so palette updates or settings saves never reset
+	// node positions or cancel an active drag (M7).
+	const resolvedModeRef = useRef(resolvedMode);
+	resolvedModeRef.current = resolvedMode;
 	useEffect(() => {
 		const renderer = rendererRef.current;
 		const positions = posRef.current;
@@ -1457,12 +1474,30 @@ export function GraphView({
 				edge: tokenHex("--muted-foreground"),
 				label: tokenHex("--muted-foreground"),
 				hoverText: tokenHex("--foreground"),
-				clusterLightness: CLUSTER_LIGHTNESS[resolvedMode],
+				clusterLightness: CLUSTER_LIGHTNESS[resolvedModeRef.current],
 			},
 			// Match the app typography (Geist via the body's stack).
 			fontFamily: getComputedStyle(document.body).fontFamily,
 		});
-	}, [snapshot, isEmpty, resolvedMode, colors]);
+	}, [snapshot, isEmpty]);
+
+	// Feed #1b — palette & typography: paint-only update when appearance
+	// changes (including same-mode theme switches and overrides). The
+	// provider applies tokens in a layout effect before this passive feed.
+	useEffect(() => {
+		const renderer = rendererRef.current;
+		if (!renderer || isEmpty) return;
+		renderer.setColors(
+			{
+				node: tokenHex(NODE_COLOR_TOKEN),
+				edge: tokenHex("--muted-foreground"),
+				label: tokenHex("--muted-foreground"),
+				hoverText: tokenHex("--foreground"),
+				clusterLightness: CLUSTER_LIGHTNESS[resolvedMode],
+			},
+			getComputedStyle(document.body).fontFamily,
+		);
+	}, [isEmpty, resolvedMode, colors]);
 
 	// Feed #2 — settings: just marks the frame dirty. No rebuild, no
 	// re-layout, no camera touch (the whole point of the new renderer).

@@ -7,7 +7,7 @@ import { AppearanceProvider, useAppearance } from "../components/settings/appear
 import { InteractionLayersProvider } from "../components/interaction-layers.tsx";
 import { ServerEventsProvider } from "../components/server-events.tsx";
 import { GraphView } from "../components/graph-view.tsx";
-import { GraphCanvasRenderer, type CanvasData } from "../components/graph-canvas.ts";
+import { GraphCanvasRenderer, type CanvasColors, type CanvasData } from "../components/graph-canvas.ts";
 
 (globalThis as Record<string, unknown>).React = React;
 
@@ -54,9 +54,10 @@ it("same-mode override changes feed new paint to the mounted graph without refet
 			},
 		};
 	} });
-	const feeds: CanvasData[] = [], renderers: GraphCanvasRenderer[] = [];
+	const feeds: CanvasData[] = [], colorUpdates: CanvasColors[] = [], renderers: GraphCanvasRenderer[] = [];
 	t.mock.method(GraphCanvasRenderer.prototype, "setData", function (this: GraphCanvasRenderer, data: CanvasData) { feeds.push(data); renderers.push(this); });
-	for (const method of ["setSettings", "setVisible", "setRegionTuning", "setPhysicsTuning"] as const) t.mock.method(GraphCanvasRenderer.prototype, method, () => {});
+	t.mock.method(GraphCanvasRenderer.prototype, "setColors", function (this: GraphCanvasRenderer, nextColors: CanvasColors) { colorUpdates.push(nextColors); renderers.push(this); });
+	for (const method of ["setSettings", "setVisible", "setRegionTuning", "setPhysicsTuning", "flushCommit"] as const) t.mock.method(GraphCanvasRenderer.prototype, method, () => {});
 	const { createRoot } = await import("react-dom/client");
 	const root = createRoot(document.getElementById("root")!);
 	let live!: ReturnType<typeof useAppearance>;
@@ -70,15 +71,18 @@ it("same-mode override changes feed new paint to the mounted graph without refet
 		));
 		assert.ok(feeds.length > 0, "real GraphView reaches its canvas feed");
 		assert.equal(feeds.at(-1)!.colors.label, dark.colors.textMuted);
-		const count = feeds.length;
+		const dataFeedCount = feeds.length;
+		const colorCount = colorUpdates.length;
 		await act(async () => live.onAppearanceChange({ theme: dark.id, colors: { text: "#abcdef", textMuted: "#fedcba" } }));
 		assert.equal(live.resolvedMode, "dark");
-		assert.ok(feeds.length > count, "a same-mode palette change refreshes captured canvas paint");
-		assert.equal(feeds.at(-1)!.colors.node, "#abcdef");
-		assert.equal(feeds.at(-1)!.colors.edge, "#fedcba");
+		assert.equal(feeds.length, dataFeedCount, "palette change must NOT re-run setData and reset drag positions (M7)");
+		assert.ok(colorUpdates.length > colorCount, "a same-mode palette change refreshes captured canvas paint via setColors");
+		assert.equal(colorUpdates.at(-1)!.node, "#abcdef");
+		assert.equal(colorUpdates.at(-1)!.edge, "#fedcba");
 		await act(async () => live.onAppearanceChange({ theme: dark.id, colors: { text: "#123456", textMuted: "#654321" } }));
-		assert.equal(feeds.at(-1)!.colors.hoverText, "#123456");
-		assert.equal(feeds.at(-1)!.colors.label, "#654321");
+		assert.equal(feeds.length, dataFeedCount, "subsequent palette changes still avoid setData");
+		assert.equal(colorUpdates.at(-1)!.hoverText, "#123456");
+		assert.equal(colorUpdates.at(-1)!.label, "#654321");
 		assert.equal(new Set(renderers).size, 1, "palette changes preserve the renderer/camera instance");
 		assert.equal(graphReads, 1, "no snapshot event is needed to refresh the palette");
 	} finally {

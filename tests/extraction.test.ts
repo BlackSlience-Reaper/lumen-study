@@ -2483,6 +2483,28 @@ describe("chain simplification (the merger's maintenance pass, owner 2026-09-30 
 		assert.deepEqual(kept.map((c) => c.id).sort(), ["arg_1", "arg_2", "arg_3"]);
 	});
 
+	it("preserves non-redundant arguments whose premises are merely a subset of a kept chain's ancestors (M1)", () => {
+		// [A,B]⇒X and [X,C]⇒Y do NOT make [A,B]⇒Y or [A,C]⇒Y redundant:
+		// neither {A,B} nor {A,C} forward-derives {X,C}.
+		const kept1 = simplifyChains([
+			chain("arg_1", ["n_a", "n_b"], "n_x", "2026-09-30T01:00:00.000Z"),
+			chain("arg_2", ["n_x", "n_c"], "n_y", "2026-09-30T02:00:00.000Z"),
+			chain("arg_3", ["n_a", "n_b"], "n_y", "2026-09-30T03:00:00.000Z"),
+			chain("arg_4", ["n_a", "n_c"], "n_y", "2026-09-30T04:00:00.000Z"),
+		]);
+		assert.deepEqual(kept1.map((c) => c.id).sort(), ["arg_1", "arg_2", "arg_3", "arg_4"]);
+
+		// Two independent routes to X ([A,B]⇒X, [D,E]⇒X) plus [X,C]⇒Y must not
+		// drop [A,D]⇒Y even though both A and D are ancestors of X.
+		const kept2 = simplifyChains([
+			chain("arg_1", ["n_a", "n_b"], "n_x", "2026-09-30T01:00:00.000Z"),
+			chain("arg_2", ["n_d", "n_e"], "n_x", "2026-09-30T02:00:00.000Z"),
+			chain("arg_3", ["n_x", "n_c"], "n_y", "2026-09-30T03:00:00.000Z"),
+			chain("arg_4", ["n_a", "n_d"], "n_y", "2026-09-30T04:00:00.000Z"),
+		]);
+		assert.deepEqual(kept2.map((c) => c.id).sort(), ["arg_1", "arg_2", "arg_3", "arg_4"]);
+	});
+
 	it("same-key provenance lines drop TOGETHER (a key is kept or dropped as a whole)", () => {
 		const kept = simplifyChains([
 			chain("arg_1", ["n_a"], "n_z", "2026-09-30T01:00:00.000Z"),
