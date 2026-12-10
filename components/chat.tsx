@@ -46,6 +46,7 @@ import { assistantCheckAnchors, assistantSendText, emptyDockSelection, type Assi
 import { ChatSessionComposer } from "@/components/composer";
 import { useEnterSubmits } from "@/components/enter-submits";
 import { blurAfterPointerClick } from "@/components/focus-hygiene";
+import { ReadingWidthToggle } from "@/components/reading-width-toggle";
 import { dockStateKey } from "@/components/dock-state-key";
 import { clearOpeningPrompt, readOpeningImages, readOpeningPromptEntry, stashOpeningPrompt, OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
 import { useDraftImages } from "@/components/draft-images";
@@ -2463,6 +2464,7 @@ ${draft}` : item.text);
 					) : (
 						<PhaseChip phase={phases.at(-1) ?? "probe"} />
 					)}
+					<ReadingWidthToggle />
 					<PluginSessionTopBarActions readContext={actionContext} captureContext={captureActionContext} refreshRef={refreshPluginActions} />
 				</TopBar>
 

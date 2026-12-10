@@ -120,7 +120,7 @@ it("a server palette refresh cannot overwrite newer live colors or mode; width r
 		assert.equal(document.documentElement.classList.contains("light"), true);
 		assert.equal(document.documentElement.style.getPropertyValue("--foreground"), "#123456");
 		assert.equal(document.documentElement.style.getPropertyValue("--lh-transcript-max"), "48rem");
-		await act(async () => live.onAppearanceChange({ theme: light.id }));
+		await act(async () => live.onAppearanceChange({ theme: light.id, transcriptMaxWidth: null }));
 		assert.equal(document.documentElement.style.getPropertyValue("--foreground"), light.colors.text);
 		assert.equal(document.documentElement.style.getPropertyValue("--lh-transcript-max"), "");
 	} finally {

@@ -18,16 +18,25 @@ import { InteractionLayersProvider } from "../components/interaction-layers.tsx"
 
 (globalThis as Record<string, unknown>).React = React;
 
-it("factory: transcript width Full (absent), adaptive question layout ON", () => {
-	assert.equal(FACTORY_SETTINGS.appearance.transcriptMaxWidth, null);
+it("factory: transcript width 54rem (absent), Full is null; adaptive question layout ON", () => {
+	// Finals-week plan #4 (2026-12-11): the reading column is the default.
+	assert.equal(FACTORY_SETTINGS.appearance.transcriptMaxWidth, 54);
 	assert.equal(FACTORY_SETTINGS.appearance.adaptiveQuestions, true);
 	for (const appearance of [undefined, {}, { proseFontSize: 20 }]) {
 		const resolved = resolveSettings({ version: 1, appearance }).appearance;
-		assert.equal(resolved.transcriptMaxWidth, null);
+		assert.equal(resolved.transcriptMaxWidth, 54);
 		assert.equal(resolved.adaptiveQuestions, true);
-		assert.equal(resolveAppearance(appearance).transcriptMaxWidth, null);
+		assert.equal(resolveAppearance(appearance).transcriptMaxWidth, 54);
 		assert.equal(resolveAppearance(appearance).adaptiveQuestions, true);
 	}
+	// A chosen Full survives parse, sanitize and resolve as null.
+	const parsed = parseAppearanceSettingsBody({ transcriptMaxWidth: null });
+	assert.ok(parsed.ok);
+	assert.deepEqual(parsed.settings, { transcriptMaxWidth: null });
+	const record = sanitizeUserSettings({ version: 1, appearance: { transcriptMaxWidth: null } });
+	assert.deepEqual(record?.appearance, { transcriptMaxWidth: null });
+	assert.equal(resolveSettings(record).appearance.transcriptMaxWidth, null);
+	assert.equal(resolveAppearance({ transcriptMaxWidth: null }).transcriptMaxWidth, null);
 });
 
 it("valid widths: even rem steps 46-120; writes round-trip through parse, sanitize and resolve", () => {
@@ -44,14 +53,14 @@ it("valid widths: even rem steps 46-120; writes round-trip through parse, saniti
 	}
 });
 
-it("invalid widths/toggles are rejected on save and dropped on read (= Full / on)", () => {
-	for (const value of [44, 47, 122, 64.5, 0, -46, null, "80", "Full", [], {}, Number.NaN, Infinity]) {
+it("invalid widths/toggles are rejected on save and dropped on read (= the default / on)", () => {
+	for (const value of [44, 47, 122, 64.5, 0, -46, "80", "Full", [], {}, Number.NaN, Infinity]) {
 		assert.equal(isTranscriptMaxWidth(value), false, String(value));
 		const parsed = parseAppearanceSettingsBody({ transcriptMaxWidth: value });
 		assert.equal(parsed.ok, false, JSON.stringify(value));
 		const record = sanitizeUserSettings({ version: 1, appearance: { transcriptMaxWidth: value, proseFontSize: 20 } });
 		assert.deepEqual(record?.appearance, { proseFontSize: 20 });
-		assert.equal(resolveSettings(record).appearance.transcriptMaxWidth, null);
+		assert.equal(resolveSettings(record).appearance.transcriptMaxWidth, 54);
 	}
 	for (const value of [null, "true", 0, 1]) {
 		assert.equal(parseAppearanceSettingsBody({ adaptiveQuestions: value }).ok, false, JSON.stringify(value));
@@ -61,12 +70,12 @@ it("invalid widths/toggles are rejected on save and dropped on read (= Full / on
 });
 
 it("the appearance mapping sets the transcript variable only when capped", () => {
-	const full = appearanceVars(resolveAppearance(undefined), DEFAULT_THEME);
+	const full = appearanceVars(resolveAppearance({ transcriptMaxWidth: null }), DEFAULT_THEME);
 	assert.equal("--lh-transcript-max" in full, false);
 	const capped = appearanceVars(resolveAppearance({ transcriptMaxWidth: 64 }), DEFAULT_THEME);
 	assert.deepEqual(capped, { ...full, "--lh-transcript-max": "64rem" });
 	// The adaptive toggle is behavior, not a stylesheet variable.
-	assert.deepEqual(appearanceVars(resolveAppearance({ adaptiveQuestions: false }), DEFAULT_THEME), full);
+	assert.deepEqual(appearanceVars(resolveAppearance({ transcriptMaxWidth: null, adaptiveQuestions: false }), DEFAULT_THEME), full);
 });
 
 it("the transcript column reads the variable; unset leaves today's full-bleed column", () => {
@@ -95,7 +104,7 @@ it("labels: px at 16px per rem, or Full", () => {
 	assert.equal(transcriptWidthLabel(120), "1920px");
 });
 
-it("Appearance rows: the slider commits on release (Full = absent) and the toggle writes adaptiveQuestions", async () => {
+it("Appearance rows: the slider commits on release (Full = null) and the toggle writes adaptiveQuestions", async () => {
 	const dom = parseHTML(`<!doctype html><html><body><div id="root"></div></body></html>`);
 	const { document } = dom;
 	const previous = new Map<string, PropertyDescriptor | undefined>();
@@ -129,13 +138,13 @@ it("Appearance rows: the slider commits on release (Full = absent) and the toggl
 		assert.equal(slider().getAttribute("min"), "46");
 		assert.equal(slider().getAttribute("max"), "122", "one step past 120rem is Full");
 		assert.equal(slider().getAttribute("step"), "2");
-		assert.equal(label(), "Full");
+		assert.equal(label(), "864px", "absent = the 54rem default");
 		await release(64);
 		assert.deepEqual(writes.at(-1), { proseFontSize: 20, transcriptMaxWidth: 64 });
 		assert.equal(document.documentElement.style.getPropertyValue("--lh-transcript-max"), "64rem");
 		assert.equal(label(), "1024px");
 		await release(122);
-		assert.equal("transcriptMaxWidth" in JSON.parse(JSON.stringify(writes.at(-1))), false, "Full is absence");
+		assert.equal(JSON.parse(JSON.stringify(writes.at(-1))).transcriptMaxWidth, null, "Full is null");
 		assert.equal(document.documentElement.style.getPropertyValue("--lh-transcript-max"), "", "the stale cap is removed");
 		assert.equal(label(), "Full");
 		assert.equal(toggle().getAttribute("aria-checked"), "true");
@@ -149,4 +158,12 @@ it("Appearance rows: the slider commits on release (Full = absent) and the toggl
 			else delete globals[key];
 		}
 	}
+});
+
+it("the top bar's reading width switch: capped → Full, Full → the remembered width, else the default", async () => {
+	const { nextReadingWidth } = await import("../components/reading-width-toggle.tsx");
+	assert.equal(nextReadingWidth(54, null), null);
+	assert.equal(nextReadingWidth(80, 54), null);
+	assert.equal(nextReadingWidth(null, 80), 80);
+	assert.equal(nextReadingWidth(null, null), 54);
 });

@@ -56,7 +56,8 @@ export function resolveAppearance(delta: AppearanceSettings | undefined) {
 		proseFontSize: delta?.proseFontSize ?? f.proseFontSize,
 		codeLigatures: delta?.codeLigatures ?? f.codeLigatures,
 		compactSessionList: delta?.compactSessionList ?? f.compactSessionList,
-		transcriptMaxWidth: delta?.transcriptMaxWidth ?? f.transcriptMaxWidth,
+		// null (Full) is a choice; only absence takes the factory width.
+		transcriptMaxWidth: delta?.transcriptMaxWidth === undefined ? f.transcriptMaxWidth : delta.transcriptMaxWidth,
 		adaptiveQuestions: delta?.adaptiveQuestions ?? f.adaptiveQuestions,
 		mdRendering: {
 			headingWeight: delta?.mdRendering?.headingWeight ?? f.mdRendering.headingWeight,

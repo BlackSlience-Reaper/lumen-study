@@ -103,17 +103,18 @@ html.lh-style-claude :is(.tracking-wide, .tracking-wider, .tracking-widest) {
 }
 
 /* Claude's reading text (2026-12-06): a softer off-white than the page's
-   pure text ink (about #e9e7df on Claude Dark), bold by weight (600) in the
-   same tone rather than a brighter ink, and quieter table rules. Mixing
-   toward the background keeps the step right on light themes and on any
-   theme or Appearance color override. */
+   pure text ink (about #e9e7df on Claude Dark), and quieter table rules.
+   Mixing toward the background keeps the step right on light themes and on
+   any theme or Appearance color override. Bold is the full strong ink at
+   700 (finals-week plan #4, 2026-12-11): at 600 in the softened tone,
+   Chinese bold barely stood out from the text around it. */
 html.lh-style-claude .lh-prose {
 	color: color-mix(in oklab, var(--foreground) 93%, var(--background));
 }
 
 html.lh-style-claude .lh-prose :where(strong, b) {
-	color: color-mix(in oklab, var(--lh-ink-strong) 93%, var(--background));
-	font-weight: 600;
+	color: var(--lh-ink-strong);
+	font-weight: 700;
 }
 
 html.lh-style-claude .lh-prose :where(em, i) {

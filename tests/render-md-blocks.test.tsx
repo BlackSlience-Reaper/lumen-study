@@ -301,19 +301,16 @@ describe("mermaid expand — the context seam", () => {
 });
 
 describe("md-blocks — key-idea callouts (GitHub alerts, owner round 2026-10-07)", () => {
-	it("an [!IMPORTANT] callout renders as the sharp white-outline box, marker never leaks", () => {
+	it("an [!IMPORTANT] callout renders as the left-rule callout, marker never leaks", () => {
 		const html = render("> [!IMPORTANT]\n> ALL X is done through Y.");
 		assert.ok(html.includes('data-testid="md-callout"'), "the callout box mounts");
 		assert.ok(html.includes('data-alert-kind="important"'), "the kind is recorded");
 		assert.match(html, /ALL X is done through Y\./, "the prose survives");
 		assert.ok(!html.includes("[!IMPORTANT]"), "the marker line never leaks as text");
-		// The owner's minimal law: sharp corners (no rounded), white stroke
-		// (the strong line ink — white in dark), no background, no label, no
-		// icon — and the box hugs its text.
-		assert.match(html, /border-line-strong/, "strong-ink stroke");
-		assert.match(html, /w-fit/, "width: fit-content — the hug");
+		// Finals-week plan #4 (2026-12-11): a quiet left rule over a faint
+		// tint (globals.css .lh-callout); still sharp, no label, no icon.
+		assert.match(html, /class="lh-callout/, "the callout class");
 		assert.ok(!html.includes("rounded"), "sharp corners — no rounding anywhere");
-		assert.ok(!html.includes("bg-card") && !html.includes("bg-background"), "transparent — no background");
 	});
 
 	it("all five GitHub markers box identically — one device, one meaning", () => {
@@ -358,12 +355,11 @@ describe("parseAlertMarker (pure)", () => {
 });
 
 describe("md-blocks — the restored plain blockquote (owner round, 2026-10-07)", () => {
-	it("a plain quote carries Streamdown's own styling (the override displaced it)", () => {
+	it("a plain quote carries its own styling (the override displaced Streamdown's)", () => {
 		const html = renderToStaticMarkup(
 			<MessageResponse mode="static">{"Before.\n\n> An ordinary quote.\n\nAfter."}</MessageResponse>,
 		);
-		assert.ok(html.includes("border-l-4"), "the left border is back");
-		assert.ok(html.includes("text-muted-foreground italic"), "muted italic — the quote register");
+		assert.ok(html.includes('class="lh-quote"'), "the quote's own look (globals.css .lh-quote)");
 		assert.ok(!html.includes("md-callout"), "a plain quote is not a callout box");
 	});
 });

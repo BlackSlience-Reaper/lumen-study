@@ -421,22 +421,25 @@ export function parseAlertMarker(children: ReactNode): ParsedAlert | null {
 	return { kind, children: restChildren };
 }
 
-/** The key-idea callout (owner rulings, 2026-10-07): SHARP corners, a white
- *  stroke, NO background, NO label, NO icon — just the outline. The box
- *  hugs its text (width: fit-content, capped at the column) instead of
- *  stretching full-width into empty space. */
+/** The key-idea callout (owner rulings, 2026-10-07: sharp corners, no
+ *  label, no icon). Since the finals-week plan #4 (2026-12-11) it is a
+ *  quiet left rule over a faint tint instead of an outline, so key points
+ *  stand apart from the paragraphs around them: the accent for
+ *  [!IMPORTANT] / [!NOTE] / [!TIP], the warning hue for the pitfalls
+ *  ([!WARNING] / [!CAUTION]). The look lives in globals.css (.lh-callout). */
 export function MarkdownBlockquote(props: ComponentProps<"blockquote"> & ExtraProps) {
 	const { children, node, ...rest } = props;
 	const alert = parseAlertMarker(children);
 	if (!alert) {
-		// Plain quote — Streamdown's own styling, restored by hand: overriding
-		// `blockquote` displaced its styled component (the classes below are
-		// its verbatim defaults), and bare <blockquote> rendered unstyled
-		// (owner report, 2026-10-07).
+		// Plain quote: overriding `blockquote` displaced Streamdown's styled
+		// component, and bare <blockquote> rendered unstyled (owner report,
+		// 2026-10-07). Its look (globals.css .lh-quote) is the callout's
+		// quieter sibling since the finals-week plan #4: a soft left rule and
+		// tint, upright text.
 		return (
 			<blockquote
 				{...rest}
-				className="my-4 border-l-4 border-muted-foreground/30 pl-4 text-muted-foreground italic"
+				className="lh-quote"
 				data-streamdown="blockquote"
 			>
 				{children}
@@ -447,7 +450,7 @@ export function MarkdownBlockquote(props: ComponentProps<"blockquote"> & ExtraPr
 		<div
 			data-testid="md-callout"
 			data-alert-kind={alert.kind}
-			className="my-4 w-fit max-w-full border border-line-strong px-4 py-3 [&> :first-child]:mt-0 [&> :last-child]:mb-0"
+			className="lh-callout [&> :first-child]:mt-0 [&> :last-child]:mb-0"
 		>
 			{alert.children}
 		</div>

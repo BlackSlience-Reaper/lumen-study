@@ -249,7 +249,8 @@ export function resolveSettings(record: UserSettings | null): EffectiveSettings 
 			proseFontSize: appearance.proseFontSize ?? factoryAppearance.proseFontSize,
 			codeLigatures: appearance.codeLigatures ?? factoryAppearance.codeLigatures,
 			compactSessionList: appearance.compactSessionList ?? factoryAppearance.compactSessionList,
-			transcriptMaxWidth: appearance.transcriptMaxWidth ?? factoryAppearance.transcriptMaxWidth,
+			// null (Full) is a choice; only absence takes the factory width.
+			transcriptMaxWidth: appearance.transcriptMaxWidth === undefined ? factoryAppearance.transcriptMaxWidth : appearance.transcriptMaxWidth,
 			adaptiveQuestions: appearance.adaptiveQuestions ?? factoryAppearance.adaptiveQuestions,
 			mdRendering: {
 				headingWeight: md.headingWeight ?? factoryMd.headingWeight,
