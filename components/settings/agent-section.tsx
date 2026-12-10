@@ -262,7 +262,7 @@ interface SegmentInfo {
 }
 
 /** Intake and ask are optional so a response from before those agents existed still renders. */
-type PromptView = Record<"teacher" | "prober" | "practice", SegmentInfo[]> & { intake?: SegmentInfo[]; ask?: SegmentInfo[] };
+type PromptView = Record<"teacher" | "prober" | "practice", SegmentInfo[]> & { intake?: SegmentInfo[]; ask?: SegmentInfo[]; auto?: SegmentInfo[] };
 type PromptRow = SegmentInfo & { usageHint?: string; usedBy?: string[] };
 
 /** Compose: one tool toggled, the rest of the section carried verbatim.
@@ -448,6 +448,7 @@ export function sectionedSegments(view: PromptView): PromptSection[] {
 		{ id: "practice", label: "Practice" },
 		{ id: "intake", label: "Intake" },
 		{ id: "ask", label: "Ask" },
+		{ id: "auto", label: "Auto" },
 	] as const;
 	const segmentsOf = (id: (typeof agents)[number]["id"]): SegmentInfo[] => view[id] ?? [];
 	const shared = new Map<string, SegmentInfo>();
@@ -690,7 +691,7 @@ export function AgentSection({
 				// Only the acknowledged version changes; don't clear/dim the list
 				// while its ordinary canonical refresh catches up.
 				const update = (segments: SegmentInfo[]) => segments.map(s => s.path === path ? { ...s, enabled: on } : s);
-				setPrompts(view => view && { teacher: update(view.teacher), prober: update(view.prober), practice: update(view.practice), ...(view.intake ? { intake: update(view.intake) } : {}), ...(view.ask ? { ask: update(view.ask) } : {}) });
+				setPrompts(view => view && { teacher: update(view.teacher), prober: update(view.prober), practice: update(view.practice), ...(view.intake ? { intake: update(view.intake) } : {}), ...(view.ask ? { ask: update(view.ask) } : {}), ...(view.auto ? { auto: update(view.auto) } : {}) });
 			} else setSwitchError(path);
 			switchingPrompt.current = false;
 			void readPrompts(saved);

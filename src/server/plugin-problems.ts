@@ -4,11 +4,12 @@ import { clonePluginQuestionJson, freezePluginQuestionValue, samePluginQuestionO
 import { preparePluginProblemSubmissionImages } from "../core/plugin-submissions.ts";
 import { validatePluginProblemSubmission, readPluginProblemSubmission, type PluginProblemSnapshot, type PluginProblemProcessingOutcome, type PluginProblemSubmission } from "../core/plugin-problems.ts";
 import type { PluginProblemResolution } from "./plugin-host.ts";
+import { effectiveKindOf } from "../core/auto-mode.ts";
 
 export type ProblemTypeResolver = (pluginId: string, typeId: string, contractVersion: number) => PluginProblemResolution;
 export function requirePluginProblemTarget(record: { kind?: string; messages: readonly LhMessage[] }, input: Pick<PluginProblemSubmissionInput, "problemId" | "occurrence">): PluginProblemSnapshot {
   const active = activeProblemOf(record.messages), occurrence = activeProblemOccurrenceOf(record.messages);
-  if (record.kind !== "practice" || !active?.pluginProblem || active.pluginProblem.problemId !== input.problemId || !occurrence || !samePluginQuestionOccurrence(occurrence, input.occurrence))
+  if (effectiveKindOf(record) !== "practice" || !active?.pluginProblem || active.pluginProblem.problemId !== input.problemId || !occurrence || !samePluginQuestionOccurrence(occurrence, input.occurrence))
     throw new ChatInputError("This problem is no longer active. Sync the saved session before trying again.");
   return active.pluginProblem;
 }

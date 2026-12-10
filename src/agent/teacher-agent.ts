@@ -13,7 +13,7 @@ import {
 import { CUSTOM_PROVIDER } from "../core/auth-keys.ts";
 import { PATHS } from "../../config.ts";
 import { APP_IDENTITY, piEngineFor, type PiEngine } from "./models.ts";
-import { effectivePromptSegments, readVerifyFlowBase } from "./prompt-segments.ts";
+import { effectivePromptSegments, listSourceSegments, readVerifyFlowBase } from "./prompt-segments.ts";
 import {
 	askUserQuestionTool,
 	createProberTools,
@@ -25,6 +25,10 @@ import {
 import { practiceTools, createPracticeGate, type PracticeGate, type PracticeToolContext } from "./tools/practice.ts";
 import { intakeTools, type IntakeToolContext } from "./tools/intake.ts";
 import { askTools, type AskToolContext } from "./tools/ask.ts";
+import { autoTools, type AutoToolContext } from "./tools/auto.ts";
+import { LOAD_SKILL_TOOL } from "../core/skills.ts";
+import { activeAutoMode, AUTO_MODES, LOAD_TOOL_NAMES, type AutoMode, type AutoModeGate } from "../core/auto-mode.ts";
+import type { PromptAgent } from "../core/prompt-segments.ts";
 import { pluginProblemTools, isPluginProblemPoseAcknowledgment, type NativePluginProblemContribution } from "./plugin-problem-tools.ts";
 import { healToolRecord, withArgumentHeal } from "./tools/heal.ts";
 import { sendToUserApplies, sendToUserTool } from "./tools/send-to-user.ts";
@@ -67,13 +71,14 @@ import { PluginQuestionLedger, type NativePluginQuestionContribution } from "./p
 
 /** Which agent's prompt directory to compose. Practice (2026-10-04)
  *  composes ONLY its own directory — see prompt-segments.ts. */
-export type AgentKind = "prober" | "teacher" | "practice" | "intake" | "ask";
+export type AgentKind = "prober" | "teacher" | "practice" | "intake" | "ask" | "auto";
 
 /** Reserve conversation builtins even when role/mechanics/settings gates hide them.
  * New builtin names must join this catalog; actual turn tools are reserved too. */
 export const CONVERSATION_TOOL_NAMES = Object.freeze([
 	...QUESTION_TOOLS, ...TOGGLEABLE_TOOLS, "probe_done", "read", "ls", "find", "grep",
 	"plan_init", "plan_cancel", "list_sessions", "list_propositions", "problem", "conclude", "memory_read", "memory_commit", "offer_practice", BATCH_TOOL, sendToUserTool.name,
+	...AUTO_MODES.map((mode) => LOAD_TOOL_NAMES[mode]), LOAD_SKILL_TOOL,
 ] as const);
 
 // P2 (2026-09-19): segment discovery + override resolution live in ONE
@@ -131,7 +136,27 @@ const composedInstructions: Record<AgentKind, string> = {
 	practice: composeInstructions("practice"),
 	intake: composeInstructions("intake"),
 	ask: composeInstructions("ask"),
+	auto: composeInstructions("auto"),
 };
+
+/** The agent whose prompt each auto mode loads. */
+const MODE_PROMPT_AGENT: Record<AutoMode, PromptAgent> = { probe: "prober", teach: "teacher", practice: "practice", ask: "ask" };
+
+/** WHAT A LOAD RETURNS (auto sessions): the mode's agent composition
+ *  minus every segment the auto base already composes — for probe and
+ *  teach the teaching base, their own fragments and the question,
+ *  confidence and todo appendix; for practice its own base and doctrine
+ *  plus mental-model and todo; for ask its base. Overrides honored by the
+ *  same switches; read fresh per load. */
+export function composeModeInstructions(mode: AutoMode, switches?: Record<string, boolean>): string {
+	const inBase = new Set(listSourceSegments("auto").map((segment) => segment.path));
+	return effectivePromptSegments(MODE_PROMPT_AGENT[mode], switches ?? {})
+		.filter((s) => !inBase.has(s.path))
+		.map((s) => (s.enabled ? s.overrideText! : s.sourceText))
+		.map((t) => t.trim())
+		.filter(Boolean)
+		.join("\n\n---\n\n");
+}
 
 // Money channel (wave 4): the chat-handler passes a per-turn collector;
 // every model call's usage lands in the chat record's turns log
@@ -231,9 +256,9 @@ function makeQuestionStopper(kind: AgentKind) {
 		const probeDoneCalled = new Set<string>();
 		for (const c of context.message.content) {
 			if (c.type !== "toolCall" || c.name === undefined || c.id === undefined) continue;
-			if ((QUESTION_TOOLS as readonly string[]).includes(c.name) || (kind === "practice" && c.name === PRACTICE_PROBLEM_TOOL)) {
+			if ((QUESTION_TOOLS as readonly string[]).includes(c.name) || ((kind === "practice" || kind === "auto") && c.name === PRACTICE_PROBLEM_TOOL)) {
 				questionCalled.add(c.id);
-			} else if (kind === "prober" && c.name === "probe_done") {
+			} else if ((kind === "prober" || kind === "auto") && c.name === "probe_done") {
 				probeDoneCalled.add(c.id);
 			}
 		}
@@ -346,8 +371,24 @@ function guardEmptyLengthStream(streamFn: StreamFunction): StreamFunction {
 	};
 }
 
+/** An auto agent's mode runtime: the turn's mode gate and the builtin
+ *  registry for each mode. The agent starts on the gate's mode and swaps
+ *  its tools whenever a load (or probe_done) moves the gate. */
+interface AutoRuntime {
+	gate: AutoModeGate;
+	toolsFor: (mode: AutoMode | null) => AgentTool<any, any>[];
+}
+
+/** The plugin agent a session's turn extends: auto sessions extend the
+ *  agent of the mode loaded when the turn starts (none on the base or in
+ *  ask); intake and ask are never plugin targets. */
+function pluginAgentOf(kind: AgentKind, mode: AutoMode | null): "prober" | "teacher" | "practice" | null {
+	if (kind === "auto") return mode === "probe" ? "prober" : mode === "teach" ? "teacher" : mode === "practice" ? "practice" : null;
+	return kind === "intake" || kind === "ask" ? null : kind;
+}
+
 function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: AgentTool<any, any>[], nodeExists?: (nodeId: string) => boolean,
-	practice?: { gate: PracticeGate; graphNodes: PracticeToolContext["graphNodes"] }) {
+	practice?: { gate: PracticeGate; graphNodes: PracticeToolContext["graphNodes"] }, auto?: AutoRuntime) {
 	// Practice never reaches the role fallback (the handler ALWAYS injects
 	// the session's conversation engine — practice rides the same
 	// conversation-spec resolution as teaching); the cast keeps AgentKind
@@ -362,25 +403,45 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 	const builtinPrompt = opts.sessionContext ? `${guardedPrompt}\n\n---\n\n${opts.sessionContext}` : guardedPrompt;
 	// Bind native read and preserve the kind/model-aware Claude output gate
 	// before resolving additive plugins. Explicit registries remain caller-owned.
-	// `batch` is built over the bound tools, so a batched read is this model's read.
-	const boundTools = tools.map((tool) => tool.name === "read" && tool.execute === readTool.execute
-		? { ...tool, execute: createReadTool(engine.model).execute as AgentTool<any>["execute"] }
-		: tool);
-	const builtinTools = [
-		...(opts.tools === undefined ? withBatchTool(boundTools) : boundTools),
-		...(sendToUserApplies(kind, engine.model, opts.tools !== undefined)
-			? [withArgumentHeal(sendToUserTool)]
-			: []),
-	];
+	// `batch` is built over the bound tools, so a batched read is this model's read;
+	// an auto mode swap rebinds, so batch always covers the current mode's lookups.
+	const bindBuiltins = (list: AgentTool<any, any>[]) => {
+		const boundTools = list.map((tool) => tool.name === "read" && tool.execute === readTool.execute
+			? { ...tool, execute: createReadTool(engine.model).execute as AgentTool<any>["execute"] }
+			: tool);
+		return [
+			...(opts.tools === undefined ? withBatchTool(boundTools) : boundTools),
+			...(sendToUserApplies(kind, engine.model, opts.tools !== undefined)
+				? [withArgumentHeal(sendToUserTool)]
+				: []),
+		];
+	};
+	const builtinTools = bindBuiltins(tools);
 	// Intake and ask are not plugin targets: the plugin API names prober,
 	// teacher and practice only, and neither session is a lesson to extend.
-	const contributions = kind !== "intake" && kind !== "ask" && opts.tools === undefined && opts.chatId && opts.pluginContributions
-		? opts.pluginContributions({ chatId: opts.chatId, agent: kind }, [...CONVERSATION_TOOL_NAMES, ...builtinTools.map(tool => tool.name)])
+	// An auto turn extends the mode it starts in (pluginAgentOf).
+	const startMode = auto?.gate.mode ?? null;
+	const pluginAgent = pluginAgentOf(kind, startMode);
+	const contributions = pluginAgent && opts.tools === undefined && opts.chatId && opts.pluginContributions
+		? opts.pluginContributions({ chatId: opts.chatId, agent: pluginAgent }, [...CONVERSATION_TOOL_NAMES, ...builtinTools.map(tool => tool.name)])
 		: undefined;
 	const questionLedger = contributions?.questionTypes?.length && opts.chatId
 		? new PluginQuestionLedger(contributions.questionTypes, opts.chatId, nodeExists) : undefined;
-	const problemTools = kind === "practice" && practice && opts.chatId
+	const problemTools = pluginAgent === "practice" && practice && opts.chatId
 		? pluginProblemTools(contributions?.problemTypes ?? [], opts.chatId, practice.gate, practice.graphNodes) : [];
+	const extraTools = contributions ? [...contributions.tools, ...(questionLedger?.tools ?? []), ...problemTools] : [];
+	// THE MODE SWAP (auto sessions): after a step whose load (or probe_done)
+	// moved the gate, the next request runs on the new mode's tools — the
+	// SDK declares the difference to the model. Plugin tools belong to the
+	// mode the turn started in, so they leave with it until the next turn.
+	let toolsMode = startMode;
+	const swappedTools = (): AgentTool<any, any>[] | undefined => {
+		if (!auto || auto.gate.mode === toolsMode) return undefined;
+		toolsMode = auto.gate.mode;
+		const next = [...bindBuiltins(auto.toolsFor(toolsMode)), ...(toolsMode === startMode ? extraTools : [])];
+		agent.state.tools = next;
+		return next;
+	};
 	// Never replace the builtin prompt or tools, or mutate an already-running Agent.
 	const systemPrompt = contributions?.instructions.length
 		? [builtinPrompt, ...contributions.instructions].join("\n\n---\n\n")
@@ -397,7 +458,7 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 			systemPrompt,
 			model: engine.model,
 			thinkingLevel: engine.level,
-			tools: contributions ? [...builtinTools, ...contributions.tools, ...(questionLedger?.tools ?? []), ...problemTools] : builtinTools,
+			tools: [...builtinTools, ...extraTools],
 			messages: opts.messages ?? [],
 		},
 		streamFn: guardEmptyLengthStream(engine.streamFn),
@@ -418,7 +479,7 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 		// exits BEFORE the steering poll — the parked-marker stranding our
 		// Wave C registerLiveAgent-before-runPiTurn design depends on.
 		// undefined preserves normal scheduling (the old boolean false).
-		finishTurn: (turn) => (turn.toolResults.some(result => questionLedger?.isAcknowledgment(result) || (kind === "practice" && isPluginProblemPoseAcknowledgment(result))) || stopper(turn) ? { action: "end" } : undefined),
+		finishTurn: (turn) => (turn.toolResults.some(result => questionLedger?.isAcknowledgment(result) || (pluginAgent === "practice" && isPluginProblemPoseAcknowledgment(result))) || stopper(turn) ? { action: "end" } : undefined),
 		// Wave C (2026-09-26, owner correction same day): markers handed to a
 		// live run drain from pi's STEERING queue — the lesson loop is one
 		// continuous teach→quiz→teach run, so delivery must inject at turn
@@ -434,9 +495,11 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 		// an abort's dangling question call gets its INTERRUPTED result. It
 		// must never throw (pi's convertToLlm contract).
 		convertToLlm: toLlmMessages,
-		...(opts.contextUpdates ? { prepareNextTurnWithContext: ({ context }: { context: { messages: AgentMessage[] } }) => {
-			const messages = opts.contextUpdates!(context.messages);
-			return messages.length ? { messages } : undefined;
+		...(opts.contextUpdates || auto ? { prepareNextTurnWithContext: ({ context }: { context: { messages: AgentMessage[]; tools?: AgentTool<any>[] } }) => {
+			const tools = swappedTools();
+			const messages = opts.contextUpdates ? opts.contextUpdates(context.messages) : [];
+			if (!tools && !messages.length) return undefined;
+			return { ...(tools ? { context: { ...context, tools } } : {}), ...(messages.length ? { messages } : {}) };
 		} } : {}),
 		prepareRequest: (request) => {
 			if (opts.callPurpose) {
@@ -580,10 +643,30 @@ export function createAskAgent(ctx: AskToolContext, opts: AgentBuildOptions = {}
 	return baseAgentOptions("ask", opts, Object.values(askTools(ctx, opts.toolToggles)));
 }
 
+/**
+ * The AUTO agent (kind "auto" sessions, core/auto-mode.ts): the auto base
+ * prompt for the whole session, the general tools, and four load tools
+ * that each bring one mode's instructions (as the result) and tools (from
+ * the next step on). The turn starts on the mode the transcript has
+ * loaded; the mode gate is turn-scoped like the practice gate.
+ */
+export function createAutoAgent(ctx: AutoToolContext, opts: AgentBuildOptions = {}) {
+	if (opts.tools !== undefined) return baseAgentOptions("auto", opts, Object.values(opts.tools));
+	const record = ctx.teacher.chatStore.getChat(ctx.teacher.chatId);
+	const gate: AutoModeGate = { mode: record ? activeAutoMode(record.messages) : null };
+	const practiceGate = createPracticeGate(ctx.practice);
+	const instructionsFor = (mode: AutoMode) => composeModeInstructions(mode, opts.promptSwitches);
+	const toolsFor = (mode: AutoMode | null) => Object.values(autoTools(ctx, mode, { mode: gate, practice: practiceGate }, instructionsFor, opts.toolToggles));
+	return baseAgentOptions("auto", opts, toolsFor(gate.mode),
+		nodeId => ctx.teacher.chatStore.getChat(ctx.teacher.chatId)?.tree?.nodes.some(node => node.id === nodeId) ?? false,
+		{ gate: practiceGate, graphNodes: ctx.practice.graphNodes }, { gate, toolsFor });
+}
+
 export type ProberAgent = ReturnType<typeof createProberAgent>;
 export type TeacherAgent = ReturnType<typeof createTeacherAgent>;
 export type PracticeAgent = ReturnType<typeof createPracticeAgent>;
 export type IntakeAgent = ReturnType<typeof createIntakeAgent>;
 export type AskAgent = ReturnType<typeof createAskAgent>;
-export type TeachingAgent = ProberAgent | TeacherAgent | PracticeAgent | IntakeAgent | AskAgent;
+export type AutoAgent = ReturnType<typeof createAutoAgent>;
+export type TeachingAgent = ProberAgent | TeacherAgent | PracticeAgent | IntakeAgent | AskAgent | AutoAgent;
 

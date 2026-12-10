@@ -26,6 +26,11 @@ export function canonicalModelRef<T extends { provider: string; id: string }>(re
 	return { ...ref, provider: CLAUDE_CODE_ROUTED_PROVIDER, id: Object.hasOwn(CLAUDE_CODE_LEGACY_ALIASES, ref.id) ? CLAUDE_CODE_LEGACY_ALIASES[ref.id]! : ref.id };
 }
 
+/** A failed turn's errorMessage when Claude Code is not signed in
+ *  (ClaudeCodeError.NotSignedIn in src/agent/claude-code/constants.ts;
+ *  keep the two equal). The /verify page tells the learner how to fix it. */
+export const CLAUDE_CODE_NOT_SIGNED_IN = "not signed in";
+
 /** Installation/version only. Never an authentication, quota, or billing verdict. */
 export interface ClaudeCodeStatus {
 	state: "not-found" | "meets-minimum" | "update-required" | "version-unchecked";

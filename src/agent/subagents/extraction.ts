@@ -1151,7 +1151,7 @@ export function createExtractionPipeline(deps: ExtractionPipelineDeps): Extracti
 			// engines AND their providers' keys; a refusal lands BEFORE any
 			// stage runs (typed — the trigger skips, routes surface 503).
 			refuseIfStagesUnready();
-			const covered = coverageOf(record.messages, graphStore.readCoverage(), chatId);
+			const covered = coverageOf(record.messages, graphStore.readCoverage(), chatId, record.kind);
 			const failedOutputCalls = failedOutputCallIds(record.messages);
 			// Folded recaps are judged against the WHOLE record (the batch
 			// slice lacks the delivering send_to_user), like the fingerprints.

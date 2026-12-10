@@ -3,6 +3,7 @@ import {
 	createPracticeAgent,
 	createIntakeAgent,
 	createAskAgent,
+	createAutoAgent,
 	createProberAgent,
 	createTeacherAgent,
 	type AgentBuildOptions,
@@ -54,6 +55,11 @@ import { projectIdOf } from "../core/contracts/projects.ts";
 import { composeSessionContext, projectContextOf } from "../core/projects.ts";
 import { sessionProject } from "../agent/tools/memory.ts";
 import type { TutorToolContext } from "../agent/tools/tutor.ts";
+import type { AskToolContext } from "../agent/tools/ask.ts";
+import type { PracticeToolContext } from "../agent/tools/practice.ts";
+import type { ProberToolContext, TeacherToolContext } from "../agent/tools.ts";
+import type { JobRecord } from "../core/contracts.ts";
+import { activeAutoMode, effectiveKindOf, extractionKindApplies } from "../core/auto-mode.ts";
 import { memoryLimits } from "../core/memory.ts";
 import {
 	extractionEnabled,
@@ -196,7 +202,7 @@ async function tidyIdleSession(chatId: string): Promise<void> {
 	console.info(`[chat ${chatId}] idle tidy`);
 	const effective = effectiveSettings();
 	const work: Promise<void>[] = [];
-	if (record.kind !== "practice" && record.kind !== "intake" && record.kind !== "ask" && extractionEnabled(effective.graph)) {
+	if (extractionKindApplies(record) && extractionEnabled(effective.graph)) {
 		const projectId = projectIdOf(record);
 		// Threshold 1: any uncovered teacher prose at all.
 		work.push(triggerExtraction({ chatStore: stores.chatStore, graphStore: graphStoreFor(projectId) }, extractionFor(projectId), chatId, 1));
@@ -234,8 +240,18 @@ setTurnRunner(async (chatId, input) => {
  *  FRESH so a settings PUT between dispatch and spawn lands. */
 /** Which composed prompt a session kind runs on, for token estimates. A
  *  teaching session counts the teacher's prompt in both of its phases. */
-function promptKindOf(kind: ChatRecord["kind"]): "practice" | "intake" | "ask" | "teacher" {
-	return kind === "practice" ? "practice" : kind === "intake" ? "intake" : kind === "ask" ? "ask" : "teacher";
+function promptKindOf(kind: ChatRecord["kind"]): "practice" | "intake" | "ask" | "auto" | "teacher" {
+	return kind === "practice" ? "practice" : kind === "intake" ? "intake" : kind === "ask" ? "ask" : kind === "auto" ? "auto" : "teacher";
+}
+
+/** The compaction summarizer's wording for a session: an auto session
+ *  reads as the mode it has loaded (the base reads as an ask session). */
+function compactionKindOf(record: Pick<ChatRecord, "kind" | "messages">): "teach" | "practice" | "probe" {
+	if (record.kind === "auto") {
+		const mode = activeAutoMode(record.messages);
+		return mode === "practice" ? "practice" : mode === "probe" ? "probe" : "teach";
+	}
+	return record.kind === "practice" ? "practice" : record.kind === "ask" || hasProbeDone(record.messages) ? "teach" : "probe";
 }
 
 /** The background compaction deps for a waiting session — shared by the
@@ -258,7 +274,7 @@ export function backgroundCompactionDeps(chatId: string, thresholdCap?: number):
 		engine: kickEngine,
 		canStart: () => !isTurnRunning(chatId) && connectionBackgroundAllowed(spec.provider),
 		modelId: kickModelId,
-		kind: freshRecord.kind === "practice" ? "practice" : freshRecord.kind === "ask" || hasProbeDone(freshRecord.messages) ? "teach" : "probe",
+		kind: compactionKindOf(freshRecord),
 		includeReasoning: fresh.compaction.includeReasoning,
 		thresholdTokens: thresholdCap === undefined ? threshold : Math.min(threshold, thresholdCap),
 		systemPromptTokens: Math.ceil((composeInstructions(promptKindOf(freshRecord.kind)).length
@@ -533,7 +549,7 @@ export async function handleChatInput(
 			engine: compactionEngine,
 			canStart: () => !isTurnRunning(chatId) && connectionBackgroundAllowed(conversation.provider),
 			modelId: modelIdForCompaction,
-			kind: record.kind === "practice" ? "practice" : record.kind === "ask" || hasProbeDone(record.messages) ? "teach" : "probe",
+			kind: compactionKindOf(record),
 			includeReasoning: effective.compaction.includeReasoning,
 			thresholdTokens,
 			systemPromptTokens,
@@ -856,7 +872,8 @@ export async function handleChatInput(
 			// The todo reminder (core/todo.ts): teaching and practice sessions
 			// keep a list from the start; a forgotten one gets a model-only
 			// nudge at the turn's first call, once per learner input.
-			const due = current.kind === "intake" || current.kind === "ask" ? null : todoReminderDue([...live, ...updates]);
+			const liveKind = effectiveKindOf({ kind: current.kind, messages: live });
+			const due = liveKind === "intake" || liveKind === "ask" ? null : todoReminderDue([...live, ...updates]);
 			const reminder: LhMessage[] = due ? [{
 				id: newMessageId(), role: "custom", customType: "todo-reminder",
 				content: todoReminderText(due), display: false, details: null, timestamp: Date.now(),
@@ -874,11 +891,70 @@ export async function handleChatInput(
 		promptSwitches: effective.agent.prompts,
 		sessionContext,
 	};
-	// PRACTICE BRANCH (owner design, 2026-10-04): a kind:"practice"
-	// session builds the practitioner from turn 1 — no prober→teacher
-	// split, no plan/question/job tools; the whole registry is
-	// problem + conclude. buildAgent stays honored (the test seam is
-	// uniform across kinds).
+	// The per-agent tool contexts. Each kind's agent takes its own; an auto
+	// session takes them all, one per mode it can load (tools/auto.ts).
+	const jobs = {
+		chatId,
+		jobStore: stores.jobStore,
+		spawn: (job: JobRecord, input: Parameters<TeacherToolContext["spawn"]>[1]) => void jobRunner.runJob(job.id, input),
+		searchAvailable,
+	};
+	const graphTools = graphToolsEnabled(effective) ? { graph: { chatStore: stores.chatStore, graphStore: sessionGraph } } : {};
+	const attachments = { chatId, chatStore: stores.chatStore, jobStore: stores.jobStore, cropFigure: cropQuestionFigure };
+	// ASK: the learner's files, the job tools under the teacher's toggles,
+	// the map readers behind the same settings gate as the prober's, memory
+	// and the tutor tools.
+	const askCtx: AskToolContext = { chatId, jobs, ...graphTools, ...memoryTools, tutor, attachments };
+	// PRACTICE (owner design, 2026-10-04): no prober→teacher split, no
+	// plan/question/job tools; the registry centres on problem + conclude.
+	const practiceCtx: PracticeToolContext = {
+		chatId,
+		chatStore: stores.chatStore,
+		// TARGET VALIDATION (owner round 9): the practice tools read the
+		// WHOLE graph fresh per pose — targets validate against every
+		// proposition, not just the session's picks (pickless sessions
+		// and future graph-tools poses stay valid).
+		graphNodes: () => sessionGraph.readNodes(),
+		// THE RARELY-NEEDED SET (owner round 10): research + pdf jobs
+		// (same runner/gating as the teacher's — research honestly
+		// absent when no engine is live) and the map readers behind
+		// the SAME settings gate as the prober's.
+		jobs,
+		...graphTools,
+		...memoryTools,
+		tutor,
+	};
+	const teacherCtx: TeacherToolContext = {
+		chatId,
+		chatStore: stores.chatStore,
+		jobStore: stores.jobStore,
+		spawn: jobs.spawn,
+		// The registry drop's signal (2026-09-20): no live engine
+		// = no research tool in the teacher's registry.
+		searchAvailable,
+		cropFigure: cropQuestionFigure,
+		...memoryTools,
+		tutor,
+	};
+	const proberCtx: ProberToolContext = {
+		chatId,
+		chatStore: stores.chatStore,
+		deliver: (steer) => void deliverJobResult(steer),
+		// Fix wave (2026-09-20): the prober carries research + pdf
+		// dispatch (owner ruling — phase-omnipresent), so its ctx
+		// needs the same job wiring as the teacher's.
+		jobStore: stores.jobStore,
+		spawn: jobs.spawn,
+		searchAvailable,
+		cropFigure: cropQuestionFigure,
+		// The map reader (wave 7): the prober reads the learner's
+		// knowledge graph through tools when the gate opens —
+		// graph master switch AND the agent.graphTools toggle.
+		...(graphToolsEnabled(effective) ? { graphStore: sessionGraph } : {}),
+		...memoryTools,
+		tutor,
+	};
+	// buildAgent stays honored (the test seam is uniform across kinds).
 	const constructed: TeachingAgent = buildAgent
 		? buildAgent({ ...agentOpts, teaching })
 		: record.kind === "intake"
@@ -893,101 +969,24 @@ export async function handleChatInput(
 							memoryStore: stores.memoryStore,
 							limits: () => memoryLimits(effectiveSettings().memory.capacityTokens),
 						},
-						jobs: {
-							chatId,
-							jobStore: stores.jobStore,
-							spawn: (job, input) => void jobRunner.runJob(job.id, input),
-							searchAvailable,
-						},
-						...(graphToolsEnabled(effective) ? { graph: { chatStore: stores.chatStore, graphStore: sessionGraph } } : {}),
-						attachments: { chatId, chatStore: stores.chatStore, jobStore: stores.jobStore, cropFigure: cropQuestionFigure },
+						jobs,
+						...graphTools,
+						attachments,
 						...(record.flow === "verify" ? { verifyFlow: true } : {}),
 					},
 					agentOpts,
 				)
+		// AUTO BRANCH: the auto agent from turn 1 — the auto base, the
+		// general tools, and the load tools that bring each mode in.
+		: record.kind === "auto"
+			? createAutoAgent({ prober: proberCtx, teacher: teacherCtx, practice: practiceCtx, ask: askCtx }, agentOpts)
 		: record.kind === "ask"
-			// ASK BRANCH: the ask agent from turn 1 — the learner's files, the
-			// job tools under the teacher's toggles, the map readers behind the
-			// same settings gate as the prober's, memory and the tutor tools.
-			? createAskAgent(
-					{
-						chatId,
-						jobs: {
-							chatId,
-							jobStore: stores.jobStore,
-							spawn: (job, input) => void jobRunner.runJob(job.id, input),
-							searchAvailable,
-						},
-						...(graphToolsEnabled(effective) ? { graph: { chatStore: stores.chatStore, graphStore: sessionGraph } } : {}),
-						...memoryTools,
-						tutor,
-						attachments: { chatId, chatStore: stores.chatStore, jobStore: stores.jobStore, cropFigure: cropQuestionFigure },
-					},
-					agentOpts,
-				)
+			? createAskAgent(askCtx, agentOpts)
 		: record.kind === "practice"
-			? createPracticeAgent(
-					{
-						chatId,
-						chatStore: stores.chatStore,
-						// TARGET VALIDATION (owner round 9): the practice tools read the
-						// WHOLE graph fresh per pose — targets validate against every
-						// proposition, not just the session's picks (pickless sessions
-						// and future graph-tools poses stay valid).
-						graphNodes: () => sessionGraph.readNodes(),
-						// THE RARELY-NEEDED SET (owner round 10): research + pdf jobs
-						// (same runner/gating as the teacher's — research honestly
-						// absent when no engine is live) and the map readers behind
-						// the SAME settings gate as the prober's.
-						jobs: {
-							chatId,
-							jobStore: stores.jobStore,
-							spawn: (job, input) => void jobRunner.runJob(job.id, input),
-							searchAvailable,
-						},
-						...(graphToolsEnabled(effective) ? { graph: { chatStore: stores.chatStore, graphStore: sessionGraph } } : {}),
-						...memoryTools,
-						tutor,
-					},
-					agentOpts,
-				)
+			? createPracticeAgent(practiceCtx, agentOpts)
 			: teaching
-			? createTeacherAgent(
-					{
-						chatId,
-						chatStore: stores.chatStore,
-						jobStore: stores.jobStore,
-						spawn: (job, input) => void jobRunner.runJob(job.id, input),
-						// The registry drop's signal (2026-09-20): no live engine
-						// = no research tool in the teacher's registry.
-						searchAvailable,
-						cropFigure: cropQuestionFigure,
-						...memoryTools,
-						tutor,
-					},
-					agentOpts,
-				)
-			: createProberAgent(
-					{
-						chatId,
-						chatStore: stores.chatStore,
-						deliver: (steer) => void deliverJobResult(steer),
-						// Fix wave (2026-09-20): the prober carries research + pdf
-						// dispatch (owner ruling — phase-omnipresent), so its ctx
-						// needs the same job wiring as the teacher's.
-						jobStore: stores.jobStore,
-						spawn: (job, input) => void jobRunner.runJob(job.id, input),
-						searchAvailable,
-						cropFigure: cropQuestionFigure,
-						// The map reader (wave 7): the prober reads the learner's
-						// knowledge graph through tools when the gate opens —
-						// graph master switch AND the agent.graphTools toggle.
-						...(graphToolsEnabled(effective) ? { graphStore: sessionGraph } : {}),
-						...memoryTools,
-						tutor,
-					},
-					agentOpts,
-				);
+			? createTeacherAgent(teacherCtx, agentOpts)
+			: createProberAgent(proberCtx, agentOpts);
 
 	// A test-injected agent gets no usage collector (tests assert the
 	// transcript, not the money channel); when it's ours, usage flows through
@@ -1101,7 +1100,12 @@ export async function handleChatInput(
 				// is the deliverable).
 				// Teaching sessions only: practice outcomes and intake interviews
 				// are not lesson prose for the graph.
-				if ((!requestCycle || requestCycle.dispatched) && record.kind !== "practice" && record.kind !== "intake" && record.kind !== "ask" && extractionEnabled(effective.graph)) {
+				// Auto sessions always pass: coverageOf keeps only what their
+				// probe and teach modes wrote.
+				const settledRecord = { kind: record.kind, messages: stores.chatStore.getChat(chatId)?.messages ?? stamped };
+				const settledKind = effectiveKindOf(settledRecord);
+				const extractable = extractionKindApplies(settledRecord);
+				if ((!requestCycle || requestCycle.dispatched) && extractable && extractionEnabled(effective.graph)) {
 					// Fresh per-turn read of the graph section's chunk budget
 					// (extraction-UX redesign, 2026-09-24): the trigger compares
 					// against it and the pipeline's batches share it.
@@ -1119,7 +1123,7 @@ export async function handleChatInput(
 				triggerSessionTitle(chatId, { dispatched: !requestCycle || requestCycle.dispatched, aborted: isAborted });
 				// THE TEACHING ASSISTANT: the same settled turn is checked for
 				// output the learner saw broken, and for teaching that is wrong.
-				triggerAssistantCheck(chatId, { dispatched: !requestCycle || requestCycle.dispatched, aborted: isAborted, kind: record.kind, messages: stamped });
+				triggerAssistantCheck(chatId, { dispatched: !requestCycle || requestCycle.dispatched, aborted: isAborted, kind: settledKind, messages: stamped });
 				// PARKED DISMISSAL (owner, 2026-10-04): a dismissal that arrived
 				// mid-turn was parked by the dismiss route (202); now that
 				// persistTurn has landed the turn's messages, apply it against

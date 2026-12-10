@@ -1,6 +1,6 @@
 # Prompt composition
 
-The runtime composes prompts for **prober**, **teacher**, **practice** and **intake** agents. The source of truth is [`listSourceSegments` / `effectivePromptSegments`](../prompt-segments.ts); [`composeInstructions`](../teacher-agent.ts) selects effective text, trims each segment, drops empty segments and joins them with `\n\n---\n\n`. Non-fragment documentation such as this README never enters the prompt.
+The runtime composes prompts for **prober**, **teacher**, **practice**, **intake**, **ask** and **auto** agents. The source of truth is [`listSourceSegments` / `effectivePromptSegments`](../prompt-segments.ts); [`composeInstructions`](../teacher-agent.ts) selects effective text, trims each segment, drops empty segments and joins them with `\n\n---\n\n`. Non-fragment documentation such as this README never enters the prompt.
 
 ## Composition order
 
@@ -10,6 +10,7 @@ The runtime composes prompts for **prober**, **teacher**, **practice** and **int
 | Teacher | `system-prompt.md` → sorted `teacher/` fragments → sorted `shared/` fragments |
 | Practice | sorted `practice/` fragments → the curated shared appendix below; **no teaching base** |
 | Intake | sorted `intake/` fragments → its own curated shared appendix; **no teaching base** |
+| Auto | sorted `auto/` fragments → its own curated shared appendix; **no teaching base**. Each `load_<mode>` tool returns that mode's composition (prober, teacher, practice or ask) minus every segment the auto base already composes (`composeModeInstructions`) |
 | Question assist | Hint: [`question-assist/hint.md`](question-assist/hint.md) → shared `40-formatting.md`. Grade: [`question-assist/grade.md`](question-assist/grade.md) → the hint rules from `hint.md` (without its submit line) → shared `40-formatting.md`. Both composed by [`src/agent/question-assist.ts`](../question-assist.ts), not by the segment loader, and not editable |
 | Side questions | [`side-chat/00-base.md`](side-chat/00-base.md) → shared `10-voice.md`, `15-accuracy.md`, `40-formatting.md` → final side-only [`90-style.md`](side-chat/90-style.md); composed by [`src/agent/side-chat.ts`](../side-chat.ts), not by the segment loader |
 
@@ -17,9 +18,17 @@ Directory discovery accepts only filenames matching `^\d+-[\w.-]+\.md$` and sort
 
 The side-question base is not an editable segment (it is not listed in Settings); its shared appendix honors enabled overrides by the same keys the other agents use.
 
-Practice has its own base and doctrine. Its shared appendix is explicitly allowlisted in the loader: `10-voice.md`, `15-accuracy.md`, `16-mental-model.md`, `35-side-conversations.md`, `40-formatting.md`, `45-tools.md` and `46-todo.md`, in sorted order. Other shared fragments do **not** automatically enter practice. Adding a new shared fragment includes it in prober/teacher composition, but not practice unless the allowlist changes. `22-question-asides.md` (how to answer a learner who pauses an open question) is one such fragment: prober and teacher compose it, practice and intake do not (neither lets the learner pause a question).
+Practice has its own base and doctrine. Its shared appendix is explicitly allowlisted in the loader: `10-voice.md`, `15-accuracy.md`, `16-mental-model.md`, `35-side-conversations.md`, `40-formatting.md`, `45-tools.md`, `46-todo.md` and `47-skills.md`, in sorted order. Other shared fragments do **not** automatically enter practice. Adding a new shared fragment includes it in prober/teacher composition, but not practice unless the allowlist changes. `22-question-asides.md` (how to answer a learner who pauses an open question) is one such fragment: prober and teacher compose it, practice and intake do not (neither lets the learner pause a question).
+
+Auto (`auto/00-base.md`) allowlists `10-voice.md`, `15-accuracy.md`, `30-learner-files.md`, `35-side-conversations.md`, `40-formatting.md`, `45-tools.md` and `47-skills.md`: what every mode needs. Ask allowlists the same set. Its system prompt never changes during a session; a loaded mode's instructions arrive as the load tool's result.
 
 Intake (the personal-memory interview) follows the same shape: its own base, and an allowlisted appendix of `10-voice.md`, `15-accuracy.md`, `30-learner-files.md` and `40-formatting.md`. The lesson mechanics (question tools, confidence, thinking fields) stay out: an intake session is not a lesson.
+
+## Skills
+
+[`skills/`](skills/) holds subject and learner-type guidance (`math.md`, `learner-child.md`, …) that the agent loads on demand with `load_skill` ([`tools/skills.ts`](../tools/skills.ts)), a tutor tool, so the prober, teacher, practice and ask agents and the auto base all carry it. Each file opens with front matter (`name`, matching the file name, and a one-line `description`); the catalog in the tool's description comes from it, and the body after it is what a load returns. Each body has three sections: Assess, Teach and Practice, and refines the method rather than replacing it. Names starting with `learner-` are listed as learner types; every other name is a subject.
+
+Skills are not segments: the directory is outside discovery, never composes into a system prompt, and takes no Settings override. Which skills are loaded is derived from the model-visible transcript ([`core/skills.ts`](../../core/skills.ts)), so a skill already in context is not sent again, and one that a compaction cut dropped can be loaded again. `shared/47-skills.md` says when to load. The catalog is read once at module load and must stay in the standalone trace (`next.config.ts`).
 
 ## Overrides and defaults
 
@@ -31,6 +40,8 @@ prober/<fragment>.md
 teacher/<fragment>.md
 practice/<fragment>.md
 intake/<fragment>.md
+ask/<fragment>.md
+auto/<fragment>.md
 shared/<fragment>.md
 ```
 

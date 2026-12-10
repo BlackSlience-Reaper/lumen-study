@@ -21,8 +21,10 @@ import type { QuestionAttachmentRecords } from "../question-attachments.ts";
  * extraction, no memory snapshot (it reads memory live and writes it).
  * Ask answers the learner's questions directly: its own agent from turn 1,
  * memory updates like practice, no extraction or graph writes.
+ * Auto lets the agent load one of the teach/probe/practice/ask modes as a
+ * tool (core/auto-mode.ts); everything kind-gated follows the loaded mode.
  * Reading an absent kind does not require a record migration. */
-export type ChatKind = "teach" | "practice" | "intake" | "ask";
+export type ChatKind = "teach" | "practice" | "intake" | "ask" | "auto";
 
 /** A special run of a kind (ChatRecord.flow). Only intake has one. */
 export type ChatFlow = "verify";

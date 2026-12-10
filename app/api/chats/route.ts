@@ -38,8 +38,9 @@ export async function POST(req: Request) {
 	// Intake sessions (personal memory): kind "intake" marks the record —
 	// the intake agent from turn 1, no extraction, no memory snapshot.
 	// Ask sessions: kind "ask" marks the record — the ask agent from turn 1,
-	// no extraction.
-	const kind = body.kind === "practice" || body.kind === "intake" || body.kind === "ask" ? body.kind : undefined;
+	// no extraction. Auto sessions: kind "auto" — the auto agent, which
+	// loads the teach/probe/practice/ask modes as tools (core/auto-mode.ts).
+	const kind = body.kind === "practice" || body.kind === "intake" || body.kind === "ask" || body.kind === "auto" ? body.kind : undefined;
 	// THE INTAKE LOCK: no teach or practice session starts before an intake
 	// has saved something to memory; an intake itself always may.
 	if (kind !== "intake" && intakeRequired()) return intakeRequiredResponse();

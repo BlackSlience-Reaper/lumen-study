@@ -24,6 +24,7 @@ import { createHash } from "node:crypto";
 import type { CoverageEntry } from "./contracts/graph.ts";
 import { failedOutputCallIds, recapTextBlocks, userFacingTextOf, type LhMessage } from "./native-messages.ts";
 import { estimateTextTokens } from "./token-estimate.ts";
+import { autoModeExtractable, autoModesAt } from "./auto-mode.ts";
 
 export type { CoverageEntry };
 
@@ -126,6 +127,9 @@ export function coverageOf(
 	messages: ReadonlyArray<LhMessage>,
 	entries: ReadonlyArray<CoverageEntry>,
 	chatId: string,
+	/** The session's kind. An auto session's messages written outside the
+	 *  probe and teach modes are invisible to coverage too. */
+	kind?: string,
 ): {
 	slots: CoverageSlot[];
 	uncovered: number[];
@@ -136,19 +140,21 @@ export function coverageOf(
 } {
 	const covered = coveredSet(entries, chatId);
 	const slots = coverageSlots(messages);
+	const modes = kind === "auto" ? autoModesAt(messages) : null;
+	const visible = (i: number) => slots[i]!.tokens > 0 && (!modes || autoModeExtractable(modes[i]!.during));
 	const uncovered: number[] = [];
 	let coveredTokens = 0;
 	let uncoveredTokens = 0;
 	for (let i = 0; i < slots.length; i++) {
 		const slot = slots[i]!;
-		if (slot.tokens === 0) continue; // invisible (including failed output calls)
+		if (!visible(i)) continue; // invisible (including failed output calls)
 		if (covered.has(slot.fp)) coveredTokens += slot.tokens;
 		else {
 			uncovered.push(i);
 			uncoveredTokens += slot.tokens;
 		}
 	}
-	const visibleCount = slots.filter((s) => s.tokens > 0).length;
+	const visibleCount = slots.filter((_, i) => visible(i)).length;
 	return {
 		slots,
 		uncovered,

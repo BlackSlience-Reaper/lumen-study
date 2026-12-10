@@ -33,6 +33,7 @@ import { projectIdOf } from "../core/contracts/projects.ts";
 import { deleteSourcesTraces, type ChatDeletionStats } from "../core/graph-deletion.ts";
 import { projectInstructionsSnapshot } from "../core/projects.ts";
 import { extractionEnabled } from "../core/settings-resolution.ts";
+import { effectiveKindOf, extractionKindApplies } from "../core/auto-mode.ts";
 import { ModelsNotConfiguredError, ProviderKeyMissingError } from "../core/settings.ts";
 import { emit } from "../core/events.ts";
 import { extractionFor } from "./chat-handler.ts";
@@ -132,7 +133,7 @@ export async function moveChatToProject(chatId: string, raw: unknown): Promise<C
 	if (!moved) return { ok: false, status: 404, code: "not_found", error: "No such session" };
 	emit("sources-changed", {});
 
-	return { ok: true, moved: true, from, to, stats, extractionStarted: startReextraction(moved.kind, to, chatId), graphRevision: graphRevision(from) };
+	return { ok: true, moved: true, from, to, stats, extractionStarted: startReextraction(extractionKindApplies(moved) ? "teach" : effectiveKindOf(moved), to, chatId), graphRevision: graphRevision(from) };
 }
 
 /** The turn trigger's gates (chat-handler): teaching sessions only, and only

@@ -31,6 +31,7 @@ import {
 	type QuestionCall,
 } from "./native-messages.ts";
 import { ChatInputError } from "./chat-input-error.ts";
+import { effectiveKindOf } from "./auto-mode.ts";
 import type { ChatInput } from "./input-events.ts";
 import type { AnswerAssist, ChallengeAttempt, QuestionAssistAnswer, QuestionAssistEntry, QuestionHintSnapshot } from "./contracts/chat.ts";
 import {
@@ -59,7 +60,7 @@ export function questionAsideAppends(
 	record: { messages: LhMessage[]; kind?: string; questionAssists?: QuestionAssistEntry[] },
 	input: QuestionAsideInput,
 ): LhMessage[] {
-	if (record.kind === "practice" || record.kind === "intake" || record.kind === "ask") throw new ChatInputError("Questions cannot be paused to ask the teacher in this kind of session.");
+	if (effectiveKindOf(record) !== "teach") throw new ChatInputError("Questions cannot be paused to ask the teacher in this kind of session.");
 	const calls = questionCallsOf(record.messages);
 	const target = calls.find((call) => call.toolCallId === input.toolCallId);
 	if (!target || target.status !== "answerable") throw new ChatInputError(NOT_PENDING);
@@ -371,7 +372,7 @@ export type HintTarget =
 export function hintTarget(record: { messages: LhMessage[]; kind?: string; questionAssists?: readonly QuestionAssistEntry[] }, toolCallId: string): HintTarget {
 	const call = questionCallsOf(record.messages).find((entry) => entry.toolCallId === toolCallId);
 	if (!call || call.status !== "answerable") return { ok: false, code: "question-not-pending", error: NOT_PENDING };
-	if (record.kind === "practice" || record.kind === "intake" || record.kind === "ask") return { ok: false, code: "hint-unavailable", error: "Hints are not offered in this kind of session." };
+	if (effectiveKindOf(record) !== "teach") return { ok: false, code: "hint-unavailable", error: "Hints are not offered in this kind of session." };
 	if (call.tool !== "quiz" && call.tool !== "explain") return { ok: false, code: "hint-unavailable", error: "Hints are offered on check questions in the teaching phase only." };
 	if (phaseAt3Lh(record.messages) !== "teach") return { ok: false, code: "hint-unavailable", error: "Hints are offered in the teaching phase only." };
 	const type = normalizeQuizType((call.input as { type?: unknown } | null)?.type);
@@ -392,7 +393,7 @@ export type GradeTarget =
 export function gradeTarget(record: { messages: LhMessage[]; kind?: string }, toolCallId: string): GradeTarget {
 	const call = questionCallsOf(record.messages).find((entry) => entry.toolCallId === toolCallId);
 	if (!call || call.status !== "answerable") return { ok: false, code: "question-not-pending", error: NOT_PENDING };
-	if (record.kind === "practice" || record.kind === "intake" || record.kind === "ask") return { ok: false, code: "grade-unavailable", error: "Answers are not checked by the helper in this kind of session." };
+	if (effectiveKindOf(record) !== "teach") return { ok: false, code: "grade-unavailable", error: "Answers are not checked by the helper in this kind of session." };
 	const mode = assistMode(call.tool, call.input, phaseAt3Lh(record.messages));
 	if (mode === "none" || (call.tool !== "quiz" && call.tool !== "explain")) return { ok: false, code: "grade-unavailable", error: "The teacher grades this question." };
 	return { ok: true, call, tool: call.tool, input: (call.input ?? {}) as Record<string, unknown>, mode };

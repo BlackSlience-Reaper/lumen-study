@@ -33,11 +33,11 @@ describe("narrationGuardApplies", () => {
 		["openai", "gpt-4o-mini", false],
 		["anthropic", "opaque-alias", false],
 	] as const) {
-		it(`${provider}/${id}: shares the tool's gate, with teacher-only enforcement`, () => {
+		it(`${provider}/${id}: shares the tool's gate, with teacher and auto enforcement`, () => {
 			const model = { provider, id };
-			for (const kind of ["teacher", "prober", "practice"]) {
+			for (const kind of ["teacher", "prober", "practice", "auto"]) {
 				assert.equal(sendToUserApplies(kind, model, false), enabled && kind !== "practice");
-				assert.equal(narrationGuardApplies(kind, model, false), enabled && kind === "teacher");
+				assert.equal(narrationGuardApplies(kind, model, false), enabled && (kind === "teacher" || kind === "auto"));
 				assert.equal(sendToUserApplies(kind, model, true), false);
 				assert.equal(narrationGuardApplies(kind, model, true), false);
 			}

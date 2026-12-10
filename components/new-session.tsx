@@ -1,6 +1,6 @@
 "use client";
 
-import { SESSION_MODE_LABEL, SESSION_MODE_PLACEHOLDER, type SessionMode } from "@/components/session-modes";
+import { DEFAULT_SESSION_MODE, SESSION_MODE_LABEL, SESSION_MODE_PLACEHOLDER, type SessionMode } from "@/components/session-modes";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { SurfaceRegion, usePageSurfaceBoundary, useSurfaceChromeStyle } from "./plugin-surfaces";
@@ -58,8 +58,9 @@ export function draftGreeting(mode: SessionMode, name?: string): string {
 }
 
 /** The modes the draft's mode menu offers (intake keeps its own entry). */
-const MENU_MODES = ["teach", "practice", "ask"] as const satisfies readonly SessionMode[];
+const MENU_MODES = ["auto", "teach", "practice", "ask"] as const satisfies readonly SessionMode[];
 const MENU_MODE_HINT: Record<(typeof MENU_MODES)[number], string> = {
+	auto: "The agent picks teaching, practice or a direct answer as it goes.",
 	teach: "The teacher opens by probing what you already know.",
 	practice: "Practice nodes from your graph, a topic, or your own problem.",
 	ask: "Ask a question directly, with images, text or PDFs.",
@@ -126,7 +127,7 @@ function ModeMenu({ mode, onChange }: { mode: SessionMode; onChange: (mode: Sess
 export async function startDraftSession(
 	text: string,
 	fetchLike: typeof fetch,
-	mode?: "practice" | "intake" | "ask",
+	mode?: "practice" | "intake" | "ask" | "auto",
 	picks?: readonly DraftPick[],
 	starter = new SessionStarter(),
 	settingsIdentity?: string,
@@ -143,7 +144,8 @@ export async function startDraftSession(
 	return starter.start(
 		mode === "practice"
 			? { title: t, ...project, kind: "practice", ...(picks && picks.length > 0 ? { graphContext: { propositions: picks } } : {}) }
-			: mode === "intake" || mode === "ask" ? { title: t, ...project, kind: mode } : { title: t, ...project },
+			: mode === "auto" ? { title: t, ...project, kind: mode, ...(picks && picks.length > 0 ? { graphContext: { propositions: picks } } : {}) }
+				: mode === "intake" || mode === "ask" ? { title: t, ...project, kind: mode } : { title: t, ...project },
 		fetchLike,
 		settingsIdentity,
 		images,
@@ -162,7 +164,7 @@ export function DraftShell({
 	onSend,
 	startError = false,
 	setupCta,
-	mode = "teach",
+	mode = DEFAULT_SESSION_MODE,
 	onModeChange,
 	profileName,
 	picks = [],
@@ -357,7 +359,7 @@ export function DraftShell({
 	);
 }
 
-export function NewSession({ initialConfigured, mode: initialMode = "teach", intakeLock, profileName }: {
+export function NewSession({ initialConfigured, mode: initialMode = DEFAULT_SESSION_MODE, intakeLock, profileName }: {
 	initialConfigured: boolean;
 	mode?: SessionMode;
 	/** The learner's display name (settings profile.name), for the greeting. */
@@ -374,7 +376,7 @@ export function NewSession({ initialConfigured, mode: initialMode = "teach", int
 	useEffect(() => { setMode(initialMode); }, [initialMode]);
 	const changeMode = useCallback((next: SessionMode) => {
 		setMode(next);
-		window.history.replaceState(null, "", next === "teach" ? "/chat/new" : `/chat/new?mode=${next}`);
+		window.history.replaceState(null, "", next === DEFAULT_SESSION_MODE ? "/chat/new" : `/chat/new?mode=${next}`);
 	}, []);
 	// THE INTAKE LOCK: on the Teaching and Practice drafts a send opens the
 	// quick identity check; once closed, the composer is locked.
@@ -478,7 +480,7 @@ export function NewSession({ initialConfigured, mode: initialMode = "teach", int
 		startingRef.current = true;
 		setBusy(true);
 		setStartError(false);
-		void startDraftSession(draft, fetch, mode === "teach" ? undefined : mode, mode === "practice" ? picksRef.current : undefined,
+		void startDraftSession(draft, fetch, mode === "teach" ? undefined : mode, mode === "practice" || mode === "auto" ? picksRef.current : undefined,
 			starterRef.current, JSON.stringify(catalog?.slots.strong), projectId, images)
 			.then((target) => {
 				if (target) router.push(target);

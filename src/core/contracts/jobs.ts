@@ -485,17 +485,19 @@ function abortText(kind: JobKind): string {
 // pump fires it once the prober's turn ends (gates + grace). It carries no
 // artifact — the assessment it references is durable in the transcript as
 // the probe_done tool result. Deterministic id per chat: exactly one
-// handoff, idempotent re-delivery. The marker's content is HANDOFF_TEXT
+// handoff, idempotent re-delivery. An auto session can probe more than once,
+// so its handoffs are keyed by the probe_done call (`occurrence`): one per
+// probe, still idempotent for that call. The marker's content is HANDOFF_TEXT
 // (core/contracts/chat.ts — single source); the UI renders the quiet
 // system line off the customType. Nothing human-looking is persisted, ever.
 
-export function buildProbeHandoffSteer(chatId: string): SteerMessage {
-	return newHandoffMessage(chatId);
+export function buildProbeHandoffSteer(chatId: string, occurrence?: string): SteerMessage {
+	return newHandoffMessage(chatId, occurrence);
 }
 
 /** True when the transcript already carries this steer — idempotent
  *  delivery for ANY steer kind: every steer id is deterministic per its
- *  event (steer_<jobId> for jobs, steer_probe_<chatId> for the handoff). */
+ *  event (steer_<jobId> for jobs, steer_probe_<chatId>[_<probe_done call>] for the handoff). */
 export function steerDelivered(messages: LhMessage[], steerId: string): boolean {
 	return messages.some((m) => m.id === steerId);
 }

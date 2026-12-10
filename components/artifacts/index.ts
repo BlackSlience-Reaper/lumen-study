@@ -83,4 +83,12 @@ export const artifactRenderers: Record<string, ComponentType<ArtifactPartProps>>
 	// The teacher cancelling the plan: the quiet one-line card (the plan
 	// itself just disappears from the chip and the margin).
 	plan_cancel: ToolCallCard,
+	// Auto sessions loading a mode: the quiet one-line card ("Loaded tool
+	// teach"), the loaded instructions on expand.
+	load_probe: ToolCallCard,
+	load_teach: ToolCallCard,
+	load_practice: ToolCallCard,
+	load_ask: ToolCallCard,
+	// Loading subject / learner-type skills: the same quiet card.
+	load_skill: ToolCallCard,
 };

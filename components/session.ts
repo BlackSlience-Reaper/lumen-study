@@ -27,7 +27,7 @@ export interface UseChatSessionOptions {
 	/** Reattach on mount: a turn is running server-side with no live view. */
 	initiallyInFlight?: boolean;
 	/** The session offers the ask box on an open question (teaching only). */
-	asksDuringQuestion?: boolean;
+	asksDuringQuestion?: boolean | ((history: readonly LhMessage[]) => boolean);
 }
 
 export function useChatSession({ chatId, initialMessages, initialError, initiallyInFlight, asksDuringQuestion }: UseChatSessionOptions) {

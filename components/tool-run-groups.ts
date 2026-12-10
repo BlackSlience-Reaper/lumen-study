@@ -19,6 +19,7 @@ import type { LhViewPart } from "@/src/core";
 export const QUIET_TOOLS: ReadonlySet<string> = new Set([
 	"read", "ls", "find", "grep", "list_sessions", "list_propositions", "memory_read",
 	"list_chats", "read_chat", "web_search", "web_fetch", "calculate", "set_session_title", "plan_cancel", "batch",
+	"load_probe", "load_teach", "load_practice", "load_ask", "load_skill",
 ]);
 
 /** Built-in background dispatches and the name their card shows. */
