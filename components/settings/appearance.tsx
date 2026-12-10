@@ -59,6 +59,7 @@ export function resolveAppearance(delta: AppearanceSettings | undefined) {
 		// null (Full) is a choice; only absence takes the factory width.
 		transcriptMaxWidth: delta?.transcriptMaxWidth === undefined ? f.transcriptMaxWidth : delta.transcriptMaxWidth,
 		adaptiveQuestions: delta?.adaptiveQuestions ?? f.adaptiveQuestions,
+		showTelemetry: delta?.showTelemetry ?? f.showTelemetry,
 		mdRendering: {
 			headingWeight: delta?.mdRendering?.headingWeight ?? f.mdRendering.headingWeight,
 			boldColor: delta?.mdRendering?.boldColor ?? f.mdRendering.boldColor,

@@ -47,6 +47,7 @@ export default async function ChatPage({
 			// THE INTAKE LOCK: teach and practice sessions wait for an intake;
 			// an intake session is never locked.
 			intakeLock={chat.kind === "intake" ? undefined : intakeLockState()}
+			compactionThresholdTokens={resolveSettings(record).compaction.thresholdTokens}
 		/>
 		</>
 	);

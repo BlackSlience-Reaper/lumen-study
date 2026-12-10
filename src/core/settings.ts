@@ -512,6 +512,10 @@ export interface AppearanceSettings {
 	/** Native questions adapt the bottom region's width/layout while
 	 *  expanded (wide content; question/answers side by side). Default true. */
 	adaptiveQuestions?: boolean;
+	/** Show the live usage figures: the session's context and cost under the
+	 *  composer, the graph pipeline's cost pill. Default false (finals-week
+	 *  plan #10, 2026-12-11): a context close to compaction still shows. */
+	showTelemetry?: boolean;
 	mdRendering?: MdRenderingSettings;
 	/** Which DISCLOSURES kinds start expanded; an absent kind takes its
 	 *  factory value. */
@@ -710,6 +714,7 @@ export interface FactorySettings {
 		/** null = Full (no transcript cap). */
 		transcriptMaxWidth: number | null;
 		adaptiveQuestions: boolean;
+		showTelemetry: boolean;
 		mdRendering: {
 			headingWeight: number;
 			boldColor: string | null;
@@ -736,6 +741,7 @@ export const FACTORY_SETTINGS: FactorySettings = {
 		compactSessionList: false,
 		transcriptMaxWidth: 54, // 864px reading column (finals-week plan #4); null = Full
 		adaptiveQuestions: true,
+		showTelemetry: false,
 		mdRendering: { headingWeight: 600, boldColor: null, italicColor: null },
 		expandByDefault: Object.fromEntries(
 			DISCLOSURE_KINDS.map((kind) => [kind, DISCLOSURES[kind].expandByDefault]),
@@ -1020,6 +1026,8 @@ function sanitizeAppearance(raw: Record<string, unknown>): AppearanceSettings {
 	if (raw.transcriptMaxWidth === null || isTranscriptMaxWidth(raw.transcriptMaxWidth)) out.transcriptMaxWidth = raw.transcriptMaxWidth;
 	const adaptiveQuestions = boolOrDrop(raw.adaptiveQuestions);
 	if (adaptiveQuestions !== undefined) out.adaptiveQuestions = adaptiveQuestions;
+	const showTelemetry = boolOrDrop(raw.showTelemetry);
+	if (showTelemetry !== undefined) out.showTelemetry = showTelemetry;
 	if (raw.mdRendering !== undefined) out.mdRendering = sanitizeMdRendering(raw.mdRendering);
 	if (raw.expandByDefault !== null && typeof raw.expandByDefault === "object" && !Array.isArray(raw.expandByDefault)) {
 		const stored = raw.expandByDefault as Record<string, unknown>;

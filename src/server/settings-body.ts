@@ -348,6 +348,12 @@ export function parseAppearanceSettingsBody(body: unknown): SettingsBodyResult<A
 		}
 		settings.adaptiveQuestions = raw.adaptiveQuestions;
 	}
+	if (raw.showTelemetry !== undefined) {
+		if (typeof raw.showTelemetry !== "boolean") {
+			return { ok: false, error: "showTelemetry must be a boolean" };
+		}
+		settings.showTelemetry = raw.showTelemetry;
+	}
 	if (raw.mdRendering !== undefined) {
 		const md = asRecord(raw.mdRendering);
 		if (!md) return { ok: false, error: "mdRendering must be an object" };

@@ -25,6 +25,7 @@ import { GraphCostControl } from "@/components/graph-view.tsx";
 import { NotesImportControl, NotesImportErrors, NotesImportNotices, useNotesImport } from "@/components/notes-import.tsx";
 import { Hint } from "@/components/ui/hint";
 import { useProject } from "@/components/project-context";
+import { useAppearance } from "@/components/settings/appearance";
 import { projectFetch } from "@/components/project-fetch";
 import type { ChatSummary, GraphCostSummary, GraphSnapshot } from "@/src/core";
 
@@ -98,6 +99,8 @@ export function MinimalHome({
 }) {
 	// One project's summary: home remounts this view when the project changes.
 	const { current: projectId } = useProject();
+	// The cost pill shows only with Show usage and debug figures (finals-week plan #10).
+	const { showTelemetry } = useAppearance().appearance;
 	const [snapshot, setSnapshot] = useState<GraphSnapshot | null>(null);
 	const [costs, setCosts] = useState<GraphCostSummary | null>(null);
 	const [chats, setChats] = useState<ChatSummary[]>([]);
@@ -177,7 +180,7 @@ export function MinimalHome({
 				</div>
 				<NotesImportErrors errors={notesImport.errors} />
 				<NotesImportNotices notices={notesImport.notices} />
-				{costs && costs.runs.length > 0 && <GraphCostControl costs={costs} />}
+				{showTelemetry && costs && costs.runs.length > 0 && <GraphCostControl costs={costs} />}
 			</div>
 
 			{/* The chain table — the STANDARD overlay, unchanged, behind its

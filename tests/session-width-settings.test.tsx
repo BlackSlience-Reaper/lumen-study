@@ -167,3 +167,13 @@ it("the top bar's reading width switch: capped → Full, Full → the remembered
 	assert.equal(nextReadingWidth(null, 80), 80);
 	assert.equal(nextReadingWidth(null, null), 54);
 });
+
+it("showTelemetry: off by default, a boolean round-trips, anything else is rejected (finals-week plan #10)", () => {
+	assert.equal(FACTORY_SETTINGS.appearance.showTelemetry, false);
+	assert.equal(resolveSettings({ version: 1 }).appearance.showTelemetry, false);
+	const parsed = parseAppearanceSettingsBody({ showTelemetry: true });
+	assert.ok(parsed.ok);
+	assert.equal(resolveSettings(sanitizeUserSettings({ version: 1, appearance: { showTelemetry: true } })).appearance.showTelemetry, true);
+	assert.equal(parseAppearanceSettingsBody({ showTelemetry: "yes" }).ok, false);
+	assert.equal(resolveAppearance({ showTelemetry: true }).showTelemetry, true);
+});

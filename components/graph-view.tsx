@@ -71,7 +71,7 @@ import { NotesImportControl, NotesImportErrors, NotesImportNotices, useNotesImpo
 import { PluginGraphActions } from "@/components/plugin-chrome";
 import { SettingsSlider as SettingSlider } from "@/components/settings/controls";
 import Link from "next/link";
-import { FileTextIcon, ListTreeIcon, Loader2Icon, SearchIcon, SettingsIcon, WaypointsIcon } from "lucide-react";
+import { ChevronDownIcon, FileTextIcon, ListTreeIcon, Loader2Icon, SearchIcon, SettingsIcon, WaypointsIcon } from "lucide-react";
 import { graphFolderIds, graphFolderVisibleIds, incrementalLayout, propositionSessionHref, type GraphCostSummary, type GraphNode, type GraphSnapshot } from "@/src/core";
 import { costLabel } from "@/components/usage-format";
 import { CLUSTER_LIGHTNESS, GraphCanvasRenderer, type GraphRenderSettings } from "./graph-canvas.ts";
@@ -434,6 +434,7 @@ function GraphSettingsControl({
 	changeSettings: (update: (cur: RenderSettings) => RenderSettings) => void;
 }) {
 	const [open, setOpen] = useState(false);
+	const [advancedOpen, setAdvancedOpen] = useState(false);
 	// Click anywhere outside (or Escape) closes the panel (2026-09-17) —
 	// the root wraps button + panel, so the toggle itself keeps working.
 	const rootRef = useRef<HTMLDivElement>(null);
@@ -488,26 +489,6 @@ function GraphSettingsControl({
 									changeSettings((cur) => ({ ...cur, nodeSize: fromLadderPosition(p, NODE_SIZE_LADDER) }))}
 							/>
 							<SettingSlider
-								label="Edge width"
-								min={0}
-								max={100}
-								step={10}
-								value={toLadderPosition(settings.edgeWidth, EDGE_WIDTH_LADDER)}
-								display={sizeDisplay(settings.edgeWidth)}
-								onChange={(p) =>
-									changeSettings((cur) => ({ ...cur, edgeWidth: fromLadderPosition(p, EDGE_WIDTH_LADDER) }))}
-							/>
-							<SettingSlider
-								label="Arrowhead size"
-								min={0}
-								max={100}
-								step={10}
-								value={toLadderPosition(settings.arrowLength, ARROW_LENGTH_LADDER)}
-								display={sizeDisplay(settings.arrowLength)}
-								onChange={(p) =>
-									changeSettings((cur) => ({ ...cur, arrowLength: fromLadderPosition(p, ARROW_LENGTH_LADDER) }))}
-							/>
-							<SettingSlider
 								label="Label size"
 								min={0}
 								max={100}
@@ -527,6 +508,70 @@ function GraphSettingsControl({
 								display={labelZoomDisplay(settings.labelZoom)}
 								onChange={(p) =>
 									changeSettings((cur) => ({ ...cur, labelZoom: fromLadderPosition(p, LABEL_ZOOM_LADDER) }))}
+							/>
+							{/* Cluster labels: a learning aid, so they stay in the
+							    basic group (finals-week plan #10); they follow their
+							    own clusterLabels toggle, independent of the region
+							    tints. Size is screen px (constant at any zoom,
+							    unlike node labels). */}
+							<label className="flex cursor-pointer items-center justify-between text-[11px] text-muted-foreground">
+								<span>Cluster labels</span>
+								<input
+									type="checkbox"
+									checked={settings.clusterLabels}
+									onChange={(e) => changeSettings((cur) => ({ ...cur, clusterLabels: e.target.checked }))}
+									className="accent-primary"
+								/>
+							</label>
+							<SettingSlider
+								label="Cluster label size"
+								disabled={!settings.clusterLabels}
+								min={0}
+								max={100}
+								step={10}
+								value={toLadderPosition(settings.clusterLabelSize, CLUSTER_LABEL_SIZE_LADDER)}
+								display={sizeDisplay(settings.clusterLabelSize)}
+								onChange={(p) =>
+									changeSettings((cur) => ({
+										...cur,
+										clusterLabelSize: fromLadderPosition(p, CLUSTER_LABEL_SIZE_LADDER),
+									}))}
+							/>
+							{/* ADVANCED (finals-week plan #10, 2026-12-11): the basic
+							    group above is what helps reading the map; edges,
+							    region tints and the force simulation fold away
+							    here, closed by default. */}
+							<button
+								type="button"
+								data-testid="graph-settings-advanced"
+								aria-expanded={advancedOpen}
+								onClick={() => setAdvancedOpen((o) => !o)}
+								className="mt-1.5 flex items-center justify-between border-t pt-1.5 text-left text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+							>
+								<span>Advanced tuning</span>
+								<ChevronDownIcon className={`size-3.5 transition-transform ${advancedOpen ? "rotate-180" : ""}`} aria-hidden />
+							</button>
+							{advancedOpen && (
+							<>
+							<SettingSlider
+								label="Edge width"
+								min={0}
+								max={100}
+								step={10}
+								value={toLadderPosition(settings.edgeWidth, EDGE_WIDTH_LADDER)}
+								display={sizeDisplay(settings.edgeWidth)}
+								onChange={(p) =>
+									changeSettings((cur) => ({ ...cur, edgeWidth: fromLadderPosition(p, EDGE_WIDTH_LADDER) }))}
+							/>
+							<SettingSlider
+								label="Arrowhead size"
+								min={0}
+								max={100}
+								step={10}
+								value={toLadderPosition(settings.arrowLength, ARROW_LENGTH_LADDER)}
+								display={sizeDisplay(settings.arrowLength)}
+								onChange={(p) =>
+									changeSettings((cur) => ({ ...cur, arrowLength: fromLadderPosition(p, ARROW_LENGTH_LADDER) }))}
 							/>
 							{/* Regions: the blurred cluster tints. Sliders + a fixed-set
 						    dropdown for the bitmap resolution (it's a discrete
@@ -617,34 +662,6 @@ function GraphSettingsControl({
 									))}
 								</select>
 							</label>
-							{/* Cluster labels moved here 2026-09-16 (user: cluster
-							    stuff lives in the regions section). Decoupled from
-							    the Background colors switch above — labels follow
-							    their own clusterLabels toggle. Size is screen px
-							    (constant at any zoom, unlike node labels). */}
-							<label className="flex cursor-pointer items-center justify-between text-[11px] text-muted-foreground">
-								<span>Cluster labels</span>
-								<input
-									type="checkbox"
-									checked={settings.clusterLabels}
-									onChange={(e) => changeSettings((cur) => ({ ...cur, clusterLabels: e.target.checked }))}
-									className="accent-primary"
-								/>
-							</label>
-							<SettingSlider
-								label="Cluster label size"
-								disabled={!settings.clusterLabels}
-								min={0}
-								max={100}
-								step={10}
-								value={toLadderPosition(settings.clusterLabelSize, CLUSTER_LABEL_SIZE_LADDER)}
-								display={sizeDisplay(settings.clusterLabelSize)}
-								onChange={(p) =>
-									changeSettings((cur) => ({
-										...cur,
-										clusterLabelSize: fromLadderPosition(p, CLUSTER_LABEL_SIZE_LADDER),
-									}))}
-							/>
 						</div>
 						{/* Physics: the live sim's forces. Every value feeds the SAME
 						    engine the server settle runs (createGraphSimulation);
@@ -802,6 +819,8 @@ function GraphSettingsControl({
 									}))}
 							/>
 						</div>
+							</>
+							)}
 					</div>
 				</div>
 			)}
@@ -982,7 +1001,7 @@ export function GraphView({
 	const interactions = useInteractionLayers();
 	const canvasRef = useRef<HTMLCanvasElement | null>(null);
 	const cardRef = useRef<HTMLDivElement | null>(null);
-	const { resolvedMode, colors } = useAppearance();
+	const { resolvedMode, colors, appearance: { showTelemetry } } = useAppearance();
 	// One project's graph: home remounts this view (key) when the project
 	// changes, so every read and write below names the project it was born in.
 	const { current: projectId } = useProject();
@@ -1680,7 +1699,8 @@ export function GraphView({
 			    row so narrow windows can never push it over the composer
 			    the way the old bottom-left stack did; the whole top-right
 			    cluster is one column, right-aligned. */}
-			{costs && costs.runs.length > 0 && <GraphCostControl costs={costs} />}
+			{/* Hidden unless Show usage and debug figures is on (finals-week plan #10). */}
+			{showTelemetry && costs && costs.runs.length > 0 && <GraphCostControl costs={costs} />}
 			{pipelineRuns.map((run) => (
 				<div
 					key={run.id}

@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
-import { CLAUDE_CODE_PROVIDER, isChatGPTPlan, sessionCacheReadShare, sessionWriteAmortization, type CacheExpiryStats, type cliContextWindowOf, type SessionPricing, type TurnUsage } from "@/src/core";
+import { CLAUDE_CODE_PROVIDER, COMPACTION_RESERVE_TOKENS, DEFAULT_COMPACTION_THRESHOLD_TOKENS, isChatGPTPlan, sessionCacheReadShare, sessionWriteAmortization, type CacheExpiryStats, type cliContextWindowOf, type SessionPricing, type TurnUsage } from "@/src/core";
 import { costLabel as formatCost, formatTokens, formatUsd, prettyModel } from "@/components/usage-format";
 import { ModelControl, catalogLimits, useModelCatalog } from "@/components/model-picker";
 import { usePopoverDismiss } from "@/components/popover-dismiss";
 import { INTERACTION_LAYER_Z_BASE } from "@/components/host-dialog";
+import { useAppearance } from "@/components/settings/appearance";
+import { useStatsBarStrings } from "@/components/i18n/stats-bar";
 
 /** estimate: the compaction marker's own estimate, used only while there is
  * no reading; shown with "~" so it never passes for a measurement. */
@@ -23,9 +25,25 @@ export function contextLimitForModel(model: string | undefined, limits: Readonly
 	return limits?.get(model) ?? null;
 }
 
-/** The cache rows' scope: only this session's own calls, so they will not
- *  equal the console's account-wide figures. */
-const SESSION_CALLS_SCOPE = "Covers only this session's conversation, side-chat, compaction and keep-warm calls.";
+/** The share of the compaction threshold at which the hidden figures
+ *  still show (finals-week plan #10). */
+export const NEAR_COMPACTION_SHARE = 0.85;
+
+/** The context size at which this session compacts: the settings threshold,
+ *  or the model's window less the reserve when that is smaller (the server's
+ *  effectiveThresholdTokens). Pure for tests. */
+export function compactionPointFor(thresholdTokens: number | null | undefined, limit: number | null): number {
+	const threshold = thresholdTokens ?? DEFAULT_COMPACTION_THRESHOLD_TOKENS;
+	return limit === null ? threshold : Math.min(threshold, Math.max(1, limit - COMPACTION_RESERVE_TOKENS));
+}
+
+/** The context's share of the compaction point when it is at least
+ *  NEAR_COMPACTION_SHARE, else null. */
+export function nearCompactionShare(contextTokens: number | null, point: number): number | null {
+	if (contextTokens === null || point <= 0) return null;
+	const share = contextTokens / point;
+	return share >= NEAR_COMPACTION_SHARE ? share : null;
+}
 
 export function expiredRewritesTitle(stats: CacheExpiryStats): string {
 	const counted = `Requests that wrote the cached prompt again because it had expired between turns (no request for 5+ minutes, or 60+ after one-hour cache writes): ${formatTokens(stats.tokens)} tokens rewritten.`;
@@ -64,6 +82,8 @@ export function StatsBar({
 	dictationSlot,
 	chatId,
 	leadingSlot,
+	trailingSlot,
+	compactionThresholdTokens,
 	onModelChange,
 }: {
 	turns: TurnUsage[];
@@ -92,7 +112,15 @@ export function StatsBar({
 	 *  composer's teach | practice switch rides here — before the session
 	 *  data (which renders nothing pre-chat on that surface). */
 	leadingSlot?: ReactNode;
+	/** After the model control (finals-week plan #8): home's mode menu. */
+	trailingSlot?: ReactNode;
+	/** The settings compaction threshold (Settings → Tutor), for the
+	 *  near-compaction reminder shown while the figures are hidden. */
+	compactionThresholdTokens?: number | null;
 }) {
+	const t = useStatsBarStrings();
+	const SESSION_CALLS_SCOPE = t.sessionCallsScope;
+	const { showTelemetry } = useAppearance().appearance;
 	const [open, setOpen] = useState(false);
 	const [selectedModel, setSelectedModel] = useState<string | undefined>();
 	const modelChanged = useCallback((model: string | undefined) => {
@@ -129,6 +157,11 @@ export function StatsBar({
 	const pricedCount = turns.length - unpriced;
 	const costLabel = formatCost(pricedCount > 0 ? cost : null);
 	const usedChatGPT = turns.some((turn) => isChatGPTPlan(turn.model));
+	// FIGURES HIDDEN BY DEFAULT (finals-week plan #10): the context and cost
+	// show only with Settings → Appearance → Show usage and debug figures,
+	// or, in a session, once the context nears its compaction point.
+	const near = chatId ? nearCompactionShare(contextTokens, compactionPointFor(compactionThresholdTokens, limit)) : null;
+	const showSummary = showTelemetry ? !!(chatId || turns.length > 0) : near !== null;
 
 	return (
 		<div
@@ -150,7 +183,7 @@ export function StatsBar({
 			{leadingSlot}
 			{/* The left side: the session-data summary — only once a session
 			    exists (turns). Pre-chat renders nothing (see the header). */}
-			{(chatId || turns.length > 0) && (
+			{showSummary && (
 			<div ref={barRef} className="relative">
 				{/* No tooltip — the numbers describe themselves and the popover
 			    speaks on click (owner, subtlety round 2026-09-25). */}
@@ -159,13 +192,22 @@ export function StatsBar({
 				onClick={() => setOpen((o) => !o)}
 				aria-expanded={open}
 				data-testid="stats-summary"
-				className="flex items-center gap-1.5 tabular-nums transition-colors hover:text-foreground"
+				title={showTelemetry ? undefined : t.nearCompactionTitle}
+				className={showTelemetry
+					? "flex items-center gap-1.5 tabular-nums transition-colors hover:text-foreground"
+					: "flex items-center gap-1.5 tabular-nums text-warning transition-colors hover:text-foreground"}
 			>
-				<span data-testid="stats-context">
-					{contextLabel}
-				</span>
-				<span aria-hidden>·</span>
-				<span data-testid="stats-cost">{costLabel}</span>
+				{showTelemetry ? (
+					<>
+						<span data-testid="stats-context">
+							{contextLabel}
+						</span>
+						<span aria-hidden>·</span>
+						<span data-testid="stats-cost">{costLabel}</span>
+					</>
+				) : (
+					<span data-testid="stats-near-compaction">{t.nearCompaction(Math.min(100, Math.round((near ?? 0) * 100)))}</span>
+				)}
 			</button>
 				{open && (
 					<div
@@ -178,50 +220,50 @@ export function StatsBar({
 						className="absolute bottom-full left-1/2 mb-1.5 w-72 -translate-x-1/2 rounded-xl border bg-card p-3 text-xs shadow-xl"
 					>
 						<div className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-							Session stats
+							{t.sessionStats}
 						</div>
 						<div className="flex flex-col gap-1 text-muted-foreground">
 							<div className="flex justify-between gap-2">
-								<span>Context (last call)</span>
+								<span>{t.contextLastCall}</span>
 								<span className="tabular-nums text-card-foreground">
 									{contextLabel}
 								</span>
 							</div>
 							{servedModel?.startsWith(`${CLAUDE_CODE_PROVIDER}:`) && (
-								<p>Window reported by Claude Code; may be lower for auto-compaction.</p>
+								<p>{t.claudeCodeWindow}</p>
 							)}
 							<div className="flex justify-between gap-2">
-								<span>Total cost</span>
+								<span>{t.totalCost}</span>
 								<span className="tabular-nums text-card-foreground">{costLabel}</span>
 							</div>
 							{cacheReadShare !== null && (
-								<div data-testid="stats-cache-read-share" title={`Share of all prompt tokens served from cache: cache reads ÷ (fresh input + cache reads + cache writes). Not the console's Read ratio. ${SESSION_CALLS_SCOPE}`} className="flex justify-between gap-2">
-									<span>Prompt from cache</span>
+								<div data-testid="stats-cache-read-share" title={t.promptFromCacheTitle(SESSION_CALLS_SCOPE)} className="flex justify-between gap-2">
+									<span>{t.promptFromCache}</span>
 									<span className="tabular-nums text-card-foreground">{(cacheReadShare * 100).toFixed(1)}%</span>
 								</div>
 							)}
 							{writeAmortization !== null && (
-								<div data-testid="stats-write-amortization" title={`Cache-read tokens per cache-written token, as in the Anthropic console. ${SESSION_CALLS_SCOPE}`} className="flex justify-between gap-2">
-									<span>Write amort.</span>
+								<div data-testid="stats-write-amortization" title={t.writeAmortizationTitle(SESSION_CALLS_SCOPE)} className="flex justify-between gap-2">
+									<span>{t.writeAmortization}</span>
 									<span className="tabular-nums text-card-foreground">{writeAmortization.toFixed(2)}×</span>
 								</div>
 							)}
 							{cacheExpiry && (
 								<div data-testid="stats-expired-rewrites" title={expiredRewritesTitle(cacheExpiry)} className="flex justify-between gap-2">
-									<span>Expired rewrites</span>
+									<span>{t.expiredRewrites}</span>
 									<span className="tabular-nums text-card-foreground">{cacheExpiry.count}</span>
 								</div>
 							)}
 							{pings.length > 0 && (
 								<div data-testid="stats-keep-warm" className="flex justify-between gap-2">
-									<span>Keep-warm pings</span>
+									<span>{t.keepWarmPings}</span>
 									<span className="tabular-nums text-card-foreground">{pings.length} · {pingCostLabel}</span>
 								</div>
 							)}
-							{usedChatGPT && <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer" className="underline underline-offset-2">Manage ChatGPT usage</a>}
+							{usedChatGPT && <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer" className="underline underline-offset-2">{t.manageChatGPTUsage}</a>}
 							{unpriced - unpricedPings > 0 && (
 								<div className="flex justify-between gap-2">
-									<span>Unpriced turns</span>
+									<span>{t.unpricedTurns}</span>
 									<span className="tabular-nums text-card-foreground">{unpriced - unpricedPings}</span>
 								</div>
 							)}
@@ -229,7 +271,7 @@ export function StatsBar({
 						{modelCosts.length > 0 && (
 							<>
 								<div className="mb-1 mt-2.5 border-t pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-									Models
+									{t.models}
 								</div>
 								{/* One row per model, every call it served folded in.
 								    overscroll-contain: at either end of the list the wheel
@@ -260,6 +302,7 @@ export function StatsBar({
 			    agents (prober/teacher); the record's `turns` above still folds
 			    the ACTUAL models billed, regardless of what the picker says. */}
 			<ModelControl chatId={chatId} onModelChange={modelChanged} />
+			{trailingSlot}
 		</div>
 	);
 }

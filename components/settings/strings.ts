@@ -215,6 +215,8 @@ const en = {
 	widthFull: "Full",
 	fitQuestions: "Fit questions to the window",
 	fitQuestionsHint: "Wide questions use the extra room: the question and its answers sit side by side.",
+	showTelemetry: "Show usage and debug figures",
+	showTelemetryHint: "The session's context and cost under the message box, and the knowledge map's pipeline cost. Off, the context still shows when it is close to being compacted.",
 	openByDefault: "Open by default",
 	disclosure: {
 		userThinking: { label: "Your thinking", hint: "The notes you wrote while answering a question." },
@@ -783,6 +785,8 @@ const zh: SettingsStrings = {
 	widthFull: "不限",
 	fitQuestions: "题目自适应窗口",
 	fitQuestionsHint: "内容较宽的题目会利用多余空间：题干和选项并排显示。",
+	showTelemetry: "显示用量与调试指标",
+	showTelemetryHint: "在输入框下方显示会话的上下文用量和费用，在知识图谱显示生成费用。关闭时，上下文快要被压缩时仍会提醒。",
 	openByDefault: "默认展开",
 	disclosure: {
 		userThinking: { label: "你的思考", hint: "你答题时写下的思路。" },

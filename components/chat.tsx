@@ -335,8 +335,12 @@ export function Chat({
 	memorySnapshot,
 	projectId,
 	intakeLock,
+	compactionThresholdTokens,
 }: {
 	chatId: string;
+	/** Settings → Tutor's compaction threshold, for the stats row's
+	 *  near-compaction reminder (finals-week plan #10). */
+	compactionThresholdTokens?: number;
 	/** The intake lock's server-rendered state; absent on an intake
 	 *  session, which is never locked (components/intake-lock.tsx). */
 	intakeLock?: IntakeLockState;
@@ -2835,6 +2839,7 @@ ${draft}` : item.text);
 					cliContextWindow={cliContextWindowOf(nativeMessages)}
 					pricing={pricing}
 					cacheExpiry={cacheExpiry}
+					compactionThresholdTokens={compactionThresholdTokens}
 					onReserve={setDockReserve}
 					dictationSlot={<DictationBar dictation={dictation} disabled={pluginOwnsDock && !pluginMicAvailable} />}
 					dictationCancel={dictation.cancel}
@@ -3257,6 +3262,7 @@ export function DockOverlay({
 	cliContextWindow,
 	pricing,
 	cacheExpiry,
+	compactionThresholdTokens,
 	composer,
 	onSubmitAnswer,
 	chatId,
@@ -3334,6 +3340,7 @@ export function DockOverlay({
 	pricing?: SessionPricing;
 	/** Expired-cache rewrites for the stats popover (core/cache-expiry). */
 	cacheExpiry?: CacheExpiryStats | null;
+	compactionThresholdTokens?: number;
 	composer: React.ReactNode;
 	onSubmitAnswer: (output: QuestionAnswerData) => void;
 	/** The model control's pass-through (the stats bar hosts it). */
@@ -4059,6 +4066,7 @@ export function DockOverlay({
 						cliContextWindow={cliContextWindow}
 						pricing={pricing}
 						cacheExpiry={cacheExpiry}
+						compactionThresholdTokens={compactionThresholdTokens}
 						dictationSlot={dictationSlot}
 						chatId={chatId}
 						onModelChange={onModelChange}

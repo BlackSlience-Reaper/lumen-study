@@ -243,6 +243,14 @@ export function AppearanceSection({
 						onChange={(on) => onSectionChange({ ...appearance, adaptiveQuestions: on })}
 					/>
 				</SettingsRow>
+				<SettingsRow label={s.showTelemetry} hint={s.showTelemetryHint} testid="row-show-telemetry">
+					<Toggle
+						checked={resolved.showTelemetry}
+						label={s.showTelemetry}
+						testid="toggle-show-telemetry"
+						onChange={(on) => onSectionChange({ ...appearance, showTelemetry: on })}
+					/>
+				</SettingsRow>
 			</SettingsCard>
 			{beforeAdvanced}
 			<SettingsAdvanced testid="appearance-advanced">
