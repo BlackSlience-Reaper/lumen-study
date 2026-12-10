@@ -46,7 +46,7 @@ let host: HTMLDivElement | null = null;
 let closed = 0;
 let completed = 0;
 
-async function mount({ keyed = false, catalogFails = false } = {}) {
+async function mount({ keyed = false, catalogFails = false, models = [model] }: { keyed?: boolean; catalogFails?: boolean; models?: ModelCatalogEntry[] } = {}) {
 	closed = 0;
 	completed = 0;
 	globalThis.fetch = async (input, init) => {
@@ -59,7 +59,7 @@ async function mount({ keyed = false, catalogFails = false } = {}) {
 		if (catalogFails) throw new Error("fixture catalog failure");
 		return Response.json({
 			providers: [{ ...provider, keyPresent: keyed }],
-			models: keyed ? [model] : [],
+			models: keyed ? models : [],
 			slots: { strong: null, cheap: null, vision: null },
 		});
 	};
@@ -185,6 +185,22 @@ describe("setup polish interactions", () => {
 		const menu = element('[data-testid="setup-menu-vision"]');
 		assert.ok(!menu.textContent?.includes("fixture-text"));
 		assert.ok(menu.textContent?.includes("No models match."));
+	});
+
+	it("an image-capable Strong pick fills all three tiers in one click (finals-week plan #1)", async () => {
+		const multimodal: ModelCatalogEntry = { ...model, id: "fixture-vision", name: "Fixture vision", input: ["text", "image"] };
+		await mount({ keyed: true, models: [model, multimodal] });
+		assert.equal(document.querySelector('[data-testid="setup-use-for-all"]'), null, "nothing picked yet");
+		await click(element('[data-testid="setup-trigger-strong"]'));
+		await click(element('[data-testid="model-option-fixture-text"]'));
+		assert.equal(document.querySelector('[data-testid="setup-use-for-all"]'), null, "a text-only model cannot fill Vision");
+		await click(element('[data-testid="setup-trigger-strong"]'));
+		await click(element('[data-testid="model-option-fixture-vision"]'));
+		assert.equal(element('[data-testid="setup-save"]').hasAttribute("disabled"), true);
+		await click(element('[data-testid="setup-use-for-all"]'));
+		for (const slot of ["cheap", "vision"]) assert.match(element(`[data-testid="setup-trigger-${slot}"]`).textContent!, /Fixture vision/);
+		assert.equal(element('[data-testid="setup-save"]').hasAttribute("disabled"), false, "all three picked: Save is ready");
+		assert.equal(document.querySelector('[data-testid="setup-use-for-all"]'), null, "the shortcut leaves once all three match");
 	});
 
 	it("catalog failure uses the approved two-sentence error", async () => {

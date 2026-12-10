@@ -226,7 +226,7 @@ it("locked: the page stays usable until a send, which opens the quick check", as
 		await click("send");
 		const card = $("quick-check");
 		assert.ok(card, "the send opens the check");
-		assert.match(card.textContent!, /Quick identity check/);
+		assert.match(card.textContent!, /Set up your learner profile/);
 		assert.match(card.textContent!, /This should only take 2–3 minutes\./);
 		assert.match(card.textContent!, /You.ll need:/);
 		assert.match(card.textContent!, /Your background/);
@@ -261,7 +261,7 @@ it("closing the check is stored and locks the composer; Verify identity reopens 
 		assert.equal(posts(), 1, "the close is stored server-side");
 		const button = $("verification-required");
 		assert.ok(button, "the composer is locked");
-		assert.equal(button.textContent, "Verify identity");
+		assert.equal(button.textContent, "Complete profile");
 		assert.equal($("composer")!.closest("[hidden]") !== null, true, "the composer is hidden, its draft kept");
 		assert.equal($("composer")!.textContent, "my draft");
 		await click("verification-required");

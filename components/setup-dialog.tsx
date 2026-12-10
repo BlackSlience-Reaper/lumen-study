@@ -54,15 +54,10 @@ import { ChatGPTBackgroundAccess } from "@/components/settings/chatgpt-connectio
 import { NativeSubscriptionBackgroundAccess, SubscriptionConnections } from "@/components/settings/subscription-connections";
 import { defaultOrderLevel, populateLevel, THINKING_LABEL } from "@/components/thinking-default";
 import { ThinkingMenuList } from "@/components/settings/model-menu";
+import { useSetupStrings } from "@/components/i18n/setup";
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 
-/** The pickers' slot identity — same roster language as the Agent
- *  section's slot rows. */
-const SLOT_META: Record<ModelSlotName, { label: string; roster: string }> = {
-	strong: { label: "Strong", roster: "Prober, teacher" },
-	cheap: { label: "Cheap", roster: "Researcher, demo builder, extractor, auditor" },
-	vision: { label: "Vision", roster: "Visual maker + PDF reader" },
-};
+/* The pickers' slot labels and rosters live in components/i18n/setup.ts. */
 const SLOT_ORDER: readonly ModelSlotName[] = ["strong", "cheap", "vision"];
 
 /** The GET /api/models response fields the flow consumes. */
@@ -160,22 +155,23 @@ export function SetupKeysBody({
 	isCustom?: boolean;
 	onCustomSaved?: () => void;
 }) {
+	const t = useSetupStrings();
 	return (
 		<div className="flex flex-col gap-3 px-6 py-5" data-testid="setup-stage-keys">
 			<p className="text-xs text-muted-foreground">
-				Choose your AI provider and paste its API key. You’ll pick your models next.
+				{t.keysIntro}
 			</p>
 			<div className="flex flex-col gap-2">
 				<div ref={menuAnchor} className="relative max-w-96">
 					<button
 						type="button"
-						aria-label="Provider"
+						aria-label={t.provider}
 						data-testid="setup-key-provider"
 						aria-expanded={menuOpen}
 						onClick={onToggleMenu}
 						className="flex h-7 w-full items-center gap-1 rounded-sm border border-border bg-background px-1.5 font-ui text-xs text-foreground transition-colors hover:border-muted-foreground/50"
 					>
-						<span className="min-w-0 flex-1 truncate text-left">{provider ? provider.label : "Pick a provider…"}</span>
+						<span className="min-w-0 flex-1 truncate text-left">{provider ? provider.label : t.pickProvider}</span>
 						<span aria-hidden className="text-muted-foreground">
 							▾
 						</span>
@@ -203,8 +199,8 @@ export function SetupKeysBody({
 								onKeyDown={(e) => {
 									if (e.key === "Enter" && value.trim()) onSave();
 								}}
-								placeholder="Paste key…"
-								aria-label={`${provider.label} key`}
+								placeholder={t.pasteKey}
+								aria-label={t.keyAria(provider.label)}
 								data-testid="setup-key-input"
 								disabled={saving}
 								autoFocus
@@ -217,7 +213,7 @@ export function SetupKeysBody({
 								data-testid="setup-key-save"
 								className="shrink-0 rounded-sm border border-border bg-background px-3 py-1.5 font-ui text-xs text-foreground transition-colors hover:border-muted-foreground/50 disabled:cursor-not-allowed disabled:opacity-40"
 							>
-								{saving ? "Saving…" : "Save key"}
+								{saving ? t.saving : t.saveKey}
 							</button>
 						</div>
 					</div>
@@ -228,7 +224,7 @@ export function SetupKeysBody({
 					</p>
 				)}
 			</div>
-			<div className="mt-2 border-t border-border/60 pt-4"><h3 className="mb-3 font-ui text-xs text-muted-foreground">Subscriptions</h3><SubscriptionConnections setup /></div>
+			<div className="mt-2 border-t border-border/60 pt-4"><h3 className="mb-3 font-ui text-xs text-muted-foreground">{t.subscriptions}</h3><SubscriptionConnections setup /></div>
 		</div>
 	);
 }
@@ -258,6 +254,7 @@ export function SetupDialog(props: SetupDialogProps) {
 }
 
 function OpenSetupDialog({ onClose, onDone }: SetupDialogProps) {
+	const t = useSetupStrings();
 	const controller = useInteractionLayers();
 	const { catalog, failed, refresh } = useModelCatalog();
 	const providerStageSeen = useRef(false);
@@ -378,7 +375,7 @@ function OpenSetupDialog({ onClose, onDone }: SetupDialogProps) {
 		setKeySaving(false);
 		if (!res || !res.ok) {
 			const body = (await res?.json().catch(() => ({}))) as { error?: string } | undefined;
-			setKeyError(res ? (body?.error ?? `Save failed (${res.status})`) : "Save failed. Check your connection and try again.");
+			setKeyError(res ? (body?.error ?? t.saveFailedStatus(res.status)) : t.saveOffline);
 			return;
 		}
 		setKeyProvider(null);
@@ -408,7 +405,7 @@ function OpenSetupDialog({ onClose, onDone }: SetupDialogProps) {
 		}).catch(() => null);
 		if (!res || !res.ok) {
 			setSaving(false);
-			setError(res ? `Save failed: ${(await res.json().catch(() => ({}))).error ?? res.status}` : "Save failed. Check your connection and try again.");
+			setError(res ? t.saveFailed((await res.json().catch(() => ({}))).error ?? res.status) : t.saveOffline);
 			return;
 		}
 		notifySettingsSaved("models");
@@ -432,17 +429,37 @@ function OpenSetupDialog({ onClose, onDone }: SetupDialogProps) {
 		onSave={() => void saveKey()}
 	/>;
 
-	return <HostDialog open onClose={() => { onClose(); return "closed"; }} aria-label="Set up your models"
+	/* ONE MODEL FOR EVERY TIER (finals-week plan #1, 2026-12-11): a Strong
+	 * pick that accepts images can fill Cheap and Vision too, in one click;
+	 * the two rows stay below for fine-tuning. Their thinking levels are the
+	 * ones a fresh pick of that model gets. */
+	const strongPick = picked.strong;
+	const strongMeta = strongPick ? catalog?.models.find((m) => m.provider === strongPick.provider && m.id === strongPick.id) : undefined;
+	const strongFitsAll = !!strongPick && (strongMeta?.input.includes("image") === true || strongPick.provider === CUSTOM_PROVIDER.id);
+	const allSameAsStrong = !!strongPick && SLOT_ORDER.every((slot) => picked[slot]?.provider === strongPick.provider && picked[slot]?.id === strongPick.id);
+	function fillAllFromStrong() {
+		if (!strongPick) return;
+		for (const slot of ["cheap", "vision"] as const) editedSlots.current.add(slot);
+		setPicked((prev) => ({ ...prev, cheap: strongPick, vision: strongPick }));
+		const supported = strongMeta?.supportedLevels;
+		setLevels((prev) => supported ? {
+			...prev,
+			cheap: populateLevel(undefined, supported),
+			vision: populateLevel(undefined, supported),
+		} : { ...prev, cheap: prev.strong, vision: prev.strong });
+	}
+
+	return <HostDialog open onClose={() => { onClose(); return "closed"; }} aria-label={t.title}
 		backdropProps={{ className: "fixed inset-0 z-50 flex items-center justify-center bg-background/80", "data-testid": "setup-backdrop" }}
 		frame={<div data-testid="setup-dialog"
 			className="settings-dialog-pop flex max-h-[85vh] w-[640px] max-w-[90vw] flex-col overflow-hidden rounded-md border border-border bg-card shadow-xl"
 			onClick={(e) => e.stopPropagation()} />}>
 				<header className="flex h-15 shrink-0 items-center gap-3 border-b border-border px-5">
-					<h2 className="font-title text-2xl tracking-tight">Set up your models</h2>
-					<Hint label="Close" binding="escape" side="left">
+					<h2 className="font-title text-2xl tracking-tight">{t.title}</h2>
+					<Hint label={t.close} binding="escape" side="left">
 <button
 						type="button"
-						aria-label="Close setup"
+						aria-label={t.closeSetup}
 						data-testid="setup-close"
 						onClick={onClose}
 						className="ml-auto text-muted-foreground transition-colors hover:text-foreground"
@@ -454,17 +471,17 @@ function OpenSetupDialog({ onClose, onDone }: SetupDialogProps) {
 
 				{failed && (
 					<p role="alert" data-testid="setup-catalog-error" className="px-6 py-3 text-sm text-foreground">
-						Model catalog could not be loaded. Check the connection and retry. <button type="button" data-testid="setup-retry" className="underline" onClick={refresh}>Retry</button>
+						{t.catalogFailed} <button type="button" data-testid="setup-retry" className="underline" onClick={refresh}>{t.retry}</button>
 					</p>
 				)}
 				{stage === "loading" ? (
-					!failed && <p data-testid="setup-stage-loading" role="status" className="px-6 py-5 text-xs text-muted-foreground">Loading models…</p>
+					!failed && <p data-testid="setup-stage-loading" role="status" className="px-6 py-5 text-xs text-muted-foreground">{t.loadingModels}</p>
 				) : stage === "keys" ? (
 					<div className="flex flex-col px-6 py-5">{keysBody}</div>
 				) : (
 					<div className="flex flex-col gap-4 overflow-y-auto px-6 py-5" data-testid="setup-stage-pickers">
 						<p className="text-xs text-muted-foreground">
-							Pick the model for each tier. All three are required before chats can start.
+							{t.pickEachTier}
 						</p>
 						{SLOT_ORDER.map((slot) => {
 							const entry = picked[slot];
@@ -479,30 +496,30 @@ function OpenSetupDialog({ onClose, onDone }: SetupDialogProps) {
 							return (
 								<div key={slot} data-testid={`setup-slot-${slot}`} className="flex flex-col gap-1.5">
 									<span className="flex items-center gap-1.5">
-										<span className="font-ui text-sm text-foreground">{SLOT_META[slot].label}</span>
+										<span className="font-ui text-sm text-foreground">{t.slot[slot].label}</span>
 										{!catalog?.slots?.[slot]?.model && !picked[slot] && (
 											<span
 												data-testid={`setup-needed-${slot}`}
 												className="rounded-sm border border-border px-1 py-0.5 text-[10px] font-normal tracking-wide text-muted-foreground"
 											>
-												needed
+												{t.needed}
 											</span>
 										)}
 									</span>
-									<span className="text-xs text-muted-foreground/70">{SLOT_META[slot].roster}</span>
+									<span className="text-xs text-muted-foreground/70">{t.slot[slot].roster}</span>
 									{slot !== "strong" && <><ChatGPTBackgroundAccess provider={entry?.provider} /><NativeSubscriptionBackgroundAccess provider={entry?.provider} /></>}
 									<div className="flex items-center gap-2">
 										<div className="relative flex-1">
-											<Hint label={entry ? `${entry.provider}:${entry.id}` : "Pick a model…"}>
+											<Hint label={entry ? `${entry.provider}:${entry.id}` : t.pickModel}>
 											<button
 												type="button"
-												aria-label={`${SLOT_META[slot].label} model`}
+												aria-label={t.modelAria(t.slot[slot].label)}
 												data-testid={`setup-trigger-${slot}`}
 												aria-expanded={openMenu?.slot === slot && openMenu.kind === "model"}
 												onClick={() => setOpenMenu(openMenu?.slot === slot && openMenu.kind === "model" ? null : { slot, kind: "model" })}
 												className="flex h-7 min-w-40 w-full items-center gap-1 rounded-sm border border-border bg-background px-1.5 font-ui text-xs text-foreground transition-colors hover:border-muted-foreground/50"
 											>
-												<span className="min-w-0 flex-1 truncate">{entry ? shortModelName(metadata?.name, entry.id) : "Pick a model…"}</span>
+												<span className="min-w-0 flex-1 truncate">{entry ? shortModelName(metadata?.name, entry.id) : t.pickModel}</span>
 												<span aria-hidden className="text-muted-foreground">
 													▾
 												</span>
@@ -544,7 +561,7 @@ function OpenSetupDialog({ onClose, onDone }: SetupDialogProps) {
 															}));
 															setOpenMenu(null);
 														}}
-														footer={slotCatalog && slotCatalog.length === 0 && slot === "vision" ? "No image-capable models. Add a provider key with access to a vision model." : undefined}
+														footer={slotCatalog && slotCatalog.length === 0 && slot === "vision" ? t.noVisionModels : undefined}
 													/>
 												</MenuShell>
 											)}
@@ -554,7 +571,7 @@ function OpenSetupDialog({ onClose, onDone }: SetupDialogProps) {
 										<div className="relative">
 											<button
 												type="button"
-												aria-label={`${SLOT_META[slot].label} thinking`}
+												aria-label={t.thinkingAria(t.slot[slot].label)}
 												data-testid={`setup-thinking-${slot}`}
 												aria-expanded={openMenu?.slot === slot && openMenu.kind === "thinking"}
 												disabled={!entry}
@@ -590,6 +607,19 @@ function OpenSetupDialog({ onClose, onDone }: SetupDialogProps) {
 											)}
 										</div>
 									</div>
+									{slot === "strong" && strongFitsAll && !allSameAsStrong && (
+										<div className="flex flex-col gap-0.5 pt-1">
+											<button
+												type="button"
+												data-testid="setup-use-for-all"
+												onClick={fillAllFromStrong}
+												className="w-fit rounded-sm border border-border bg-background px-2.5 py-1 font-ui text-xs text-foreground transition-colors hover:border-muted-foreground/50"
+											>
+												{t.useForAll}
+											</button>
+											<span className="text-xs text-muted-foreground/70">{t.useForAllHint}</span>
+										</div>
+									)}
 								</div>
 							);
 						})}
@@ -601,7 +631,7 @@ function OpenSetupDialog({ onClose, onDone }: SetupDialogProps) {
 								onClick={() => void save()}
 								className="rounded-sm border border-border bg-background px-3 py-1.5 font-ui text-xs text-foreground transition-colors hover:border-muted-foreground/50 disabled:cursor-not-allowed disabled:opacity-40"
 							>
-								{saving ? "Saving…" : "Save models"}
+								{saving ? t.saving : t.saveModels}
 							</button>
 							{error && <p className="text-xs text-error">{error}</p>}
 						</div>
