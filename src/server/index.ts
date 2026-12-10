@@ -18,6 +18,8 @@ export * from "./project-move.ts";
 export { NotesImportError } from "../agent/subagents/extraction.ts";
 export { convertPdf } from "../agent/subagents/pdf-ops.ts";
 export { joinPages } from "../agent/subagents/pdf-markdown.ts";
+export { convertOfficeDocument, officeKindOf, OfficeDocumentError } from "../agent/subagents/office-markdown.ts";
+export { billOcrToSource, cancelOcr, ocrProgress, ocrQuote, ocrScannedPages, OcrUnavailableError, OCR_JOB_ID, type OcrQuote, type OcrSpend } from "./pdf-ocr.ts";
 export * from "./commit-positions.ts";
 export * from "./jobs.ts";
 export { prepareSubmissionImages, prepareSubmissionImageChannels } from "./submission-images.ts";

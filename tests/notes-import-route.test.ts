@@ -9,6 +9,7 @@ import { stores } from "../src/server/stores.ts";
 import type { GraphStore } from "../src/core/ports.ts";
 import type { GraphNode, GraphChain, NotesSource, SessionCheckpoint } from "../src/core/contracts.ts";
 import { tinyPdf } from "./helpers/tiny-pdf.ts";
+import { makeDocx, makePptx, shape } from "./office-zip.ts";
 import { MAX_IMPORT_BODY_BYTES, MAX_IMPORT_BYTES } from "../lib/notes-import-limits.ts";
 
 const extraction = extractionFor("default");
@@ -123,7 +124,8 @@ it("a PDF reaches the pipeline as page-marked Markdown and reports skipped image
 	assert.deepEqual(received.sort(), ["# plain notes", "--- Page 2 ---\n\n# Week 3\n\nPlants make sugar."]);
 	const byName = (name: string) => results.find((r: { filePath: string }) => r.filePath === name);
 	assert.equal(byName("lecture.pdf").outcome, "completed");
-	assert.equal(byName("lecture.pdf").notice, "Scanned pages may have errors. Skipped 1 image-only page; OCR is not supported.");
+	assert.equal(byName("lecture.pdf").notice, "Scanned pages may have errors. Skipped 1 image-only page.");
+	assert.deepEqual(byName("lecture.pdf").ocr, { pages: 1, model: null, estimatedUsd: null }, "the OCR offer: no Vision model in tests");
 	assert.equal(byName("notes.md").notice, undefined, "text files carry no notice");
 });
 
@@ -156,13 +158,13 @@ it("an off-list type and a non-text file are refused with a short message before
 	const realRegister = sourceDirectory.registerImport;
 	sourceDirectory.registerImport = (filePath) => { registered.push(filePath); };
 	try {
-		const pdf = tinyPdf([{ runs: [{ text: "Slide text", x: 72, y: 700 }] }]);
 		const zip = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x00]);
-		const { results } = await (await POST(upload([{ name: "deck.pptx", bytes: "plain words" }, { name: "slides.pptx", bytes: pdf }, { name: "notes.txt", bytes: zip }]))).json();
+		const { results } = await (await POST(upload([{ name: "deck.key", bytes: "plain words" }, { name: "fake.pptx", bytes: "plain words" }, { name: "broken.docx", bytes: zip }, { name: "notes.txt", bytes: zip }]))).json();
 		assert.deepEqual(results.map((r: { filePath: string; ok: boolean; outcome: string; error: string }) => [r.filePath, r.ok, r.outcome, r.error]).sort(), [
-			["deck.pptx", false, "failed", "This file type isn't supported. Use text, Markdown, or PDF."],
+			["broken.docx", false, "failed", "This file is damaged or is not a Word or PowerPoint document."],
+			["deck.key", false, "failed", "This file type isn't supported. Use text, Markdown, PDF, Word (.docx) or PowerPoint (.pptx)."],
+			["fake.pptx", false, "failed", "This file is damaged or is not a Word or PowerPoint document."],
 			["notes.txt", false, "failed", "This file isn't plain text."],
-			["slides.pptx", false, "failed", "This file type isn't supported. Use text, Markdown, or PDF."],
 		]);
 		assert.equal(imports, 0); assert.deepEqual(registered, []);
 	} finally { sourceDirectory.registerImport = realRegister; }
@@ -199,7 +201,7 @@ it("PDFs with nothing to import are refused before any model call", async () => 
 	const { results } = await response.json();
 	assert.equal(calls, 0);
 	const errorOf = (name: string) => results.find((r: { filePath: string }) => r.filePath === name);
-	for (const [name, error] of [["scan.pdf", "OCR not supported yet."], ["broken.pdf", "Could not open this PDF."], ["huge.pdf", "Too long. Max 1,000 pages."]] as const) {
+	for (const [name, error] of [["scan.pdf", "This PDF has no text layer (1 page scanned)."], ["broken.pdf", "Could not open this PDF."], ["huge.pdf", "Too long. Max 1,000 pages."]] as const) {
 		assert.equal(errorOf(name).ok, false);
 		assert.equal(errorOf(name).outcome, "failed");
 		assert.equal(errorOf(name).error, error);
@@ -215,7 +217,7 @@ it("PDF notices count only image-only pages, not blanks, and preserve the scanne
 	]));
 	const { results } = await response.json();
 	assert.equal(results.find((r: { filePath: string }) => r.filePath === "mixed.pdf").notice,
-		"Scanned pages may have errors. Skipped 2 image-only pages; OCR is not supported.");
+		"Scanned pages may have errors. Skipped 2 image-only pages.");
 	assert.equal(results.find((r: { filePath: string }) => r.filePath === "text.pdf").notice, "Scanned pages may have errors.");
 	assert.ok(results.every((r: { ok: boolean }) => r.ok));
 });
@@ -227,7 +229,7 @@ for (const image of ["mask", "inline"] as const) it(`mixed PDF notices include t
 	]) }]));
 	const { results } = await response.json();
 	assert.equal(results[0].outcome, "completed");
-	assert.equal(results[0].notice, "Scanned pages may have errors. Skipped 1 image-only page; OCR is not supported.");
+	assert.equal(results[0].notice, "Scanned pages may have errors. Skipped 1 image-only page.");
 });
 
 for (const split of [false, true]) it(`server refuses actual file bytes over 25 MiB (${split ? "aggregate" : "single file"}) before the pipeline`, async () => {
@@ -300,5 +302,39 @@ it("malformed or proxy-truncated multipart is refused before any file enters the
 		assert.equal(response.status, 400);
 		assert.deepEqual(await response.json(), { results: [], error: "Could not read the upload. It may be incomplete; please select the files again." });
 	}
+	assert.equal(calls, 0);
+});
+
+// Finals-week plan #7: Word and PowerPoint import as Markdown.
+it("a .docx and a .pptx reach the pipeline as Markdown; pictures are counted in the notice", async () => {
+	const received = new Map<string, string>();
+	extraction.importNotes = async ({ filePath, text }) => { received.set(filePath, text); return { nodes: 1, chains: 0 }; };
+	const docx = makeDocx('<w:p><w:r><w:t>Entropy never decreases.</w:t></w:r></w:p><w:p><w:r><w:drawing/></w:r></w:p>');
+	const pptx = makePptx([{ tree: shape("title", ['<a:p><a:r><a:t>Week 1</a:t></a:r></a:p>']) }]);
+	const { results } = await (await POST(upload([{ name: "notes.docx", bytes: docx as Uint8Array<ArrayBuffer> }, { name: "deck.PPTX", bytes: pptx as Uint8Array<ArrayBuffer> }]))).json();
+	assert.equal(received.get("notes.docx"), "Entropy never decreases.");
+	assert.equal(received.get("deck.PPTX"), "--- Slide 1 ---\n\n## Week 1");
+	const byName = (name: string) => results.find((r: { filePath: string }) => r.filePath === name);
+	assert.equal(byName("notes.docx").notice, "Skipped 1 picture; text, tables and equations were imported.");
+	assert.equal(byName("deck.PPTX").notice, undefined);
+});
+
+it("OCR takes one file and a job id, and needs a Vision model", async () => {
+	let calls = 0;
+	extraction.importNotes = async () => { calls++; return { nodes: 0, chains: 0 }; };
+	const scan = tinyPdf([{ image: true }]);
+	const form = (names: string[], job?: string) => {
+		const body = new FormData();
+		for (const name of names) body.append("files", new File([scan], name));
+		body.append("ocr", "1");
+		if (job) body.append("ocrJob", job);
+		return new Request("http://localhost/api/graph/import", { method: "POST", body });
+	};
+	assert.equal((await POST(form(["a.pdf", "b.pdf"], "ocr_test1234"))).status, 400);
+	assert.equal((await POST(form(["a.pdf"]))).status, 400);
+	assert.equal((await POST(form(["a.pdf"], "bad id!"))).status, 400);
+	const { results } = await (await POST(form(["a.pdf"], "ocr_test1234"))).json();
+	assert.equal(results[0].ok, false);
+	assert.equal(results[0].error, "Set up a Vision model to read scanned pages.");
 	assert.equal(calls, 0);
 });

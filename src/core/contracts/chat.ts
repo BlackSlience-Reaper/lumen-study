@@ -165,6 +165,10 @@ export interface ExtractionRunUsage {
 	stages: {
 		extractor: ExtractionStageUsage;
 		auditor: ExtractionStageUsage;
+		/** Scanned PDF pages read by the vision model before an import
+		 *  (finals-week plan #7); its own ledger entry, counted with
+		 *  extraction. */
+		ocr?: ExtractionStageUsage;
 	};
 }
 
