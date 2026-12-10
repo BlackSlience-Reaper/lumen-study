@@ -19,6 +19,7 @@ import {
 	type ToolCall,
 	type ToolResultMessage,
 	type TranscriptContext,
+	type UserMessage,
 } from "@earendil-works/pi-ai";
 import { getCurrentTools } from "@earendil-works/pi-ai/utils/transcript";
 import type { AnthropicEffort } from "@earendil-works/pi-ai/api/anthropic-messages";
@@ -26,7 +27,7 @@ import { parseStreamingJson, parseToolCallArguments } from "@earendil-works/pi-a
 
 import { externalCliEnv } from "../../core/auth-env.ts";
 import { claudeCodeFastMode } from "../../core/contracts/claude-code.ts";
-import type { LhMessage } from "../../core/native-messages.ts";
+import { isModelOnlyNote, type LhMessage } from "../../core/native-messages.ts";
 import { QUESTION_TOOLS } from "../../core/pending.ts";
 import { offerWorkerContinuation } from "../worker-request-admission.ts";
 import { ClaudeLaunchError, createClaudeLauncher } from "./launch.ts";
@@ -581,18 +582,18 @@ class ClaudeProcess implements LiveProcess {
 		if (!this.stopping) this.contextProbe.start();
 	}
 
-	canContinue(owner: symbol, sessionId: string | undefined, configuration: unknown, messages: Message[], results: ToolResultMessage[]): boolean {
+	canContinue(owner: symbol, sessionId: string | undefined, configuration: unknown, messages: Message[], results: ToolResultMessage[], notes: UserMessage[]): boolean {
 		const conversation = conversationForReuse(messages);
 		return !this.stopping && owner === this.owner && !!sessionId && sessionId === this.sessionId
 			&& isDeepStrictEqual(configuration, this.configuration)
 			&& isDeepStrictEqual(conversation.slice(0, this.conversation.length), this.conversation)
-			&& conversation.length === this.conversation.length + this.admitted.length
+			&& conversation.length === this.conversation.length + this.admitted.length + notes.length
 			&& results.length === this.admitted.length
 			&& new Set(results.map((result) => result.toolCallId)).size === results.length
 			&& this.admitted.every((call) => results.some((result) => result.toolCallId === call.id && result.toolName === call.name));
 	}
 
-	continueTurn(turn: ClaudeTurn, messages: Message[], results: ToolResultMessage[], signal: AbortSignal | undefined): void {
+	continueTurn(turn: ClaudeTurn, messages: Message[], results: ToolResultMessage[], notes: UserMessage[], signal: AbortSignal | undefined): void {
 		removeLiveProcess(this);
 		const admitted = this.admitted;
 		this.admitted = [];
@@ -603,10 +604,12 @@ class ClaudeProcess implements LiveProcess {
 		this.workerOwner = undefined;
 		this.setSignal(signal);
 		if (this.stopping) return;
-		for (const call of admitted) {
+		admitted.forEach((call, index) => {
 			const result = results.find((candidate) => candidate.toolCallId === call.id)!;
-			this.bridge.resolveToolCall(call, result);
-		}
+			// The app's model-only notes follow the results in the transcript; the
+			// waiting CLI can only receive them inside a result, so the last one carries them.
+			this.bridge.resolveToolCall(call, index === admitted.length - 1 ? withNotes(result, notes) : result);
+		});
 		this.flushAdmissions();
 	}
 
@@ -826,12 +829,24 @@ function continueLiveProcess(turn: ClaudeTurn, owner: symbol, sessionId: string 
 	if (process.consumeFailure(owner, turn)) return true;
 	const trailing = messages.slice(assistantIndex + 1);
 	const results = trailing.filter((message) => message.role === "toolResult");
-	if (trailing.length !== results.length || !process.canContinue(owner, sessionId, configuration, messages, results)) {
+	// After the results, only the app's model-only notes (a todo reminder, side-question
+	// entries) may follow: anything else needs a fresh process that replays it.
+	const notes = trailing.slice(results.length);
+	if (trailing.slice(0, results.length).some((message) => message.role !== "toolResult")
+		|| !notes.every((message): message is UserMessage => message.role === "user" && isModelOnlyNote(message))
+		|| !process.canContinue(owner, sessionId, configuration, messages, results, notes)) {
 		process.kill();
 		return false;
 	}
-	process.continueTurn(turn, messages, results, signal);
+	process.continueTurn(turn, messages, results, notes, signal);
 	return true;
+}
+
+/** A tool result with the content of the notes that follow it appended. */
+function withNotes(result: ToolResultMessage, notes: readonly UserMessage[]): ToolResultMessage {
+	if (notes.length === 0) return result;
+	const content = notes.flatMap((note) => typeof note.content === "string" ? [{ type: "text" as const, text: note.content }] : note.content);
+	return { ...result, content: [...result.content, ...content] };
 }
 
 function toClaudeEnv(): NodeJS.ProcessEnv {

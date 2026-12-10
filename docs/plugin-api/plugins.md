@@ -1739,7 +1739,7 @@ styles?: string;
 
 ### PluginManifest i18n
 
-Translated manifest text, per interface language (owner 2026-12-06).
+Translated manifest text, per interface language.
 English stays in `name` / `description`; a missing entry falls back to it.
 
 ```ts

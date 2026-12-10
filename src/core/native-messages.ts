@@ -157,6 +157,17 @@ export function isSideQuestionMarker(m: LhMessage | AgentMessage | undefined): b
 	return type === "side-question" || type === "side-question-told" || type === "todo-reminder";
 }
 
+/** The wire messages toLlmMessages made from model-only notes (the markers
+ *  isSideQuestionMarker names). They are plain user messages on the wire,
+ *  so this is the only way to tell them from the learner's own input:
+ *  Claude Code hands them to a waiting CLI process with the tool result
+ *  instead of starting a fresh one (claude-code/stream.ts). */
+const modelOnlyNotes = new WeakSet<object>();
+
+export function isModelOnlyNote(message: Message): boolean {
+	return modelOnlyNotes.has(message);
+}
+
 function tailIgnoringSideQuestions<T>(messages: readonly T[]): readonly T[] {
 	let end = messages.length;
 	while (end > 0 && isSideQuestionMarker(messages[end - 1] as never)) end--;
@@ -785,13 +796,15 @@ export function toLlmMessages(messages: readonly AgentMessage[]): Message[] {
 			// full-history fallback, including the summary text.
 			if (marker.customType === "compaction" && head !== null) continue;
 			const problemSubmission = marker.customType === "plugin-problem-submission" ? readPluginProblemSubmission(marker.details) : null;
-			out.push({
+			const converted: Message = {
 				role: "user",
 				content: problemSubmission ? nativeAnswerContent(marker.content, { answer: problemSubmission.images?.submission, thinking: problemSubmission.images?.thinking })
 					: [{ type: "text", text: marker.customType === "practice-thinking" || marker.customType === "side-question" ? expandCitationsForModel(marker.content) : withRefLabel(marker.content, marker.customType === "subagent-steer" ? refLabels.get(marker.id) : undefined) }, ...(marker.customType === "practice-thinking"
 						? (marker.details as { images?: ImageContent[] } | null)?.images ?? [] : [])],
 				timestamp: marker.timestamp,
-			});
+			};
+			if (isSideQuestionMarker(marker)) modelOnlyNotes.add(converted);
+			out.push(converted);
 			continue;
 		}
 		// Strip app-only id/CLI context metadata: the wire carries the native shape only.
