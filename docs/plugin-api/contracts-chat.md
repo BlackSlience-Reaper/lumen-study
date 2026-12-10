@@ -10,6 +10,7 @@
 - [AssistantRedo](#assistantredo) — supporting declaration
 - [AssistantSeverity](#assistantseverity) — supporting declaration
 - [CallUsage](#callusage) — supporting declaration
+- [ChatFlow](#chatflow) — supporting declaration
 - [ChatKind](#chatkind) — supporting declaration
 - [ChatListItem](#chatlistitem)
 - [ChatRecord](#chatrecord)
@@ -658,6 +659,16 @@ served call is a separate step; both count toward cost and cache ratios.
 fallbackDeclined?: true;
 ```
 
+## ChatFlow
+
+Supporting declaration used by a public type. This is not an additional runtime API or SDK helper.
+
+A special run of a kind (ChatRecord.flow). Only intake has one.
+
+```ts
+export type ChatFlow = "verify";
+```
+
 ## ChatKind
 
 Supporting declaration used by a public type. This is not an additional runtime API or SDK helper.
@@ -735,7 +746,9 @@ export interface ChatRecord {
     settings?: ChatSettings;
     memorySnapshot?: MemorySnapshot;
     projectId?: string;
+    flow?: ChatFlow;
     projectInstructions?: ProjectInstructionsSnapshot;
+    archivedAt?: string;
     sideChats?: SideChatThread[];
     questionAssists?: QuestionAssistEntry[];
     questionAttachments?: QuestionAttachmentRecords;
@@ -744,7 +757,7 @@ export interface ChatRecord {
 }
 ```
 
-**Related types:** [AssistantCheck](contracts-chat.md#assistantcheck), [ChatKind](contracts-chat.md#chatkind), [ChatSettings](contracts-chat.md#chatsettings), [ChatTitleSource](contracts-chat.md#chattitlesource), [ExtractionRunUsage](contracts-chat.md#extractionrunusage), [ImageSnapshot](contracts-chat.md#imagesnapshot), [LhMessage](native-messages.md#lhmessage), [MemorySnapshot](contracts-chat.md#memorysnapshot), [PlanTree](contracts-plan.md#plantree), [ProjectInstructionsSnapshot](contracts-projects.md#projectinstructionssnapshot), [QuestionAssistEntry](contracts-chat.md#questionassistentry), [QuestionAttachmentRecords](question-attachments.md#questionattachmentrecords), [SideChatThread](contracts-chat.md#sidechatthread), [TurnUsage](contracts-chat.md#turnusage).
+**Related types:** [AssistantCheck](contracts-chat.md#assistantcheck), [ChatFlow](contracts-chat.md#chatflow), [ChatKind](contracts-chat.md#chatkind), [ChatSettings](contracts-chat.md#chatsettings), [ChatTitleSource](contracts-chat.md#chattitlesource), [ExtractionRunUsage](contracts-chat.md#extractionrunusage), [ImageSnapshot](contracts-chat.md#imagesnapshot), [LhMessage](native-messages.md#lhmessage), [MemorySnapshot](contracts-chat.md#memorysnapshot), [PlanTree](contracts-plan.md#plantree), [ProjectInstructionsSnapshot](contracts-projects.md#projectinstructionssnapshot), [QuestionAssistEntry](contracts-chat.md#questionassistentry), [QuestionAttachmentRecords](question-attachments.md#questionattachmentrecords), [SideChatThread](contracts-chat.md#sidechatthread), [TurnUsage](contracts-chat.md#turnusage).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -762,7 +775,9 @@ export interface ChatRecord {
 - [settings](#chatrecord-settings)
 - [memorySnapshot](#chatrecord-memorysnapshot)
 - [projectId](#chatrecord-projectid)
+- [flow](#chatrecord-flow)
 - [projectInstructions](#chatrecord-projectinstructions)
+- [archivedAt](#chatrecord-archivedat)
 - [sideChats](#chatrecord-sidechats)
 - [questionAssists](#chatrecord-questionassists)
 - [questionAttachments](#chatrecord-questionattachments)
@@ -880,6 +895,16 @@ means the default project.
 projectId?: string;
 ```
 
+### ChatRecord flow
+
+"verify": an intake run behind the full-window verification flow
+(/verify, owner 2026-12-06): its agent asks with ask_profile_step, and
+the session is left out of the sidebar. Absent on every other session.
+
+```ts
+flow?: ChatFlow;
+```
+
 ### ChatRecord projectInstructions
 
 The project's instructions frozen at creation (re-stamped only on a
@@ -887,6 +912,15 @@ move); absent when the project had none.
 
 ```ts
 projectInstructions?: ProjectInstructionsSnapshot;
+```
+
+### ChatRecord archivedAt
+
+When the session was archived; absent means not archived. Archiving only
+moves the session to the sidebar's Archived tab.
+
+```ts
+archivedAt?: string;
 ```
 
 ### ChatRecord sideChats
@@ -1025,6 +1059,8 @@ export interface ChatSummary {
     updatedAt: string;
     kind: ChatKind;
     projectId: string;
+    archivedAt?: string;
+    flow?: ChatFlow;
     messageCount: number;
     phase: Phase3;
     pendingQuestion: boolean;
@@ -1036,7 +1072,7 @@ export interface ChatSummary {
 }
 ```
 
-**Related types:** [ChatKind](contracts-chat.md#chatkind), [ChatSettings](contracts-chat.md#chatsettings), [Phase3](phases.md#phase3).
+**Related types:** [ChatFlow](contracts-chat.md#chatflow), [ChatKind](contracts-chat.md#chatkind), [ChatSettings](contracts-chat.md#chatsettings), [Phase3](phases.md#phase3).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -1046,6 +1082,8 @@ export interface ChatSummary {
 - [updatedAt](#chatsummary-updatedat)
 - [kind](#chatsummary-kind)
 - [projectId](#chatsummary-projectid)
+- [archivedAt](#chatsummary-archivedat)
+- [flow](#chatsummary-flow)
 - [messageCount](#chatsummary-messagecount)
 - [phase](#chatsummary-phase)
 - [pendingQuestion](#chatsummary-pendingquestion)
@@ -1094,6 +1132,22 @@ project, contracts/projects.ts).
 
 ```ts
 projectId: string;
+```
+
+### ChatSummary archivedAt
+
+Copied from the record; absent means not archived.
+
+```ts
+archivedAt?: string;
+```
+
+### ChatSummary flow
+
+Copied from the record; "verify" runs stay out of the sidebar.
+
+```ts
+flow?: ChatFlow;
 ```
 
 ### ChatSummary messageCount

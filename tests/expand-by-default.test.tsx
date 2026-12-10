@@ -99,9 +99,15 @@ it("Open by default: three switches that write the appearance section and apply 
 		assert.ok(document.body.textContent?.includes("Open by default"));
 		const advancedBody = document.querySelector('[data-testid="appearance-advanced-body"]')!;
 		assert.ok(advancedBody, "the Appearance page has its folded Advanced group");
-		for (const row of document.querySelectorAll('[data-testid^="row-expand-"]')) {
+		// Document order comes from querySelectorAll: linkedom's
+		// compareDocumentPosition compares nesting depth for nodes under
+		// different parents, and the rows sit one level deeper (in a card).
+		const inOrder = [...document.querySelectorAll('[data-testid^="row-expand-"], [data-testid="appearance-advanced-body"]')];
+		const rows = [...document.querySelectorAll('[data-testid^="row-expand-"]')];
+		assert.equal(rows.length, 3);
+		for (const row of rows) {
 			assert.equal(advancedBody.contains(row), false, "the switches stay everyday rows, above Advanced");
-			assert.ok(row.compareDocumentPosition(advancedBody) & 4, "the switches sit before the Advanced group");
+			assert.ok(inOrder.indexOf(row) >= 0 && inOrder.indexOf(row) < inOrder.indexOf(advancedBody), "the switches sit before the Advanced group");
 		}
 		assert.deepEqual(rowLabels(), ["Your thinking", "Why explanations", "Tutor's thinking"]);
 		assert.deepEqual(["Your thinking", "Why explanations", "Tutor's thinking"].map(label => toggle(label).getAttribute("aria-checked")), ["true", "false", "false"]);

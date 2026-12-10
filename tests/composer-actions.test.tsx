@@ -5,14 +5,17 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderWithInteractionLayers as renderToStaticMarkup } from "./interaction-layer-render.tsx";
 import { parseHTML } from "linkedom";
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime.js";
 import { ComposerActions, NodePickerControl } from "../components/composer-actions.tsx";
 import { ZeroKeysPill } from "../components/setup-cta.tsx";
 import { DraftShell } from "../components/new-session.tsx";
 
 const modelSetup = <button data-testid="setup-cta">Set up your models</button>;
 const keySetup = <ZeroKeysPill inline onOpen={() => {}} />;
+// The draft's project switcher (under the composer) reads the app router.
+const router = { bfcacheId: "fixture", back() {}, forward() {}, refresh() {}, hmrRefresh() {}, push() {}, replace() {}, async prefetch() {} };
 function documentFor(node: React.ReactNode) {
-	return parseHTML(`<html><body>${renderToStaticMarkup(node)}</body></html>`).document;
+	return parseHTML(`<html><body>${renderToStaticMarkup(<AppRouterContext.Provider value={router}>{node}</AppRouterContext.Provider>)}</body></html>`).document;
 }
 
 describe("composer action row", () => {

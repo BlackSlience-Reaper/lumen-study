@@ -52,7 +52,7 @@ for (const thinking of [false, true]) for (const overflow of [false, true]) test
         return () => { for (const { object, key, descriptor } of saved) { if (descriptor) Object.defineProperty(object, key, descriptor); else Reflect.deleteProperty(object, key); } };
       }, fetch: async input => {
         const url = String(input);
-        if (url === "/api/models") return Response.json({ providers: [], models: [], slots: {} });
+        if (url === "/api/models") return Response.json({ providers: [{ id: "fixture", keyPresent: true }], models: [], slots: Object.fromEntries(["strong", "cheap", "vision"].map(slot => [slot, { model: { provider: "fixture", id: "fixture" } }])) });
         if (url === "/api/settings") return Response.json({});
         if (url === "/api/chats/one") return Response.json({ id: "one", messages });
         if (url === "/api/chats/one/side-chats") return Response.json({ threads: [] });

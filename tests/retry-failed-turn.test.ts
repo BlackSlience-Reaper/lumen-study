@@ -40,6 +40,7 @@ const { ChatInputError, endsInFailedTurn, failedResponseAtEnd, inputAppends, par
 const { INTERRUPTED_TEXT, asAgentMessages, hasProbeDone, newHandoffMessage, newPlanBlockMessage, newUserMessage, reconstructRequestCause, toLlmMessages } = await import("../src/core/native-messages.ts");
 const { phaseAt3Lh } = await import("../src/core/phases.ts");
 const { newCompactionMarker } = await import("../src/core/compaction.ts");
+const { todoReminderText } = await import("../src/core/todo.ts");
 
 after(() => {
 	fs.rmSync(scratch, { recursive: true, force: true });
@@ -140,14 +141,22 @@ describe("failed-response Retry (issue #110)", () => {
 		await turn(engine, chat.id, { type: "text", text: "teach me the planets" });
 		await turn(engine, chat.id, { type: "answer", toolCallId: "call-1", answer });
 		const before = chatStore.getChat(chat.id)!.messages;
-		assert.deepEqual(roles(chat.id), ["user", "assistant", "toolResult", "assistant"]);
+		// The teacher replied once without a `todo` list, so the answer's first
+		// model call carried the app's one "start" reminder (core/todo.ts): a
+		// model-only marker saved ahead of the failed attempt.
+		assert.deepEqual(roles(chat.id), ["user", "assistant", "toolResult", "custom", "assistant"]);
+		const reminder = before[3]!;
+		assert.ok(reminder.role === "custom" && reminder.customType === "todo-reminder");
+		assert.equal(reminder.content, todoReminderText("start"));
+		assert.equal(reminder.display, false);
 		assert.ok(endsInFailedTurn(before));
 		assert.equal((await turn(engine, chat.id, { type: "answer", toolCallId: "call-1", answer })).status, 400);
 		assert.equal((await turn(engine, chat.id, { type: "retry" })).status, 200);
 
 		const saved = chatStore.getChat(chat.id)!.messages;
 		assertPreserved(before, saved);
-		assert.deepEqual(roles(chat.id), ["user", "assistant", "toolResult", "assistant", "assistant"]);
+		assert.deepEqual(roles(chat.id), ["user", "assistant", "toolResult", "custom", "assistant", "assistant"]);
+		assert.equal(saved.filter((m) => m.role === "custom" && m.customType === "todo-reminder").length, 1, "Retry does not remind a second time for the same learner input");
 		assert.equal(endsInFailedTurn(saved), false, "a new successful response supersedes the retained failure");
 		const results = saved.filter((m) => m.role === "toolResult" && m.toolCallId === "call-1");
 		assert.equal(results.length, 1, "the learner's answer was not submitted twice");
@@ -155,7 +164,10 @@ describe("failed-response Retry (issue #110)", () => {
 		assert.ok(result.role === "toolResult");
 		assert.deepEqual(result.details, JSON.parse(JSON.stringify(answer)));
 		assert.match(JSON.stringify(saved.at(-1)), /Mercury it is/);
-		assert.deepEqual(contexts.at(-1), ["user", "assistant", "toolResult"]);
+		// The retried call reads the saved answer and the retained reminder (a
+		// user-role wire message); only the failed attempt is left out.
+		assert.deepEqual(contexts.at(-1), ["user", "assistant", "toolResult", "user"]);
+		assert.deepEqual(contexts.at(-1), contexts.at(-2), "the retry starts from the failed attempt's own context");
 		assert.match(histories.at(-1)!, /Mercury is the innermost/);
 	});
 

@@ -72,27 +72,27 @@ describe("templatePlainText (LaTeX → plain text)", () => {
 describe("the fill-in form", () => {
 	const template = "令 $a=0\\,\\text{V}$，则 $b=$ ___ V\n$R \\le ___ \\div ___$ = _____ Ω";
 
-	it("splits the template into text, math and numbered blanks; a blank inside a formula splits it", () => {
+	it("splits the template into text, math and numbered blanks; a blank inside a formula splits it and is marked math", () => {
 		assert.deepEqual(templatePieces(template), [
 			{ kind: "text", text: "令 " },
 			{ kind: "math", tex: "a=0\\,\\text{V}", display: false },
 			{ kind: "text", text: "，则 " },
 			{ kind: "math", tex: "b=", display: false },
 			{ kind: "text", text: " " },
-			{ kind: "blank", index: 0 },
+			{ kind: "blank", index: 0, math: false },
 			{ kind: "text", text: " V\n" },
 			{ kind: "math", tex: "R \\le ", display: false },
-			{ kind: "blank", index: 1 },
+			{ kind: "blank", index: 1, math: true },
 			{ kind: "math", tex: " \\div ", display: false },
-			{ kind: "blank", index: 2 },
+			{ kind: "blank", index: 2, math: true },
 			{ kind: "text", text: " = " },
-			{ kind: "blank", index: 3 },
+			{ kind: "blank", index: 3, math: false },
 			{ kind: "text", text: " Ω" },
 		]);
 		assert.equal(templateBlankCount(template), 4);
 		assert.equal(templateBlankCount("no blank here, a__b"), 0);
 		assert.deepEqual(templatePieces("see `x___y` then ___"), [
-			{ kind: "text", text: "see " }, { kind: "code", text: "x___y" }, { kind: "text", text: " then " }, { kind: "blank", index: 0 },
+			{ kind: "text", text: "see " }, { kind: "code", text: "x___y" }, { kind: "text", text: " then " }, { kind: "blank", index: 0, math: false },
 		]);
 	});
 

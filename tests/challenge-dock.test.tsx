@@ -18,7 +18,12 @@ import { CHALLENGE_HINT_UNAVAILABLE, type AnswerCheck, type DockAnswerAssist } f
 import { InteractionLayersProvider } from "../components/interaction-layers.tsx";
 import { appendToPrimaryInput } from "../components/dictation.tsx";
 import type { BuiltinSubmissionCapture } from "../components/plugin-submission-adapters.ts";
+import { installFakeMathlive, typeIntoMathField } from "./helpers/fake-mathlive.ts";
 import { questionDisplayOptions, type GradeAnswer, type GradeOutcome, type QuestionAnswerData, type QuestionAssistEntry } from "../src/core/index.ts";
+
+// The numeric answer is a MathLive formula field (components/math-field.tsx): run against a stand-in.
+installFakeMathlive();
+const { loadMathLive } = await import("../components/math-field.tsx");
 
 const MC = {
 	type: "challenge", nodeId: "n1", question: "Which is continuous?",
@@ -56,6 +61,11 @@ const type = (selector: string, text: string) => act(async () => {
 	editor.textContent = text;
 	editor.dispatchEvent(new window.Event("input", { bubbles: true }));
 });
+/** Type into the numeric answer's formula field; the dock sends it as `$…$`. */
+const typeFormula = async (latex: string) => {
+	await act(async () => { typeIntoMathField(q("[data-testid='numeric-answer-input']")!, latex); });
+};
+const formulaField = () => q("[data-testid='numeric-answer-input'] math-field") as (HTMLElement & { value: string; readOnly: boolean }) | null;
 const pickValue = (input: typeof MC, value: string) => act(async () => {
 	const index = questionDisplayOptions(input.options, "quiz", false, "q1").options.findIndex((o) => o.value === value);
 	document.querySelectorAll<HTMLButtonElement>('[role="radio"]')[index]!.click();
@@ -96,7 +106,11 @@ function Dock({ tool = "quiz", input, assist, onSubmit, onPrepare, expanded = tr
 		</InteractionLayersProvider>
 	);
 }
-const render = (node: React.ReactNode) => act(async () => root!.render(node));
+const render = async (node: React.ReactNode) => {
+	await loadMathLive(); // loaded before the field mounts
+	await act(async () => root!.render(node));
+	await flush(); // the stand-in field mounts after its import resolves
+};
 
 describe("labels", () => {
 	it("Challenge and Numeric on the card; Explain and Check stay", () => {
@@ -126,14 +140,15 @@ describe("a numeric question", () => {
 		const h = helper([]);
 		await render(<Dock tool="explain" input={NUMERIC} assist={h.assist()} />);
 		assert.match(q("[data-question-part]")!.textContent!, /^Numeric/);
-		assert.ok(q("[data-testid='numeric-answer-field'] [aria-multiline='false']"), "the answer is one line");
+		assert.ok(formulaField(), "the answer is one formula field");
+		assert.equal(q("[data-testid='numeric-answer-field'] textarea"), null, "the answer is one line");
 		assert.ok(q("[data-testid='thinking-field']"));
 		assert.equal(q("[data-testid='confidence-slider']"), null);
 		assert.equal(q("[data-testid='show-answer']"), null, "Show answer is a challenge's");
 		assert.equal(submitButton().hasAttribute("disabled"), true);
 		await type("[data-testid='thinking-field']", "only reasoning");
 		assert.equal(submitButton().hasAttribute("disabled"), true, "thinking alone is not an answer");
-		await type("[data-testid='numeric-answer-field']", "1.7 V");
+		await typeFormula("1.7 V");
 		assert.equal(submitButton().hasAttribute("disabled"), false);
 	});
 
@@ -142,7 +157,7 @@ describe("a numeric question", () => {
 		await render(<Dock tool="explain" input={NUMERIC} assist={helper([]).assist()} />);
 		await act(async () => { appendToPrimaryInput("because five over three"); });
 		assert.equal(q("[data-testid='thinking-field'] [data-file-path-input]")!.textContent, "because five over three");
-		assert.equal(q("[data-testid='numeric-answer-field'] [data-file-path-input]")!.textContent, "");
+		assert.equal(formulaField()!.value, "");
 	});
 
 	it("checks first, then submits with the verdict and the grader's sentence; thinking rides along", async () => {
@@ -150,15 +165,15 @@ describe("a numeric question", () => {
 		const h = helper([ok({ correct: true, final: true, feedback: "Within 1%.", model: "m" })]);
 		const submitted: QuestionAnswerData[] = [];
 		await render(<Dock tool="explain" input={NUMERIC} assist={h.assist()} onSubmit={(a) => submitted.push(a)} />);
-		await type("[data-testid='numeric-answer-field']", "1.7 V");
+		await typeFormula("1.7 V");
 		await type("[data-testid='thinking-field']", "5 over 3");
 		await submitForm();
 		await flush();
-		assert.deepEqual(h.asked, [{ answer: { text: "1.7 V" }, thinking: "5 over 3" }]);
+		assert.deepEqual(h.asked, [{ answer: { text: "$1.7 V$" }, thinking: "5 over 3" }]);
 		assert.equal(submitted.length, 1);
 		assert.equal(submitted[0]!.correct, true);
 		assert.deepEqual(submitted[0]!.assist, { grade: { correct: true, feedback: "Within 1%.", model: "m" } });
-		assert.equal(submitted[0]!.text, "1.7 V");
+		assert.equal(submitted[0]!.text, "$1.7 V$");
 		assert.equal(submitted[0]!.thinking, "5 over 3");
 		assert.equal(submitted[0]!.format, "numeric");
 	});
@@ -168,7 +183,7 @@ describe("a numeric question", () => {
 		const h = helper([{ ok: false, error: "Couldn't check your answer — try again or show the answer." }]);
 		const submitted: QuestionAnswerData[] = [];
 		await render(<Dock tool="explain" input={NUMERIC} assist={h.assist()} onSubmit={(a) => submitted.push(a)} />);
-		await type("[data-testid='numeric-answer-field']", "1.7 V");
+		await typeFormula("1.7 V");
 		await submitForm();
 		await flush();
 		assert.equal(submitted.length, 1);
@@ -182,11 +197,11 @@ describe("a numeric question", () => {
 		const pending = new Promise<AnswerCheck>((resolve) => { release = resolve; });
 		const assist: DockAnswerAssist = { entries: [], ready: true, busy: false, check: () => pending };
 		await render(<Dock tool="explain" input={NUMERIC} assist={assist} />);
-		await type("[data-testid='numeric-answer-field']", "1.7 V");
+		await typeFormula("1.7 V");
 		await submitForm();
 		assert.equal(submitButton().textContent, "Checking…");
 		assert.equal(submitButton().hasAttribute("disabled"), true);
-		assert.equal(q("[data-testid='numeric-answer-field'] [data-file-path-input]")!.getAttribute("aria-readonly"), "true");
+		assert.equal(formulaField()!.readOnly, true);
 		await act(async () => { release({ ok: true, outcome: { correct: true, final: true, feedback: "ok" } }); });
 		await flush();
 	});
@@ -196,7 +211,7 @@ describe("a numeric question", () => {
 		const h = helper([]);
 		h.state.ready = false;
 		await render(<Dock tool="explain" input={NUMERIC} assist={h.assist()} />);
-		await type("[data-testid='numeric-answer-field']", "1.7 V");
+		await typeFormula("1.7 V");
 		assert.equal(submitButton().hasAttribute("disabled"), true);
 	});
 });
