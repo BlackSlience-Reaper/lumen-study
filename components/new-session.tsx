@@ -1,6 +1,9 @@
 "use client";
 
-import { DEFAULT_SESSION_MODE, SESSION_MODE_LABEL, SESSION_MODE_PLACEHOLDER, type SessionMode } from "@/components/session-modes";
+import { DEFAULT_SESSION_MODE, type SessionMode } from "@/components/session-modes";
+import { ModeMenu } from "@/components/mode-menu";
+import { modeStrings, useModeStrings } from "@/components/i18n/modes";
+import { useAppLocale } from "@/components/app-locale";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { SurfaceRegion, usePageSurfaceBoundary, useSurfaceChromeStyle } from "./plugin-surfaces";
@@ -28,7 +31,7 @@ import type { ImageContent } from "@earendil-works/pi-ai";
 import { useProject } from "@/components/project-context";
 import { ComposerLock, SetupLock, useIntakeLock, useQuickCheck } from "@/components/intake-lock";
 import { projectFetch } from "@/components/project-fetch";
-import type { ChatSettings, GraphSnapshot, IntakeLockState } from "@/src/core";
+import type { AppLanguage, ChatSettings, GraphSnapshot, IntakeLockState } from "@/src/core";
 
 /** The draft's pick set (owner round 10): the SAME shape the home pick
  *  bar lifts — resolved nodes as the learner SAW them at pick time. */
@@ -50,72 +53,9 @@ export type DraftPick = { id: string; name: string; statement: string };
 const DOCK = "mx-auto w-full max-w-[46rem] px-4";
 
 /** The greeting over the empty draft (Claude-style start screen): the
- *  learner's name from the identity check when it is known. */
-export function draftGreeting(mode: SessionMode, name?: string): string {
-	if (mode === "intake") return name ? `Let's get to know you, ${name}.` : "Let's get to know you.";
-	const verb = mode === "practice" ? "practice" : mode === "ask" ? "figure out" : "learn";
-	return name ? `What shall we ${verb}, ${name}?` : `What shall we ${verb}?`;
-}
-
-/** The modes the draft's mode menu offers (intake keeps its own entry). */
-const MENU_MODES = ["auto", "teach", "practice", "ask"] as const satisfies readonly SessionMode[];
-const MENU_MODE_HINT: Record<(typeof MENU_MODES)[number], string> = {
-	auto: "The agent picks teaching, practice or a direct answer as it goes.",
-	teach: "The teacher opens by probing what you already know.",
-	practice: "Practice nodes from your graph, a topic, or your own problem.",
-	ask: "Ask a question directly, with images, text or PDFs.",
-};
-
-/** Where Claude shows its permission mode: the draft's Teach / Practice
- *  menu, a quiet text button that opens a two-row menu. */
-function ModeMenu({ mode, onChange }: { mode: SessionMode; onChange: (mode: SessionMode) => void }) {
-	const [open, setOpen] = useState(false);
-	const anchorRef = useRef<HTMLButtonElement>(null);
-	const interactions = useInteractionLayers();
-	useEffect(() => {
-		if (!open) return;
-		const onPointerDown = (e: PointerEvent) => {
-			if (!interactions.isElementEligible(document.querySelector<HTMLElement>('[data-testid="draft-mode-menu"]'))) return;
-			const target = e.target as Node;
-			if (target instanceof Element && target.closest("[data-lh-menu]")) return;
-			if (anchorRef.current?.contains(target)) return;
-			setOpen(false);
-		};
-		document.addEventListener("pointerdown", onPointerDown);
-		return () => document.removeEventListener("pointerdown", onPointerDown);
-	}, [open, interactions]);
-	return (
-		<>
-			<button
-				ref={anchorRef}
-				type="button"
-				data-testid="draft-mode"
-				aria-haspopup="menu"
-				aria-expanded={open}
-				onClick={() => setOpen((o) => !o)}
-				className="flex items-center gap-1 rounded-md px-2 py-1 font-ui text-sm text-foreground transition-colors hover:bg-accent"
-			>
-				{SESSION_MODE_LABEL[mode]}
-				<ChevronDownIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
-			</button>
-			{open && (
-				<MenuShell onClose={() => { setOpen(false); return "closed"; }} anchorRef={anchorRef} testid="draft-mode-menu" preferredSide="down" align="right"
-					menuClass="flex w-72 flex-col gap-0.5 select-none rounded-xl border bg-card p-1.5 text-sm shadow-xl">
-					{MENU_MODES.map((m) => (
-						<button key={m} type="button" role="menuitemradio" aria-checked={m === mode} data-testid={`draft-mode-${m}`}
-							onClick={() => { setOpen(false); if (m !== mode) onChange(m); }}
-							className="flex items-start gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-accent">
-							<span className="min-w-0 flex-1">
-								<span className="block text-foreground">{SESSION_MODE_LABEL[m]}</span>
-								<span className="mt-0.5 block text-xs text-muted-foreground">{MENU_MODE_HINT[m]}</span>
-							</span>
-							<CheckIcon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 text-foreground ${m === mode ? "opacity-100" : "opacity-0"}`} />
-						</button>
-					))}
-				</MenuShell>
-			)}
-		</>
-	);
+ *  learner's name from the learner profile when it is known. */
+export function draftGreeting(mode: SessionMode, name?: string, locale: AppLanguage = "en"): string {
+	return modeStrings(locale).greeting(mode, name);
 }
 
 /**
@@ -218,6 +158,8 @@ export function DraftShell({
 	 *  "Verification Required" button while `locked`. */
 	composerLock?: { locked: boolean; onVerify: () => void };
 }) {
+	const locale = useAppLocale();
+	const modeT = useModeStrings();
 	const controller = useOptionalInteractionLayers();
 	const pathname = usePathname();
 	const bodyRef = useRef<HTMLDivElement>(null);
@@ -289,7 +231,7 @@ export function DraftShell({
 							<div className={`${DOCK} mb-8 flex items-center justify-center gap-3`}>
 								<LhMark className="size-9 shrink-0" />
 								<h1 data-testid="draft-greeting" className="min-w-0 font-title text-4xl tracking-tight text-foreground">
-									{draftGreeting(mode, profileName)}
+									{draftGreeting(mode, profileName, locale)}
 								</h1>
 							</div>
 							<div>
@@ -322,7 +264,7 @@ export function DraftShell({
 											// input (owner refinement round, 2026-09-24) — no lesson has
 											// started yet, so the composer must not read like one is in
 											// flight.
-											placeholder={SESSION_MODE_PLACEHOLDER[mode]}
+											placeholder={modeT.placeholder[mode]}
 											images={images}
 											onPasteImages={onPasteImages}
 											onRemoveImage={onRemoveImage}

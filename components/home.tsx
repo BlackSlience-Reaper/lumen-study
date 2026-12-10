@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { SurfaceRegion, usePageSurfaceBoundary, useSurfaceChromeStyle } from "./plugin-surfaces";
-import { BookUserIcon, CornerDownLeftIcon, DumbbellIcon, MessageCircleQuestionIcon, SparklesIcon } from "lucide-react";
-import { DEFAULT_SESSION_MODE, SESSION_MODES, SESSION_MODE_LABEL, SESSION_MODE_PLACEHOLDER, type SessionMode } from "@/components/session-modes";
+import { CornerDownLeftIcon } from "lucide-react";
+import { DEFAULT_SESSION_MODE, type SessionMode } from "@/components/session-modes";
+import { ModeMenu } from "@/components/mode-menu";
+import { useModeStrings } from "@/components/i18n/modes";
 import { GraphView } from "@/components/graph-view";
 import { MinimalHome } from "@/components/minimal-home";
 import { SetupDialog } from "@/components/setup-dialog";
@@ -119,6 +121,7 @@ export function Home({
 	 *  the composer opens the picker; the picks seed the opening prompt).
 	 *  Not enforcing any input format — the picks are a convenience. */
 	const [mode, setMode] = useState<SessionMode>(DEFAULT_SESSION_MODE);
+	const modeT = useModeStrings();
 	const [practiceProps, setPracticeProps] = useState<{ id: string; name: string; statement: string }[]>([]);
 	const [chainSelectOpen, setChainSelectOpen] = useState(false);
 	// Picks are propositions of ONE project's graph: another project starts
@@ -324,7 +327,7 @@ export function Home({
 								void start();
 							}
 						}}
-						placeholder={SESSION_MODE_PLACEHOLDER[mode]}
+						placeholder={modeT.placeholder[mode]}
 						autoFocus
 						className="field-sizing-content lh-input max-h-48 min-h-10 flex-1 resize-none bg-transparent px-2.5 py-2 outline-none placeholder:text-muted-foreground"
 					/>
@@ -349,29 +352,15 @@ export function Home({
 					<StatsBar
 						dictationSlot={<DictationBar dictation={dictation} />}
 						turns={[] as TurnUsage[]}
-						leadingSlot={
-							<div className="flex items-center gap-0.5" data-testid="home-mode-switch">
-								{SESSION_MODES.map((m) => (
-									<button
-										key={m}
-										type="button"
-										data-testid={`home-mode-${m}`}
-										onClick={() => setMode(m)}
-										className={
-											"flex items-center gap-1 rounded-md px-2 py-1 text-xs transition-colors " +
-											(mode === m
-												? "bg-accent font-medium text-foreground"
-												: "text-muted-foreground hover:bg-accent/60 hover:text-foreground")
-										}
-									>
-										{m === "auto" ? <SparklesIcon aria-hidden="true" className="size-3" /> : null}
-										{m === "practice" ? <DumbbellIcon aria-hidden="true" className="size-3" /> : null}
-										{m === "ask" ? <MessageCircleQuestionIcon aria-hidden="true" className="size-3" /> : null}
-										{m === "intake" ? <BookUserIcon aria-hidden="true" className="size-3" /> : null}
-										{SESSION_MODE_LABEL[m]}
-									</button>
-								))}
-							</div>
+						// THE MODE MENU (finals-week plan #8, 2026-12-11): one
+						// button right of the model control that opens upward —
+						// Auto / Teach / Practice / Ask, the draft page's menu.
+						// Intake left home for Settings → Memory and the
+						// account menu.
+						trailingSlot={
+							<span className="flex shrink-0 items-center" data-testid="home-mode-switch">
+								<ModeMenu mode={mode} onChange={setMode} preferredSide="up" testid="home-mode" size="xs" />
+							</span>
 						}
 					/>
 					</ComposerLock>
