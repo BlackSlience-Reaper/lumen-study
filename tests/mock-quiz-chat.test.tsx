@@ -40,7 +40,7 @@ function mockSet(minutes?: number): LhMessage[] {
 
 interface Fixture {
 	document: Document; controller: () => InteractionLayersController;
-	posts: { url: string; body: { input?: Record<string, unknown> } }[];
+	posts: { url: string; body: { input?: Record<string, unknown> }; at: number }[];
 	/** A continue that reached the server while a question was still open. */
 	earlyContinues: number;
 	close(): Promise<void>;
@@ -82,7 +82,7 @@ async function mount(messages: LhMessage[], storage: Record<string, string> = {}
 		fetch: async (input, init) => {
 			const url = String(input);
 			const body = typeof init?.body === "string" ? JSON.parse(init.body) as { input?: Record<string, unknown> } : {};
-			if (init?.method === "POST") posts.push({ url, body });
+			if (init?.method === "POST") posts.push({ url, body, at: Date.now() });
 			if (url === "/api/chat" && init?.method === "POST") {
 				const event = body.input!;
 				if (event.type === "answer") record.push(newAnswerResult(String(event.toolCallId), toolOf(String(event.toolCallId)), event.answer as QuestionAnswerData));
@@ -175,17 +175,17 @@ it("the mock set opens at once with its clock, flags and hand-in; no hints or as
 });
 
 it("the countdown hands in by itself when it runs out while the session is open", async () => {
-	const startedAt = Date.now() - 10 * 60_000 + 400;
-	const f = await mount(mockSet(10), { "lh-mock-run:one:mock-request": JSON.stringify({ startedAt, flagged: ["q2"] }) });
+	// Two seconds left: enough for a slow mount under full-suite load, and
+	// what is checked is when the hand-in went, not what the dock showed.
+	const deadline = Date.now() + 2_000;
+	const f = await mount(mockSet(10), { "lh-mock-run:one:mock-request": JSON.stringify({ startedAt: deadline - 10 * 60_000, flagged: ["q2"] }) });
 	await settleLong();
-	assert.ok(q(f, "[data-testid='mock-quiz-bar']"));
-	assert.equal(qa(f, "[data-testid='question-set-dot']")[1]!.dataset.flagged, "true", "the flags come back from storage");
-	assert.deepEqual(answerPosts(f), []);
-	await act(async () => { await new Promise((resolve) => setTimeout(resolve, 600)); });
+	await act(async () => { await new Promise((resolve) => setTimeout(resolve, Math.max(0, deadline - Date.now()) + 100)); });
 	await settleLong();
 	assert.deepEqual(answerPosts(f), ["dismiss:q1", "dismiss:q2", "dismiss:q3"], "nothing answered: every question goes unanswered");
+	assert.ok(f.posts.every((post) => post.at >= deadline), "nothing goes before the time is up");
 	assert.equal(mockOf(f, "q1")!.timedOut, true);
-	assert.equal(mockOf(f, "q2")!.flagged, true);
+	assert.equal(mockOf(f, "q2")!.flagged, true, "the flags come back from storage");
 });
 
 it("opened after the countdown ran out, the clock says time is up and waits for the hand-in", async () => {

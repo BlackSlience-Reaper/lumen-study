@@ -6,7 +6,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { parseHTML } from "linkedom";
 import { StatsBar as StatsBarBase } from "../components/stats-bar.tsx";
 import { InteractionLayersProvider } from "../components/interaction-layers.tsx";
-function StatsBar(props: React.ComponentProps<typeof StatsBarBase>) { return <InteractionLayersProvider><StatsBarBase {...props} /></InteractionLayersProvider>; }
+import { AppearanceProvider } from "../components/settings/appearance.tsx";
+import { DEFAULT_THEME } from "../src/core/themes.ts";
+// The usage numbers show only with Settings → Appearance → usage metrics on
+// (finals-week plan #10: off by default).
+function StatsBar(props: React.ComponentProps<typeof StatsBarBase>) { return <AppearanceProvider initialAppearance={{ showTelemetry: true }} initialTheme={DEFAULT_THEME}><InteractionLayersProvider><StatsBarBase {...props} /></InteractionLayersProvider></AppearanceProvider>; }
 import { CLAUDE_CODE_MODELS } from "../src/agent/claude-code/provider.ts";
 import { toModelDto } from "../src/server/model-catalog.ts";
 import type { ModelCatalogResponse, TurnUsage } from "../src/core/index.ts";
