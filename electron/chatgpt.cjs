@@ -432,7 +432,8 @@ function createChatGPT({ store, openExternal, fetch: request = globalThis.fetch,
 	}
 	const modelValue = () => ({ ...stamp(), status: snapshot(), accountId: active()?.id ?? null, models: catalog });
 	async function models() {
-		await ready();
+		// Storage failure is already reported by status(); the catalog stays empty.
+		try { await ready(); } catch { return modelValue(); }
 		const current = active();
 		if (!current) return modelValue();
 		if (catalog.length > 0 && catalogFetchedAccount === current.id && catalogFetchedEpoch === epoch && Date.now() - catalogFetchedAt < CATALOG_TTL_MS) {

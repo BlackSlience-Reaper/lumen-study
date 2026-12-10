@@ -74,7 +74,7 @@ export interface ChatRecord {
 	 * means the default project. */
 	projectId?: string;
 	/** "verify": an intake run behind the full-window verification flow
-	 * (/verify, owner 2026-12-06): its agent asks with ask_profile_step, and
+	 * (/verify): its agent asks with ask_profile_step, and
 	 * the session is left out of the sidebar. Absent on every other session. */
 	flow?: ChatFlow;
 	/** The project's instructions frozen at creation (re-stamped only on a

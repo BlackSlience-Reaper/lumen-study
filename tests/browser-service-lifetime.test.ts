@@ -32,8 +32,11 @@ function helperFixture(connected = true, channel = true) {
 	});
 	Object.defineProperty(process, "stdin", { get() { state.stdinReads++; return stdin; } });
 	const app = {
-		setName() {}, commandLine: { appendSwitch() {} }, whenReady: () => appReady,
+		setName() {}, setPath() {}, commandLine: { appendSwitch() {} }, whenReady: () => appReady,
 		quit() { state.quits++; }, exit(code: number) { state.exits.push(code); },
+	};
+	const session = {
+		defaultSession: { setPermissionRequestHandler() {}, setPermissionCheckHandler() {}, setDisplayMediaRequestHandler() {} },
 	};
 	class FakeWindow {
 		constructor() { state.windows++; }
@@ -55,7 +58,7 @@ function helperFixture(connected = true, channel = true) {
 		});
 	};
 	runInNewContext(mainSource, {
-		require: (id: string) => id === "electron" ? { app, BrowserWindow: FakeWindow }
+		require: (id: string) => id === "electron" ? { app, BrowserWindow: FakeWindow, session }
 			: id === "node:net" ? net
 			: id === "./browser-service-readiness.cjs" ? { waitForBrowserService }
 			: requireMain(id),
