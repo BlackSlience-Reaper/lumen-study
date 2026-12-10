@@ -31,7 +31,21 @@ const sendToUserInput = Type.Object({
 		pattern: "\\S",
 		description: "The complete content to display to the learner. Markdown and LaTeX are supported.",
 	}),
+	end_turn: Type.Optional(
+		Type.Boolean({
+			description:
+				"Set to true on your final message of the turn: the turn ends as soon as it is delivered, with no further step. " +
+				"Leave it unset when you still have tools to call after this message.",
+		}),
+	),
 });
+
+/** The acknowledgement of a delivery that keeps the turn going. */
+export const SEND_TO_USER_ACK = "Delivered to the learner. Don't repeat, summarize, or translate it; when your turn is done, end it with no further text.";
+/** The acknowledgement of a final delivery (end_turn): the loop stops here. */
+export const SEND_TO_USER_END_ACK = "Delivered to the learner. The turn ends here.";
+
+const deliver = serverExecute(SEND_TO_USER_TOOL, sendToUserInput, ({ end_turn }) => (end_turn === true ? SEND_TO_USER_END_ACK : SEND_TO_USER_ACK));
 
 /** Claude's documented verbatim mid-turn output channel. Availability is
  * model-gated at the shared conversation-agent construction boundary;
@@ -52,9 +66,33 @@ export const sendToUserTool: AgentTool<typeof sendToUserInput> = {
 		"Do not duplicate it in ordinary response text.\n\n" +
 		"Question content still belongs in the appropriate question tool; send any accompanying teaching or " +
 		"commentary through `send_to_user` before calling that tool.\n\n" +
-		"This tool does not pause or end your turn. Continue with other tools when needed. " +
-		"After delivering your final message, end the turn without additional ordinary response text.",
+		"This tool does not pause or end your turn unless you ask it to. Continue with other tools when needed. " +
+		"On your final message of the turn, set `end_turn: true`: the turn ends as soon as that message is delivered, with no further step. " +
+		"A job you dispatched (a demo, a figure, research) still arrives later as a message. " +
+		"Without `end_turn`, end the turn after your final message without additional ordinary response text.",
 	parameters: sendToUserInput,
 	executionMode: "sequential",
-	execute: serverExecute(SEND_TO_USER_TOOL, sendToUserInput, () => "Delivered to the learner. Don't repeat, summarize, or translate it; when your turn is done, end it with no further text."),
+	// end_turn: the loop stops natively once every result in the batch
+	// terminates, after it has drained any queued learner or job messages.
+	// A final message sent alongside other calls: endTurnAfterToolCall.
+	execute: async (toolCallId, params, signal, onUpdate) => {
+		const result = await deliver(toolCallId, params, signal, onUpdate);
+		return (params as { end_turn?: unknown }).end_turn === true && !result.isError ? { ...result, terminate: true } : result;
+	},
 };
+
+/** Every clean call of a batch whose message delivers its final
+ *  send_to_user (end_turn: true) terminates, so pi's every-result rule ends
+ *  the turn without a closing model call (owner, 2026-12-11). A failed call
+ *  never terminates: the model gets to retry it, and a failed final delivery
+ *  keeps the turn going the same way. */
+export function endTurnAfterToolCall(context: {
+	assistantMessage: { content: ReadonlyArray<{ type: string; name?: string; arguments?: unknown }> };
+	result: { isError?: boolean };
+	isError: boolean;
+}): { terminate: true } | undefined {
+	if (context.isError || context.result.isError) return undefined;
+	const final = context.assistantMessage.content.some((block) =>
+		block.type === "toolCall" && block.name === SEND_TO_USER_TOOL && (block.arguments as { end_turn?: unknown } | undefined)?.end_turn === true);
+	return final ? { terminate: true } : undefined;
+}
