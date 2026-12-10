@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { MenuShell } from "@/components/menu-shell";
 import { DeleteFolderDialog, DeleteSessionDialog, folderDeleteCopy, type DeleteDialogCopy } from "@/components/delete-session-dialog";
 import type { AppLanguage, ChatDeleteMode, ThemeMode } from "@/src/core";
-import { BookUserIcon, DumbbellIcon, FolderPlusIcon, MessageCircleQuestionIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PlusIcon, SearchIcon } from "lucide-react";
+import { BookUserIcon, BookXIcon, DumbbellIcon, FolderPlusIcon, MessageCircleQuestionIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { ActivitySection } from "@/components/activity-dock";
 import { CoverageMenuBlock } from "@/components/extraction-coverage";
 import { LhMark } from "@/components/lh-mark";
@@ -1217,6 +1217,18 @@ function SessionsSidebar() {
 						<DumbbellIcon className="size-4 shrink-0" />
 						<span className="min-w-0 truncate">{s.newPractice}</span>
 						<span className="sr-only">{s.newPracticeSr}</span>
+					</button>
+					{/* The mistakes book (finals-week plan #6). */}
+					<button
+						type="button"
+						data-testid="open-mistakes"
+						title={s.mistakesTitle}
+						aria-current={pathname === "/mistakes" ? "page" : undefined}
+						onClick={() => router.push("/mistakes")}
+						className={`flex h-8 min-w-0 w-full items-center gap-2.5 rounded-lg px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent ${pathname === "/mistakes" ? "bg-accent" : ""}`}
+					>
+						<BookXIcon className="size-4 shrink-0" />
+						<span className="min-w-0 truncate">{s.mistakes}</span>
 					</button>
 				</PluginSidebarActions>
 

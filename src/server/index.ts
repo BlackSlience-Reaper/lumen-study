@@ -15,6 +15,7 @@ export * from "./source-deletion.ts";
 // come with ./stores.ts, extractionFor with ./chat-handler.ts.
 export * from "./projects.ts";
 export * from "./project-move.ts";
+export { mistakesView, setMistakeMastered } from "./mistakes.ts";
 export { NotesImportError } from "../agent/subagents/extraction.ts";
 export { convertPdf } from "../agent/subagents/pdf-ops.ts";
 export { joinPages } from "../agent/subagents/pdf-markdown.ts";

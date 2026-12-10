@@ -39,6 +39,8 @@ const en = {
 	practiceTitle: "Practice",
 	newPractice: "New practice",
 	newPracticeSr: "create a new practice session",
+	mistakes: "Mistakes",
+	mistakesTitle: "Mistakes & blind spots",
 
 	searchSessions: "Search sessions",
 	searchPlaceholder: "Search…",
@@ -126,6 +128,8 @@ const zh: SidebarStrings = {
 	practiceTitle: "练习",
 	newPractice: "新建练习",
 	newPracticeSr: "新建一个练习会话",
+	mistakes: "错题本",
+	mistakesTitle: "错题与盲区",
 
 	searchSessions: "搜索会话",
 	searchPlaceholder: "搜索…",
