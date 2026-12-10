@@ -38,7 +38,9 @@ import {
 } from "streamdown";
 import type { ExtraProps } from "streamdown";
 import { MERMAID_FONT_SIZE, renderMermaid } from "@/components/mermaid-render";
-import { FigureCommentArea } from "@/components/figure-comment";
+import { FIGURE_COMMENT_LANGUAGES, FigureCommentArea } from "@/components/figure-comment";
+import { FIGURE_WINDOW_BUTTON, FigureWindowRow, TeacherTextContext, useFigureWindow, type FigureWindowBodyProps } from "@/components/figure-window-context";
+import { containSize, diagramItemKey, normalizeDiagramSource, type FigureWindowDiagram } from "@/components/figure-window-items";
 import { MermaidError } from "@/components/mermaid-error";
 import { blurAfterPointerClick } from "@/components/focus-hygiene";
 import { chartSize, useChartFont, useSessionMermaid } from "@/components/session-overlay";
@@ -226,6 +228,11 @@ function MermaidInline({ chart }: { chart: string }) {
 export function MarkdownCode(props: ComponentProps<"code"> & ExtraProps) {
 	const displayOnly = useContext(MarkdownDisplayOnlyContext);
 	const incomplete = useIsCodeFenceIncomplete();
+	// The teacher's own diagrams go to the figure window (figure-window-items.ts):
+	// in the transcript's teacher text they are one line each.
+	const windowApi = useFigureWindow();
+	const teacherText = useContext(TeacherTextContext);
+	const toWindow = !!windowApi && teacherText && !displayOnly;
 	const { children, className, node, ...rest } = props;
 
 	// Inline code: no data-block (the pre handler stamps block fences only).
@@ -241,7 +248,12 @@ export function MarkdownCode(props: ComponentProps<"code"> & ExtraProps) {
 	const meta = (node?.properties?.metastring as string | undefined) ?? "";
 	const source = codeSource(children);
 
-	if (language === BUILTIN_MERMAID_LANGUAGE) return <MermaidInline chart={source} />;
+	if (language === BUILTIN_MERMAID_LANGUAGE) {
+		if (!toWindow) return <MermaidInline chart={source} />;
+		return incomplete
+			? <div data-testid="md-mermaid" className="my-4"><DrawingStatus /></div>
+			: <DiagramRow language={language} source={source} meta={meta} />;
+	}
 
 	const startMatch = /startLine=(\d+)/.exec(meta);
 	const startLine = startMatch ? Number.parseInt(startMatch[1]!, 10) : undefined;
@@ -259,7 +271,91 @@ export function MarkdownCode(props: ComponentProps<"code"> & ExtraProps) {
 			/>
 		</div>
 	);
-	return displayOnly ? fallback : <PluginCodeBlock language={language} source={source} meta={meta} incomplete={incomplete} fallback={fallback} />;
+	// A plugin's static figure becomes a line only when a plugin draws it
+	// (PluginCodeBlock decides); an unclaimed fence stays a code block.
+	const windowRow = toWindow && FIGURE_COMMENT_LANGUAGES.has(language) ? <DiagramRow language={language} source={source} meta={meta} /> : undefined;
+	return displayOnly ? fallback : <PluginCodeBlock language={language} source={source} meta={meta} incomplete={incomplete} fallback={fallback} windowRow={windowRow} />;
+}
+
+/** A teacher-drawn diagram's line in the transcript (figure-window-context.tsx). */
+function DiagramRow({ language, source, meta }: { language: string; source: string; meta: string }) {
+	const item: FigureWindowDiagram = {
+		kind: "diagram",
+		key: diagramItemKey(language, source),
+		name: "Diagram",
+		language,
+		source: normalizeDiagramSource(source),
+		...(meta ? { meta } : {}),
+	};
+	return <FigureWindowRow testId="md-diagram-row" item={item} />;
+}
+
+/** A teacher-drawn diagram in the figure window. Its message id rides the
+ *  wrapper, so a click on it still opens a comment (figure-comment.tsx) and
+ *  a plugin's render failure still reaches the teaching assistant. */
+export function DiagramWindowBody(props: FigureWindowBodyProps<FigureWindowDiagram>) {
+	const { item, layout } = props;
+	if (item.language === BUILTIN_MERMAID_LANGUAGE) return <MermaidWindowBody {...props} />;
+	return layout({
+		body: (
+			<div data-source-message-id={item.messageId} data-testid="diagram-window-body" className="h-full overflow-auto p-3">
+				<PluginCodeBlock
+					language={item.language}
+					source={item.source}
+					meta={item.meta ?? ""}
+					incomplete={false}
+					fallback={<pre className="overflow-auto rounded-md bg-muted p-3 font-mono text-xs">{item.source}</pre>}
+				/>
+			</div>
+		),
+	});
+}
+
+/** Mermaid in the figure window: the chart scaled to fit the window. */
+function MermaidWindowBody({ item, stage, layout }: FigureWindowBodyProps<FigureWindowDiagram>) {
+	const chartId = useId();
+	const holderRef = useRef<HTMLDivElement>(null);
+	const [attempt, setAttempt] = useState(0);
+	const overlay = useSessionMermaid();
+	const { fontFamily: chartFont, fontEpoch } = useChartFont(holderRef);
+	const rendered = useMemo(() => {
+		void attempt;
+		void fontEpoch;
+		return renderMermaid(item.source, chartFont, `fw-${chartId}`);
+	}, [item.source, chartFont, fontEpoch, chartId, attempt]);
+	const svg = rendered?.svg ?? null;
+	const error = rendered?.error ?? null;
+	const size = svg ? containSize(chartSize(svg), { w: stage.w - 24, h: stage.h - 24 }) : null;
+	return layout({
+		controls: (
+			<>
+				<CopyCorner getText={() => item.source} label="Copy diagram source" />
+				{overlay && (
+					<button type="button" aria-label="Expand diagram" title="Open full-screen" data-testid="md-mermaid-expand"
+						onClick={() => overlay.openMermaid(item.source)} className={FIGURE_WINDOW_BUTTON}>
+						<MaximizeIcon className="size-3.5" />
+					</button>
+				)}
+			</>
+		),
+		body: error !== null ? (
+			<div className="h-full overflow-auto p-3">
+				<MermaidError chart={item.source} error={error} retry={() => setAttempt((a) => a + 1)} />
+			</div>
+		) : (
+			<div data-source-message-id={item.messageId} className="flex h-full w-full items-center justify-center">
+				<div data-testid="md-mermaid" data-streamdown="mermaid">
+					<FigureCommentArea language="mermaid" source={item.source}>
+						<div
+							ref={holderRef}
+							style={size && size.width > 0 ? { width: size.width } : { visibility: "hidden" }}
+							dangerouslySetInnerHTML={{ __html: svg ?? "" }}
+						/>
+					</FigureCommentArea>
+				</div>
+			</div>
+		),
+	});
 }
 
 // ─── Key-idea callouts (the Streamdown `blockquote` override) ────────────────

@@ -64,7 +64,12 @@ export function DrawingStatus() {
 	);
 }
 
-export function PluginCodeBlock({ language, source, meta, incomplete, fallback }: Omit<PluginCodeBlockProps, "signal"> & { fallback: ReactNode }) {
+export function PluginCodeBlock({ language, source, meta, incomplete, fallback, windowRow }: Omit<PluginCodeBlockProps, "signal"> & {
+	fallback: ReactNode;
+	/** The figure window's line for this block (md-blocks.tsx): shown instead
+	 *  of the drawing once the fence is complete, when a plugin draws it. */
+	windowRow?: ReactNode;
+}) {
 	const { snapshot } = usePlugins();
 	const report = useRenderFailureReport();
 	const registration = snapshot.codeBlocks.find(entry => entry.renderer.language === language);
@@ -82,6 +87,7 @@ export function PluginCodeBlock({ language, source, meta, incomplete, fallback }
 		return self;
 	}, [registration, language, source, meta, incomplete]);
 	if (!registration) return <>{fallback}</>;
+	if (windowRow) return incomplete ? <DrawingStatus /> : <>{windowRow}</>;
 	// A fence still being written is not a failure of the finished block.
 	return <>
 		{(incomplete || drawing === mount) && <DrawingStatus />}

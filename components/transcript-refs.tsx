@@ -8,6 +8,8 @@ import { SubagentSteerCard } from "@/components/artifacts/steer-card";
 import { ImageCard } from "@/components/artifacts/image-card";
 import { AnsweredCard } from "@/components/answered-card";
 import { REF_TAG, rehypeTranscriptRefs } from "@/components/transcript-ref-links";
+import { TeacherTextContext, useFigureWindow } from "@/components/figure-window-context";
+import { demoItemKey, figureItemKey, imageItemKey } from "@/components/figure-window-items";
 import { cn } from "@/lib/utils";
 import { QUESTION_TOOLS, refLabelsInText, transcriptRefsOf, type ArtifactPartProps, type LhMessage, type LhViewMessage, type LhViewPart, type QuestionAnswerData, type TranscriptRefKind } from "@/src/core";
 
@@ -19,6 +21,10 @@ import { QUESTION_TOOLS, refLabelsInText, transcriptRefsOf, type ArtifactPartPro
  * independent demo, the same figure or image card, the read-only answered
  * card — so the learner never scrolls back. Click again to close. What is
  * open is not saved. A label that resolves to nothing shows the words only.
+ *
+ * In a session (owner, 2026-12-11) a demo, figure or image link shows the
+ * item in the figure window instead (figure-window-items.ts); a click while
+ * the window shows it closes the window. Questions still open a copy here.
  */
 
 type Resolved =
@@ -72,23 +78,39 @@ const ICONS: Record<TranscriptRefKind, ComponentType<{ className?: string; "aria
 };
 const NOUNS: Record<TranscriptRefKind, string> = { demo: "demo", figure: "figure", image: "image", question: "question" };
 
+/** The figure window's key for a linked item; null for a question. */
+function windowKeyOf(target: Resolved): string | null {
+	switch (target.kind) {
+		case "demo": return demoItemKey(target.message.id);
+		case "figure": return figureItemKey(target.message.id);
+		case "image": return typeof target.part.toolCallId === "string" ? imageItemKey(target.part.toolCallId) : null;
+		case "question": return null;
+	}
+}
+
 /** The `lh-ref` element (transcript-ref-links.ts): the teacher's words as a chip. */
 export function TranscriptRefChip({ children, ...props }: { children?: ReactNode; "data-lh-ref"?: string }) {
 	const resolve = useContext(TranscriptRefsContext);
 	const passage = useContext(PassageContext);
+	const windowApi = useFigureWindow();
 	const label = props["data-lh-ref"];
 	const target = label && resolve ? resolve(label) : null;
 	if (!label || !target || !passage) return <span>{children}</span>;
-	const open = passage.isOpen(label);
+	const windowKey = windowKeyOf(target);
+	const windowItem = windowApi && windowKey ? windowApi.itemOf(windowKey) : undefined;
+	const open = windowItem ? windowApi!.current?.key === windowItem.key : passage.isOpen(label);
 	const Icon = ICONS[target.kind];
+	const noun = NOUNS[target.kind];
 	return (
 		<button
 			type="button"
 			data-testid="transcript-ref-chip"
 			data-ref-label={label}
 			aria-expanded={open}
-			title={open ? `Close the copy of this ${NOUNS[target.kind]}` : `Open this earlier ${NOUNS[target.kind]} here`}
-			onClick={() => passage.toggle(label)}
+			title={windowItem
+				? (open ? "Close the figure window" : `Show this ${noun} in the figure window`)
+				: (open ? `Close the copy of this ${noun}` : `Open this earlier ${noun} here`)}
+			onClick={() => (windowItem ? windowApi!.toggle(windowItem) : passage.toggle(label))}
 			className={cn(
 				"mx-0.5 inline-flex items-center gap-1 rounded border px-1.5 py-px align-baseline font-medium text-primary transition-colors hover:bg-muted",
 				open ? "bg-muted" : "bg-muted/50",
@@ -146,7 +168,11 @@ export function TranscriptText({ children, isAnimating }: { children?: string; i
 		: [];
 	return (
 		<PassageContext.Provider value={passage}>
-			<MessageResponse isAnimating={isAnimating} {...refMarkdownProps()}>{children}</MessageResponse>
+			{/* The teacher's own text: its diagrams go to the figure window.
+			    The copies below (an answered question) keep theirs inline. */}
+			<TeacherTextContext.Provider value={true}>
+				<MessageResponse isAnimating={isAnimating} {...refMarkdownProps()}>{children}</MessageResponse>
+			</TeacherTextContext.Provider>
 			{copies.map(({ label, target }) => (
 				<div key={label} data-testid="transcript-ref-copy" data-ref-label={label} className="mt-3">
 					<RefCopy target={target} />
