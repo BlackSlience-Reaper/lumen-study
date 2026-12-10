@@ -45,7 +45,11 @@ async function fixture(
 	const dom = parseHTML("<!doctype html><html><head></head><body><div id='root'></div></body></html>");
 	Object.defineProperty(dom.document, "oninput", { configurable: true, value: null });
 	const calls: Call[] = [];
+	// The project picker's menu (MenuShell) places itself in the viewport.
+	Object.assign(dom.window, { innerWidth: 1280, innerHeight: 900 });
 	const globals = {
+		requestAnimationFrame: (callback: () => void) => setTimeout(callback, 0),
+		cancelAnimationFrame: clearTimeout,
 		window: dom.window, self: dom.window, document: dom.document,
 		HTMLElement: dom.window.HTMLElement, HTMLInputElement: dom.window.HTMLInputElement,
 		Element: dom.window.Element, Node: dom.window.Node, CustomEvent: dom.window.CustomEvent,
@@ -107,6 +111,8 @@ async function fixture(
 
 const { MemorySection } = await import("../components/settings/memory-section.tsx");
 const { InteractionLayersProvider } = await import("../components/interaction-layers.tsx");
+const { ProjectProvider } = await import("../components/project-context.tsx");
+const { ServerEventsProvider } = await import("../components/server-events.tsx");
 
 it("lists the Profile and topics, and loads a topic's entries when it is opened", async () => {
 	await fixture((call) => {
@@ -116,6 +122,7 @@ it("lists the Profile and topics, and loads a topic's entries when it is opened"
 	}, async ({ render, $, click, calls }) => {
 		await render(<MemorySection memory={undefined} projectId="default" onSectionChange={() => true} agent={undefined} onAgentChange={() => {}} />);
 		assert.ok($("memory-topic-profile"));
+		assert.equal($("memory-project"), null, "one project: no project picker");
 		assert.match($("memory-topic-toggle-t_1")!.textContent!, /Probability.*Conditional probability trips them up/);
 		assert.match($("memory-row-capacity")!.textContent!, /1\.2k of 500k tokens used/);
 		assert.ok($("memory-advanced-body")!.contains($("memory-row-capacity")), "the size limit sits in the Advanced group");
@@ -351,5 +358,49 @@ it("switching project folds the open topic and the confirmation, and a late answ
 		await settle();
 		assert.ok($("memory-topic-t_2"), "the late default view did not replace physics");
 		assert.equal($("memory-topic-t_1"), null);
+	});
+});
+
+it("the picker beside Topics shows another project's topics without switching the app's project", async () => {
+	const MECH: MemoryTopic = { id: "t_2", name: "Mechanics", description: "Physics", updatedAt: NOW, entries: [entry("e_3", "F=ma")] };
+	const registry = {
+		current: "default",
+		projects: [
+			{ id: "default", name: "Default", instructions: "", sessionCount: 0 },
+			{ id: "physics", name: "Physics", instructions: "", sessionCount: 0 },
+		],
+	};
+	await fixture((call) => {
+		if (call.url === VIEW) return Response.json(viewOf([PROFILE, PROB]));
+		if (call.url === "/api/memory?projectId=physics") return Response.json(viewOf([PROFILE, MECH]));
+		if (call.url === "/api/memory/instruct") return Response.json({ reply: "Done.", results: [] });
+		// Anything else (a PUT /api/projects/current) fails the fetch stub.
+		return undefined;
+	}, async ({ render, $, click, type, submit, calls }) => {
+		await render(
+			<ServerEventsProvider connect={() => ({ close() {}, onOpen() {}, onEvent() {} })}>
+				<ProjectProvider initial={registry}>
+					<MemorySection memory={undefined} projectId="default" onSectionChange={() => true} agent={undefined} onAgentChange={() => {}} />
+				</ProjectProvider>
+			</ServerEventsProvider>,
+		);
+		assert.equal($("memory-project")!.textContent, "Default", "the current project shows first");
+		assert.equal($("memory-project")!.getAttribute("aria-label"), "Topics of project: Default");
+		assert.ok($("memory-group-topics")!.contains($("memory-project")), "the picker sits with Topics");
+		assert.ok($("memory-topic-t_1"));
+		await click("memory-project");
+		assert.ok($("memory-project-menu"));
+		assert.equal($("memory-project-option-default")!.getAttribute("aria-checked"), "true");
+		assert.equal($("memory-project-option-physics")!.getAttribute("aria-checked"), "false");
+		await click("memory-project-option-physics");
+		assert.equal($("memory-project-menu"), null, "a pick closes the menu");
+		assert.equal($("memory-project")!.textContent, "Physics");
+		assert.ok($("memory-topic-t_2"));
+		assert.equal($("memory-topic-t_1"), null);
+		assert.ok($("memory-topic-profile"), "the Profile is shared");
+		await type("memory-instruct-input", "tidy up");
+		await submit("memory-instruct-form");
+		assert.deepEqual(calls.find((c) => c.url === "/api/memory/instruct")!.body, { instruction: "tidy up", projectId: "physics" });
+		assert.equal(calls.filter((c) => c.url.startsWith("/api/projects")).length, 0, "the app's current project is untouched");
 	});
 });

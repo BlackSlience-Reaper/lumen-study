@@ -6,14 +6,15 @@
  * commit, composed over the stored section). The memory itself is separate
  * data (/api/memory), shown for one project: the shared Profile and that
  * project's topics, listed as rows; a topic's entries load when it is
- * opened. The capacity row measures the whole memory. The learner edits
+ * opened. The project is the app's current one until the picker beside
+ * Topics names another (only this page follows it; the app stays put). The capacity row measures the whole memory. The learner edits
  * entries directly, or tells the manager what to change in the box at the
  * bottom, which runs one instruction at a time and reports what it did.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowUpIcon, ChevronRightIcon } from "lucide-react";
+import { ArrowUpIcon, CheckIcon, ChevronRightIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
 	MEMORY_CAPACITY_TOKENS_FLOOR,
@@ -31,9 +32,12 @@ import {
 	type MemoryView,
 } from "@/src/core";
 import { useNotifyHub } from "@/components/server-events";
+import { MenuShell } from "@/components/menu-shell";
+import { useInteractionLayers } from "@/components/interaction-layers";
+import { useProject, type ProjectSummary } from "@/components/project-context";
 import { timeAgo } from "@/components/sidebar";
 import { formatTokens, formatUsd } from "@/components/usage-format";
-import { CommitInput, SettingsAdvanced, SettingsCard, SettingsGroup, SettingsRow, Toggle, type SettingsCommitResult } from "./controls.tsx";
+import { CommitInput, SettingsAdvanced, SettingsCard, SettingsGroup, SettingsMenuTrigger, SettingsRow, Toggle, type SettingsCommitResult } from "./controls.tsx";
 import { useSettingsStrings } from "./strings.ts";
 import { RoleModelRow } from "./agent-section.tsx";
 import { ComposerLock, INTAKE_LOCK_CLIENT_SEED, useIntakeLock, useQuickCheck } from "@/components/intake-lock";
@@ -50,14 +54,15 @@ function rejectionOf(results: readonly MemoryOpResult[]): string | null {
 
 export function MemorySection({
 	memory,
-	projectId,
+	projectId: currentProjectId,
 	onSectionChange,
 	agent,
 	onAgentChange,
 	onNavigate,
 }: {
 	memory: MemorySettings | undefined;
-	/** The project whose topics are shown and edited (the Profile is shared). */
+	/** The app's current project: its topics show until the picker names
+	 *  another (the Profile is shared). */
 	projectId: string;
 	onSectionChange: (next: MemorySettings) => SettingsCommitResult;
 	/** The agent section: the memory agents' model overrides live in
@@ -71,6 +76,11 @@ export function MemorySection({
 	const s = useSettingsStrings();
 	const resolved = resolveSettings(memory === undefined ? null : { version: 1, memory }).memory;
 	const hub = useNotifyHub();
+	const { projects } = useProject();
+	// The project picked beside Topics, for this visit only; a project that
+	// is gone (deleted meanwhile) falls back to the current one.
+	const [picked, setPicked] = useState<string | null>(null);
+	const projectId = picked !== null && projects.some((p) => p.id === picked) ? picked : currentProjectId;
 	const [view, setView] = useState<MemoryView | null>(null);
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [openId, setOpenId] = useState<string | null>(null);
@@ -269,7 +279,11 @@ export function MemorySection({
 							/>
 						)}
 					</SettingsGroup>
-					<SettingsGroup label={s.memoryTopics} testid="memory-group-topics">
+					<SettingsGroup
+						label={s.memoryTopics}
+						testid="memory-group-topics"
+						action={projects.length > 1 ? <MemoryProjectPicker projects={projects} value={projectId} onPick={setPicked} /> : undefined}
+					>
 						{topics.length === 0 && (
 							<p data-testid="memory-topics-empty" className="px-4 py-3 text-xs text-muted-foreground">
 								{isEmpty ? s.memoryEmpty : s.memoryNoTopics}
@@ -425,6 +439,71 @@ export function MemorySection({
 			</SettingsCard>
 			</SettingsAdvanced>
 			{quickCheck.dialog}
+		</>
+	);
+}
+
+/** Which project's topics the page shows: a dropdown of the projects. Picking
+ *  one changes this page only, never the app's current project. */
+function MemoryProjectPicker({ projects, value, onPick }: {
+	projects: readonly ProjectSummary[];
+	value: string;
+	onPick: (id: string) => void;
+}) {
+	const s = useSettingsStrings();
+	const [open, setOpen] = useState(false);
+	const triggerRef = useRef<HTMLButtonElement>(null);
+	const interactions = useInteractionLayers();
+	useEffect(() => {
+		if (!open) return;
+		const onPointerDown = (e: PointerEvent) => {
+			if (!interactions.isElementEligible(document.querySelector<HTMLElement>('[data-testid="memory-project-menu"]'))) return;
+			const target = e.target as Node;
+			if (triggerRef.current?.contains(target)) return;
+			if (target instanceof Element && target.closest("[data-lh-menu]")) return;
+			setOpen(false);
+		};
+		document.addEventListener("pointerdown", onPointerDown);
+		return () => document.removeEventListener("pointerdown", onPointerDown);
+	}, [open, interactions]);
+	const name = projects.find((p) => p.id === value)?.name ?? value;
+	return (
+		<>
+			<SettingsMenuTrigger
+				ref={triggerRef}
+				value={name}
+				aria-label={s.memoryTopicsProject(name)}
+				aria-haspopup="menu"
+				aria-expanded={open}
+				data-testid="memory-project"
+				onClick={() => setOpen((o) => !o)}
+				className="h-7 min-w-24 max-w-56"
+			/>
+			{open && (
+				<MenuShell
+					anchorRef={triggerRef}
+					testid="memory-project-menu"
+					preferredSide="down"
+					align="right"
+					onClose={(reason) => { setOpen(false); if (reason === "escape") triggerRef.current?.focus(); return "closed"; }}
+					menuClass="flex w-64 max-w-[calc(100vw-1rem)] flex-col gap-0.5 select-none rounded-xl border border-border bg-card p-2 text-xs shadow-xl"
+				>
+					{projects.map((p) => (
+						<button
+							key={p.id}
+							type="button"
+							role="menuitemradio"
+							aria-checked={p.id === value}
+							data-testid={`memory-project-option-${p.id}`}
+							onClick={() => { setOpen(false); onPick(p.id); }}
+							className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-card-foreground transition-colors hover:bg-accent"
+						>
+							<CheckIcon aria-hidden="true" className={cn("size-3 shrink-0", p.id === value ? "opacity-100" : "opacity-0")} />
+							<span className="min-w-0 flex-1 truncate">{p.name}</span>
+						</button>
+					))}
+				</MenuShell>
+			)}
 		</>
 	);
 }
