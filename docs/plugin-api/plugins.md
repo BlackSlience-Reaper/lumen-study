@@ -21,8 +21,10 @@
 - [PluginInferenceRequest](#plugininferencerequest)
 - [PluginInfo](#plugininfo)
 - [PluginInstructions](#plugininstructions)
+- [PluginLanguage](#pluginlanguage)
 - [PluginLearningData](#pluginlearningdata)
 - [PluginManifest](#pluginmanifest)
+- [PluginManifestText](#pluginmanifesttext)
 - [PluginNotification](#pluginnotification)
 - [PluginPageActionContext](#pluginpageactioncontext)
 - [PluginSettingsRegistration](#pluginsettingsregistration)
@@ -691,6 +693,8 @@ export interface PluginFrontendContext {
     onNotification(listener: (event: PluginNotification) => void): () => void;
     onAppEvent(listener: (event: ServerEvent) => void): () => void;
     onResync(listener: () => void): () => void;
+    readonly language: PluginLanguage;
+    onLanguageChange(listener: (language: PluginLanguage) => void): () => void;
     app: {
         pathname(): string;
         openSession(id: string): void;
@@ -701,7 +705,7 @@ export interface PluginFrontendContext {
 }
 ```
 
-**Related types:** [PluginAction](plugins.md#pluginaction), [PluginActionPlacement](plugins.md#pluginactionplacement), [PluginCleanup](plugins.md#plugincleanup), [PluginCodeBlockRenderer](plugins.md#plugincodeblockrenderer), [PluginManifest](plugins.md#pluginmanifest), [PluginNotification](plugins.md#pluginnotification), [PluginProblemRenderer](plugin-problems.md#pluginproblemrenderer), [PluginQuestionRenderer](plugin-questions.md#pluginquestionrenderer), [PluginSettingsRegistration](plugins.md#pluginsettingsregistration), [PluginSettingsSchema](plugin-ui.md#pluginsettingsschema), [PluginSubmissionInterceptor](plugin-submissions.md#pluginsubmissioninterceptor), [PluginToolRenderer](plugins.md#plugintoolrenderer), [PluginUi](plugin-ui.md#pluginui), [PluginView](plugins.md#pluginview), [PluginWidgetHandle](plugin-ui.md#pluginwidgethandle), [ServerEvent](events.md#serverevent).
+**Related types:** [PluginAction](plugins.md#pluginaction), [PluginActionPlacement](plugins.md#pluginactionplacement), [PluginCleanup](plugins.md#plugincleanup), [PluginCodeBlockRenderer](plugins.md#plugincodeblockrenderer), [PluginLanguage](plugins.md#pluginlanguage), [PluginManifest](plugins.md#pluginmanifest), [PluginNotification](plugins.md#pluginnotification), [PluginProblemRenderer](plugin-problems.md#pluginproblemrenderer), [PluginQuestionRenderer](plugin-questions.md#pluginquestionrenderer), [PluginSettingsRegistration](plugins.md#pluginsettingsregistration), [PluginSettingsSchema](plugin-ui.md#pluginsettingsschema), [PluginSubmissionInterceptor](plugin-submissions.md#pluginsubmissioninterceptor), [PluginToolRenderer](plugins.md#plugintoolrenderer), [PluginUi](plugin-ui.md#pluginui), [PluginView](plugins.md#pluginview), [PluginWidgetHandle](plugin-ui.md#pluginwidgethandle), [ServerEvent](events.md#serverevent).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -726,6 +730,8 @@ export interface PluginFrontendContext {
 - [onNotification](#pluginfrontendcontext-onnotification)
 - [onAppEvent](#pluginfrontendcontext-onappevent)
 - [onResync](#pluginfrontendcontext-onresync)
+- [language](#pluginfrontendcontext-language)
+- [onLanguageChange](#pluginfrontendcontext-onlanguagechange)
 - [app](#pluginfrontendcontext-app)
 - [app.pathname](#pluginfrontendcontext-apppathname)
 - [app.openSession](#pluginfrontendcontext-appopensession)
@@ -1060,6 +1066,30 @@ onResync(listener: () => void): () => void;
 | Parameter | Type |
 | --- | --- |
 | `listener` | `() => void` |
+
+**Returns:** `() => void`.
+
+### PluginFrontendContext language
+
+The interface language in use (Settings → General → Language, or the
+system's). Read it when rendering; it changes while the plugin is active.
+
+```ts
+readonly language: PluginLanguage;
+```
+
+### PluginFrontendContext onLanguageChange
+
+Called after the interface language changes; returns unsubscribe and
+expires with activation. Re-render plugin-owned text on it.
+
+```ts
+onLanguageChange(listener: (language: PluginLanguage) => void): () => void;
+```
+
+| Parameter | Type |
+| --- | --- |
+| `listener` | `(language: PluginLanguage) => void` |
 
 **Returns:** `() => void`.
 
@@ -1488,6 +1518,16 @@ agents: PluginAgentKind[];
 text: string;
 ```
 
+## PluginLanguage
+
+Public SDK type, exported as `PluginLanguage`. Import with `import type`; the SDK has no runtime exports.
+
+The interface languages a plugin can be shown in.
+
+```ts
+export type PluginLanguage = "en" | "zh";
+```
+
 ## PluginLearningData
 
 Public SDK type, exported as `PluginLearningData`. Import with `import type`; the SDK has no runtime exports.
@@ -1613,8 +1653,11 @@ export interface PluginManifest {
     main?: string;
     backend?: string;
     styles?: string;
+    i18n?: Partial<Record<Exclude<PluginLanguage, "en">, PluginManifestText>>;
 }
 ```
+
+**Related types:** [PluginLanguage](plugins.md#pluginlanguage), [PluginManifestText](plugins.md#pluginmanifesttext).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -1628,6 +1671,7 @@ export interface PluginManifest {
 - [main](#pluginmanifest-main)
 - [backend](#pluginmanifest-backend)
 - [styles](#pluginmanifest-styles)
+- [i18n](#pluginmanifest-i18n)
 
 ### PluginManifest apiVersion
 
@@ -1691,6 +1735,43 @@ backend?: string;
 
 ```ts
 styles?: string;
+```
+
+### PluginManifest i18n
+
+Translated manifest text, per interface language (owner 2026-12-06).
+English stays in `name` / `description`; a missing entry falls back to it.
+
+```ts
+i18n?: Partial<Record<Exclude<PluginLanguage, "en">, PluginManifestText>>;
+```
+
+## PluginManifestText
+
+Public SDK type, exported as `PluginManifestText`. Import with `import type`; the SDK has no runtime exports.
+
+```ts
+export interface PluginManifestText {
+    name?: string;
+    description?: string;
+}
+```
+
+**Member index** (including nested object members; inherited members are defined in the linked base types):
+
+- [name](#pluginmanifesttext-name)
+- [description](#pluginmanifesttext-description)
+
+### PluginManifestText name
+
+```ts
+name?: string;
+```
+
+### PluginManifestText description
+
+```ts
+description?: string;
 ```
 
 ## PluginNotification

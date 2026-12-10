@@ -186,6 +186,7 @@ function harness(opts: { steps?: () => CallUsage[]; fail?: () => boolean; contex
 	const checker = createAssistantChecker({
 		chatStore,
 		engineFor: async () => ({ ok: true as const, engine: (opts.contextWindow ? { model: { contextWindow: opts.contextWindow } } : {}) as PiEngine, modelId: "faux:faux", usageAdmitted: () => true }),
+		correctionEngineFor: async () => ({ ok: true as const, engine: {} as PiEngine, modelId: "faux:faux", usageAdmitted: () => true }),
 		isTurnRunning: () => false,
 		automaticAllowed: () => true,
 		deliver: async () => {},

@@ -8,7 +8,7 @@ import { describe, it } from "node:test";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { expandBraces, globToRegex, isSensitivePath, matchGlob, resolveSourcePath, walkFiles } from "../src/agent/tools/fs-shared.ts";
 import { findTool } from "../src/agent/tools/find.ts";
-import { grepTool } from "../src/agent/tools/grep.ts";
+import { grepTool, scanFilesInWorker } from "../src/agent/tools/grep.ts";
 import { lsTool } from "../src/agent/tools/ls.ts";
 import { readTool } from "../src/agent/tools/read.ts";
 
@@ -375,6 +375,27 @@ describe("grep (pi port)", () => {
 	it("no-match message matches pi", async () => {
 		const out = await runText(grepTool, { pattern: "zzzz", path: FIXTURE });
 		assert.equal(out, "No matches found");
+	});
+
+	it("terminates catastrophic backtracking in worker thread without blocking the event loop (M3)", async () => {
+		const dir = await fs.mkdtemp(path.join(os.tmpdir(), "lh-grep-redos-"));
+		const evilFile = path.join(dir, "evil.txt");
+		await fs.writeFile(evilFile, `${"a".repeat(45)}!\n`);
+		let ticks = 0;
+		const tickTimer = setInterval(() => { ticks++; }, 20);
+		const started = Date.now();
+		try {
+			const result = await scanFilesInWorker(
+				[{ filePath: evilFile, rel: "evil.txt" }],
+				{ patternSource: "(a|aa)+b", contextValue: 0, effectiveLimit: 100, timeoutMs: 250 },
+			);
+			const elapsed = Date.now() - started;
+			assert.equal(result.scanTimedOut, true, "ReDoS scan timed out cleanly");
+			assert.ok(elapsed < 3_000, `terminated promptly (took ${elapsed}ms)`);
+			assert.ok(ticks >= 3, `main event loop stayed responsive during worker ReDoS (ticks=${ticks})`);
+		} finally {
+			clearInterval(tickTimer);
+		}
 	});
 });
 

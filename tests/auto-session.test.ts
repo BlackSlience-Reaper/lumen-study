@@ -125,7 +125,7 @@ describe("the auto agent", () => {
 		const { engine, requests } = scripted([fauxAssistantMessage([fauxText("Hello.")])]);
 		await createAutoAgent(contexts(id), { engine, chatId: id }).prompt("Hi.");
 		assert.equal(requests[0]!.system, composeInstructions("auto"));
-		assert.deepEqual(requests[0]!.tools, ["ask_user_question", "find", "grep", ...LOADS, "ls", "read"].sort());
+		assert.deepEqual(requests[0]!.tools, ["ask_user_question", "batch", "find", "grep", ...LOADS, "ls", "read"].sort());
 	});
 
 	it("a load returns the instructions and swaps the mode's tools in, then out on the next load", async () => {

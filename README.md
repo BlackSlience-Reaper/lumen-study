@@ -1,92 +1,102 @@
-> **Lumen Study** is a modified version of [LearnHarness](https://github.com/amosblomqvist/learnharness) by Amos Blomqvist, released under the same license (GNU AGPL-3.0, see [LICENSE](LICENSE)).
-> Changes made in this fork since December 2026 are recorded in its git history. The complete source of every Lumen Study release is this repository, at the release's tag.
-> Lumen Study releases (Windows): <https://github.com/BlackSlience-Reaper/lumen-study/releases>. The rest of this README describes upstream LearnHarness.
-
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/lh_banner_dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/lh_banner_light.png">
-    <img src="docs/assets/lh_banner_light.png" alt="LearnHarness" width="640">
-  </picture>
+  <img src="build/icon.png" alt="Lumen Study" width="120">
 </p>
 
-<p align="center"><strong>An agent harness for learning.</strong></p>
+<h1 align="center">Lumen Study</h1>
+
+<p align="center"><strong>一个用来学习的智能体框架：先摸清你已经懂什么，再一步一步教到你想懂的地方。</strong></p>
 
 <p align="center">
-  <a href="https://learnharness.ai">Download</a> ·
-  <a href="#how-it-works">How it works</a> ·
-  <a href="docs/README.md">Documentation</a> ·
-  <a href="https://github.com/amosblomqvist/learnharness/issues">Issues</a> ·
-  <a href="https://discord.gg/5tCHHQEB2e">Discord</a>
+  <a href="https://github.com/BlackSlience-Reaper/lumen-study/releases">下载</a> ·
+  <a href="#它是怎么工作的">工作方式</a> ·
+  <a href="docs/README.md">文档</a> ·
+  <a href="https://github.com/BlackSlience-Reaper/lumen-study/issues">反馈问题</a> ·
+  <a href="README.en.md">English</a>
 </p>
 
-LearnHarness uses AI agents to plan and teach lessons from your current understanding to your goal. It builds a detailed picture of what you understand and how you reason. That picture is updated as you learn.
+Lumen Study 是一个桌面应用。你告诉它想弄懂什么，它用 AI 智能体规划并讲授一节课：从你现在的理解出发，一步推理一步推理地走到目标。它不只是给一段解释，而是根据你的回答和你写下的思考，判断你下一步需要什么。
 
-Instead of just giving you an explanation, it uses your answers and thinking to decide what you need next. Teaching builds understanding one reasoning step at a time. Practice makes it usable. A persistent knowledge graph carries it across sessions.
+教学让你理解，练习让理解变得可用，一张持久的知识图谱把学过的东西带到以后的每一次学习里。模型用你自己的密钥、订阅或本机命令行工具，数据存在你自己的电脑上。
 
-![LearnHarness teaching session](docs/assets/teaching-session.png)
+![Lumen Study 教学会话](docs/assets/teaching-session.png)
 
-## How it works
+## 它是怎么工作的
 
-1. **Measure.** Before teaching, the agent finds where your understanding ends on each part the lesson depends on. Your answers, confidence, and thinking show it where to start.
-2. **Plan.** It works out a dependency map from that starting point to your goal. You can see the plan, and the lesson adapts when your understanding turns out different.
-3. **Teach.** Each step builds on something you already understand. You predict, get an explanation, and check your understanding. Confusions are repaired before anything is built on them. The aim is for the goal to feel obviously true, not merely familiar.
-4. **Practice.** Separate sessions pose varied problems that require the right knowledge to come to mind without being named first. Problems and hints adapt to your reasoning.
+1. **测量。** 开讲之前，智能体先找出这节课依赖的每一块知识里，你的理解到哪里为止。你的答案、把握程度和思考过程告诉它该从哪里讲起。
+2. **规划。** 它从这个起点到你的目标排出一张依赖图。你能看到这份计划；讲的过程中发现你的理解和预想不同，计划会跟着调整。
+3. **教学。** 每一步都建立在你已经懂的东西上。你先预测，再看解释，然后检验自己是否真的懂了。有困惑先修好，再往上搭。目标是让结论变得显然，而不只是眼熟。
+4. **练习。** 独立的练习会话给出各种变式题，要求你在没人提示该用哪条知识的情况下自己想起来。题目和提示会根据你的推理调整。
 
-**Think out loud.** The thinking fields let you explain your reasoning, uncertainties, and reactions in your own words. This is how the agent gets a detailed picture rather than just a record of right and wrong answers. You can type or use dictation.
+**把思考写出来。** 回答问题时可以在思考栏里用自己的话写下推理、拿不准的地方和当下的反应。智能体靠这些看到你是怎么想的，而不只是答对还是答错。可以打字，也可以语音听写。
 
-**Bring your files.** In the desktop app, attach PDFs, photos, or any other file with the paperclip, or drag them in. The file stays where it is: the message carries its path, and the agent reads it from there.
+**带上你的文件。** 在桌面端用回形针按钮或直接拖拽，附上 PDF、照片或其他文件。文件留在原处，消息里只带路径，智能体从那里读取。
 
-The agent can also research questions in the background, create visual explanations, show your own images in the lesson and mark them up with arrows and labels (including figures it crops straight out of your PDFs, such as lecture slides), and build interactive demonstrations.
+智能体还可以在后台查资料、画示意图、把你自己的图片放进课里并加上箭头和标注（包括直接从 PDF 讲义里裁出的图），以及搭建可交互的演示。
 
-## Knowledge that carries forward
+## 会积累下来的知识
 
-What you are taught accumulates as propositions and reasoning chains: individual claims and the premises that lead to them. The graph shows this structure, with links back to the source sessions. You can also import notes.
+学过的内容以命题和推理链的形式沉淀下来：一条条具体的论断，以及推出它们的前提。图谱展示这个结构，并能链接回当初的会话。也可以导入自己的笔记。
 
-Future teaching sessions can read the graph instead of starting from scratch. Practice sessions can draw their material from it. It stores the ideas and their connections, not ratings of your ability.
+之后的教学会话可以直接读图谱，不必从零开始；练习会话可以从图谱里取材。图谱保存的是想法和它们之间的联系，不是对你能力的打分。
 
-![LearnHarness knowledge graph](docs/assets/knowledge-graph.png)
+![Lumen Study 知识图谱](docs/assets/knowledge-graph.png)
 
-## Download and get started
+## Lumen Study 的特点
 
-**[Download from learnharness.ai](https://learnharness.ai)** · [GitHub Releases](https://github.com/amosblomqvist/learnharness/releases)
+- **提问模式。** 不想上完整的一节课时，直接发文字、图片或 PDF 提问。
+- **题组。** 一组题一起作答，提交后统一判题，答完合并成一张可展开的卡片；作答时可以要提示。
+- **项目。** 会话按项目归类，每个项目有自己的知识图谱；会话可以在项目间移动、归档。
+- **个人记忆。** 智能体记住你的背景和目标，在 设置 → 记忆 里可以查看，也可以直接用一句话让它修改。
+- **多种模型接入。** 各家 API 密钥、ChatGPT / GitHub Copilot / Grok 订阅登录、本机的 [Claude Code](docs/claude-code.md) 和 [Antigravity](docs/antigravity.md) 命令行、从 OpenCode 一键导入密钥，或任意 [OpenAI 兼容端点](docs/custom-providers.md)（包括本地模型）。模型选择器按厂商分组。
+- **用量和费用看得见。** 订阅用量条、按 API 价格（含缓存）估算的会话费用。
+- **中文界面。** 设置等界面支持中文和英文，默认跟随系统；其余界面的中文化还在进行中。
+- **桌面体验。** 应用在后台时，一轮回答结束会闪烁任务栏并发系统通知；应用内更新。
 
-- **macOS (Apple Silicon):** signed and notarized DMG. Drag the app to Applications.
-- **Windows (x64):** run the installer. It is currently unsigned; Windows may show an “unknown publisher” or SmartScreen warning.
-- **Linux (x64):** make the AppImage executable and open it, or install the Debian/Ubuntu `.deb`.
+## 下载和上手
 
-Choose your models, then start a session with what you want to understand. You can use provider API keys, supported subscription connections in the desktop app, an installed [Claude Code CLI](docs/claude-code.md), or a [custom OpenAI-compatible endpoint](docs/custom-providers.md), including a local model server. Optional dictation and web search use separate service keys. Web research can use a Tavily, Brave, Exa, Firecrawl, or Ollama key in Settings → Providers → Search. Ollama search uses its hosted service, not a local model server.
+**[从 GitHub Releases 下载](https://github.com/BlackSlience-Reaper/lumen-study/releases)**
 
-See [Getting started](docs/getting-started.md) for model setup, dictation, files, and notes imports, and [context, caching, and costs](docs/compaction-accounting.md) for advanced cache preferences.
+- **Windows（x64）：** 运行安装程序，可以选择安装位置。安装包目前没有代码签名，Windows 可能会提示「未知发布者」或弹出 SmartScreen 警告。
+- **macOS / Linux：** 目前不提供安装包，可以[从源码构建](docs/desktop-release.md)。
 
-All three platforms support in-app updates.
+装好后先选模型，再用一句话说出想弄懂的东西，开始一个会话。语音听写和联网搜索使用各自独立的服务密钥；联网搜索可以在 设置 → 提供方 → 搜索 里配置 Tavily、Brave、Exa、Firecrawl 或 Ollama 的密钥。
 
-## Your keys, your data
+模型配置、听写、文件和笔记导入见[上手指南](docs/getting-started.md)；上下文、缓存和费用见[上下文、缓存与费用](docs/compaction-accounting.md)。文档目前是英文。
 
-- **Your keys and models.** No LearnHarness subscription or markup. Billing depends on your provider, CLI configuration, subscription, or local setup. The live cost meter estimates known API costs, with Claude Code calls priced at the Anthropic API's rates; it does not estimate subscription or custom-endpoint charges.
-- **Local storage.** Your chats, graph, settings, and API keys live on your machine. Learning records are plain files you can inspect.
-- **External services.** Models run through your configured providers. Model requests send the context needed for the task; web research and dictation also contact external services. Local storage does not mean offline processing.
-- **Inspectable behavior.** System prompts are visible and editable. The app is open source under the AGPL-3.0 license.
+## 你的密钥，你的数据
 
-## Development and support
+- **用你自己的密钥和模型。** Lumen Study 不收订阅费，也不加价。费用取决于你的模型提供方、命令行配置、订阅或本地环境。界面上的费用是按已知 API 价格做的估算。
+- **本地存储。** 会话、图谱、设置和密钥都在你的电脑上。学习记录是可以直接打开看的普通文件。
+- **外部服务。** 模型通过你配置的提供方运行，请求里会带上完成任务所需的上下文；联网搜索和听写也会访问外部服务。本地存储不等于离线处理。
+- **行为可检查。** 系统提示词可以查看和修改。应用以 AGPL-3.0 许可证开源。
+- **Lumen Hub（可选）。** 桌面端可以登录 Lumen Hub 账号，目前在内测；不登录也能使用全部本地功能。
+
+## 开发
+
+需要 Node 26。
 
 ```bash
 npm ci
 npm run plugins:setup
 npm run dev        # http://localhost:3000
-npm test           # fixtures and fake providers
+npm test           # 全量测试，使用 fixture 和假的模型提供方，不需要任何密钥
 ```
 
-See the [documentation index](docs/README.md) for all guides, [development](docs/development.md) for setup and checks, [architecture](docs/architecture.md) for the runtime, [keyboard shortcuts](docs/keyboard.md), [themes](docs/themes.md) for the themes and interface style, and [desktop builds and releases](docs/desktop-release.md).
+- [文档索引](docs/README.md)：全部指南。
+- [开发指南](docs/development.md)：环境、配置和检查命令。
+- [架构](docs/architecture.md)：运行时结构和代码边界。
+- [桌面构建与发布](docs/desktop-release.md)。
+- [键盘快捷键](docs/keyboard.md)、[主题与界面风格](docs/themes.md)。
+- 插件：从[编写指南](docs/plugin-authoring.md)开始，[`examples/plugins/`](examples/plugins/) 里有可运行的小模板，[`plugins/`](plugins/) 是内置功能插件的源码。
 
-For trusted local plugins, start with the [authoring guide and capability map](docs/plugin-authoring.md). It links the question, practice-problem, submission, view-context and UI contracts. Use [`examples/plugins/`](examples/plugins/) for small runnable templates, [`plugins/`](plugins/) for feature source projects, and the [host architecture](docs/plugin-architecture.md) for internals.
+## 参与和反馈
 
-Questions, bug reports, and feature requests: [GitHub Issues](https://github.com/amosblomqvist/learnharness/issues).
+- Bug、功能建议和使用问题：[GitHub Issues](https://github.com/BlackSlience-Reaper/lumen-study/issues)。
+- 想贡献代码或文档，先读[贡献指南](CONTRIBUTING.md)。
+- 安全漏洞请按 [SECURITY.md](SECURITY.md) 私下报告，不要发在公开 issue 里。
 
-Security vulnerabilities: report privately as described in [SECURITY.md](SECURITY.md), not in public issues.
+## 许可证与来源
 
-## License
+Lumen Study 以 [GNU AGPL-3.0](LICENSE) 许可证发布。
 
-[AGPL-3.0](LICENSE)
-
-The app is free and open forever. If we ever charge for anything, it will be for convenience — managed keys, hosting — never for features you can run locally.
+Lumen Study 是 LearnHarness（作者 Amos Blomqvist，`amosblomqvist/learnharness`）的修改版，沿用同一许可证。自 2026 年 12 月起的改动记录在本仓库的 git 历史里；每个 Lumen Study 发行版的完整源码就是本仓库对应 tag 处的内容。

@@ -67,9 +67,9 @@ function fixture(run: (root: string) => void) {
 		write("docs/archive/plugin-implementation-history.md", "REPOSITORY_ONLY_HISTORY_SENTINEL");
 		write("LICENSE", fs.readFileSync(path.join(source, "LICENSE"), "utf8"));
 		for (const doc of AUTHORING_DOCS) write(`docs/${doc}`, fs.readFileSync(path.join(source, "docs", doc), "utf8"));
-		for (const file of ["SKILL.md", "README.md"]) write(`skills/learnharness-plugins/${file}`, fs.readFileSync(path.join(source, "skills/learnharness-plugins", file), "utf8"));
+		for (const file of ["SKILL.md", "README.md"]) write(`skills/lumen-study-plugins/${file}`, fs.readFileSync(path.join(source, "skills/lumen-study-plugins", file), "utf8"));
 		for (const id of AUTHORING_EXAMPLES) fs.cpSync(path.join(source, "examples/plugins", id), path.join(root, "examples/plugins", id), { recursive: true });
-		write("scripts/build-plugin-types.mjs", `import fs from 'node:fs';const p=process.argv[2];fs.mkdirSync(p,{recursive:true});fs.writeFileSync(p+'/package.json',JSON.stringify({name:'learnharness-plugin-api',version:'1.0.0'}));fs.writeFileSync(p+'/index.d.ts','export interface Example {}');`);
+		write("scripts/build-plugin-types.mjs", `import fs from 'node:fs';const p=process.argv[2];fs.mkdirSync(p,{recursive:true});fs.writeFileSync(p+'/package.json',JSON.stringify({name:'lumen-study-plugin-api',version:'1.0.0'}));fs.writeFileSync(p+'/index.d.ts','export interface Example {}');`);
 		write("docs/not-authoring.md", "not bundled"); write("data/private.json", "AUTHORING_PRIVATE_SENTINEL_9b1f"); write("auth.json", "AUTHORING_PRIVATE_SENTINEL_9b1f");
 		write("examples/plugins/unrelated/dist/manifest.json", "not bundled");
 		run(root);
@@ -81,27 +81,27 @@ it("produces the complete rooted skill, matching versions, current example layou
 	assert.deepEqual(built.metadata, { appVersion: "9.8.7", pluginApiVersion: 1, sdkVersion: "1.0.0" });
 	const entries = unzip(fs.readFileSync(built.archive));
 	assert.equal(entries.size, built.entries);
-	assert.equal(entries.has("learnharness-plugins/docs/archive/plugin-implementation-history.md"), false);
-	assert.ok(entries.has("learnharness-plugins/docs/plugin-api/README.md"));
+	assert.equal(entries.has("lumen-study-plugins/docs/archive/plugin-implementation-history.md"), false);
+	assert.ok(entries.has("lumen-study-plugins/docs/plugin-api/README.md"));
 	for (const id of AUTHORING_PROJECTS) {
-		const prefix = `learnharness-plugins/plugins/${id}/`;
+		const prefix = `lumen-study-plugins/plugins/${id}/`;
 		const names = [...entries.keys()].filter(name => name.startsWith(prefix));
 		const tracked = execFileSync("git", ["ls-files", `plugins/${id}`], { cwd: path.resolve(import.meta.dirname, ".."), encoding: "utf8" }).trim().split("\n").filter(Boolean);
-		assert.deepEqual(names.map(name => name.slice("learnharness-plugins/".length)).sort(), tracked.sort(), `Complete canonical project: ${id}`);
+		assert.deepEqual(names.map(name => name.slice("lumen-study-plugins/".length)).sort(), tracked.sort(), `Complete canonical project: ${id}`);
 		assert.ok(names.some(name => name.startsWith(prefix + "src/")), id);
 		for (const name of names) {
-			const relative = name.slice("learnharness-plugins/".length);
+			const relative = name.slice("lumen-study-plugins/".length);
 			assert.deepEqual(entries.get(name), fs.readFileSync(path.join(root, relative)), `Canonical source changed: ${relative}`);
 			assert.doesNotMatch(name.slice(prefix.length), /^(?:dist|data|node_modules|\.sdk|\.git)\//);
 		}
 	}
-	assert.deepEqual(entries.get("learnharness-plugins/tools/install-plugin-local.mjs"), fs.readFileSync(path.join(root, "scripts/install-plugin-local.mjs")));
-	for (const name of ["SKILL.md", "README.md", "LICENSE", "bundle.json", "tools/install-plugin-local.mjs", "types/index.d.ts", ...AUTHORING_DOCS.map((doc: string) => `docs/${doc}`)]) assert.ok(entries.has(`learnharness-plugins/${name}`), name);
-	const skill = entries.get("learnharness-plugins/SKILL.md")!.toString();
+	assert.deepEqual(entries.get("lumen-study-plugins/tools/install-plugin-local.mjs"), fs.readFileSync(path.join(root, "scripts/install-plugin-local.mjs")));
+	for (const name of ["SKILL.md", "README.md", "LICENSE", "bundle.json", "tools/install-plugin-local.mjs", "types/index.d.ts", ...AUTHORING_DOCS.map((doc: string) => `docs/${doc}`)]) assert.ok(entries.has(`lumen-study-plugins/${name}`), name);
+	const skill = entries.get("lumen-study-plugins/SKILL.md")!.toString();
 	assert.match(skill, /\(\.\/docs\/plugin-authoring.md\)/); assert.match(skill, /\(\.\/examples\/plugins\/hello-plugin\/README.md\)/);
 	assert.doesNotMatch(skill, /\.\.\/\.\.\//);
 	for (const id of AUTHORING_EXAMPLES) {
-		const name = `learnharness-plugins/examples/plugins/${id}/dist/manifest.json`;
+		const name = `lumen-study-plugins/examples/plugins/${id}/dist/manifest.json`;
 		const exported = JSON.parse(entries.get(name)!.toString());
 		assert.equal(exported.minAppVersion, "9.8.7");
 		const original = JSON.parse(fs.readFileSync(path.join(root, "examples/plugins", id, "dist/manifest.json"), "utf8"));
@@ -112,7 +112,7 @@ it("produces the complete rooted skill, matching versions, current example layou
 		assert.doesNotMatch(name, /(?:^|\/)(?:data|node_modules|skills|unrelated)\//);
 		assert.doesNotMatch(name, /auth\.json|not-authoring|example-ui\.test|\/archive\//);
 		assert.equal(bytes.includes(Buffer.from("AUTHORING_PRIVATE_SENTINEL_9b1f")), false);
-		assert.deepEqual(bytes, fs.readFileSync(path.join(built.directory, name.slice("learnharness-plugins/".length))));
+		assert.deepEqual(bytes, fs.readFileSync(path.join(built.directory, name.slice("lumen-study-plugins/".length))));
 	}
 	// All Markdown links/anchors, including source README links, resolve within the skill.
 	const anchors = new Map([...entries].filter(([name]) => name.endsWith(".md")).map(([name, bytes]) => [name, markdownAnchors(bytes.toString())]));
@@ -122,7 +122,7 @@ it("produces the complete rooted skill, matching versions, current example layou
 			if (!href || /^(?:https?:|mailto:)/.test(href)) continue;
 			const [relative, fragment] = href.split("#");
 			const target = relative ? path.posix.normalize(path.posix.join(path.posix.dirname(name), relative)) : name;
-			assert.ok(target.startsWith("learnharness-plugins/"), `${name}: ${href}`);
+			assert.ok(target.startsWith("lumen-study-plugins/"), `${name}: ${href}`);
 			assert.ok(entries.has(target) || [...entries.keys()].some(key => key.startsWith(target.replace(/\/$/, "") + "/")), `${name}: ${href}`);
 			if (fragment && target.endsWith(".md")) assert.ok(anchors.get(target)?.has(decodeURIComponent(fragment)), `${name}: missing anchor ${href}`);
 		}
@@ -156,7 +156,7 @@ it("refuses unsafe example contents, source symlinks and output symlinks without
 	});
 });
 it("rejects every curated source-file symlink before replacing existing outputs", () => {
-	for (const relative of ["skills/learnharness-plugins/SKILL.md", "package.json", "LICENSE", "docs/plugin-authoring.md", "skills/learnharness-plugins/README.md", "examples/plugins/hello-plugin/README.md", "examples/plugins/hello-plugin/dist/manifest.json", "examples/plugins/hello-plugin/dist/main.js", "scripts/build-plugin-types.mjs", "scripts/build-plugin-api-reference.mjs", "scripts/install-plugin-local.mjs", "plugins/flashcards/src/main.js", "plugins/ui-showcase/README.md"]) fixture(root => {
+	for (const relative of ["skills/lumen-study-plugins/SKILL.md", "package.json", "LICENSE", "docs/plugin-authoring.md", "skills/lumen-study-plugins/README.md", "examples/plugins/hello-plugin/README.md", "examples/plugins/hello-plugin/dist/manifest.json", "examples/plugins/hello-plugin/dist/main.js", "scripts/build-plugin-types.mjs", "scripts/build-plugin-api-reference.mjs", "scripts/install-plugin-local.mjs", "plugins/flashcards/src/main.js", "plugins/ui-showcase/README.md"]) fixture(root => {
 		const built = buildPluginAuthoring({ root });
 		const archive = fs.readFileSync(built.archive), skill = fs.readFileSync(path.join(built.directory, "SKILL.md"));
 		const external = fs.mkdtempSync(path.join(os.tmpdir(), "lh-authoring-external-file-"));
@@ -171,7 +171,7 @@ it("rejects every curated source-file symlink before replacing existing outputs"
 	});
 });
 it("rejects source ancestor-directory symlinks before replacing existing outputs", () => {
-	for (const relative of ["docs", "skills", "skills/learnharness-plugins", "examples", "examples/plugins", "examples/plugins/hello-plugin", "examples/plugins/hello-plugin/dist", "scripts", "plugins", "plugins/flashcards", "plugins/flashcards/src"]) fixture(root => {
+	for (const relative of ["docs", "skills", "skills/lumen-study-plugins", "examples", "examples/plugins", "examples/plugins/hello-plugin", "examples/plugins/hello-plugin/dist", "scripts", "plugins", "plugins/flashcards", "plugins/flashcards/src"]) fixture(root => {
 		const built = buildPluginAuthoring({ root });
 		const archive = fs.readFileSync(built.archive), skill = fs.readFileSync(path.join(built.directory, "SKILL.md"));
 		const external = fs.mkdtempSync(path.join(os.tmpdir(), "lh-authoring-external-directory-"));
@@ -198,7 +198,7 @@ it("excludes local official-project outputs but rejects private material inside 
 	assert.deepEqual(fs.readFileSync(built.archive), archive);
 }));
 it("ZIP writer refuses traversal, ambiguous paths and duplicate entries", () => {
-	for (const name of ["../escape", "learnharness-plugins/../escape", "learnharness-plugins/./a", "learnharness-plugins//a", "learnharness-plugins/a\\b", "/absolute"]) assert.throws(() => createAuthoringZip([{ name, data: Buffer.from("a") }]), /Invalid/);
-	assert.throws(() => createAuthoringZip([{ name: "learnharness-plugins/a", data: Buffer.from("a") }, { name: "learnharness-plugins/a", data: Buffer.from("b") }]), /Invalid/);
-	assert.equal(unzip(createAuthoringZip([{ name: "learnharness-plugins/é.md", data: Buffer.from("hello") }])).get("learnharness-plugins/é.md")!.toString(), "hello");
+	for (const name of ["../escape", "lumen-study-plugins/../escape", "lumen-study-plugins/./a", "lumen-study-plugins//a", "lumen-study-plugins/a\\b", "/absolute"]) assert.throws(() => createAuthoringZip([{ name, data: Buffer.from("a") }]), /Invalid/);
+	assert.throws(() => createAuthoringZip([{ name: "lumen-study-plugins/a", data: Buffer.from("a") }, { name: "lumen-study-plugins/a", data: Buffer.from("b") }]), /Invalid/);
+	assert.equal(unzip(createAuthoringZip([{ name: "lumen-study-plugins/é.md", data: Buffer.from("hello") }])).get("lumen-study-plugins/é.md")!.toString(), "hello");
 });

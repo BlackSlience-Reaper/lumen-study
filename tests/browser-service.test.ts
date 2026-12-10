@@ -7,8 +7,10 @@
  * not in the suite.
  */
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { describe, it } from "node:test";
-import { browserServiceSpawnEnv, parseBrowserServiceLine } from "../src/agent/subagents/headless.ts";
+import { browserServiceSpawnEnv, chromeFallbackArgs, parseBrowserServiceLine } from "../src/agent/subagents/headless.ts";
 
 describe("browser-service helper (pure halves)", () => {
 	it("parses the handshake line into a port", () => {
@@ -38,5 +40,26 @@ describe("browser-service helper (pure halves)", () => {
 		browserServiceSpawnEnv(original);
 		assert.equal(original.ELECTRON_RUN_AS_NODE, "1");
 		assert.equal(original.KEEP, "yes");
+	});
+
+	it("chromeFallbackArgs keeps sandbox on by default and only disables it on Linux root/opt-in (L8)", () => {
+		assert.equal(chromeFallbackArgs("win32", {}, undefined).includes("--no-sandbox"), false);
+		assert.equal(chromeFallbackArgs("darwin", {}, 501).includes("--no-sandbox"), false);
+		assert.equal(chromeFallbackArgs("linux", {}, 1000).includes("--no-sandbox"), false);
+		assert.equal(chromeFallbackArgs("linux", {}, 0).includes("--no-sandbox"), true);
+		assert.equal(chromeFallbackArgs("linux", { LH_CHROME_NO_SANDBOX: "1" }, 1000).includes("--no-sandbox"), true);
+		assert.equal(chromeFallbackArgs("win32", { LH_CHROME_NO_SANDBOX: "1" }, undefined).includes("--no-sandbox"), false);
+	});
+
+	it("electron --browser-service isolates userData and denies all session permissions (P1)", () => {
+		const mainSrc = fs.readFileSync(path.join(process.cwd(), "electron", "main.cjs"), "utf8");
+		const start = mainSrc.indexOf('if (process.argv.includes("--browser-service"))');
+		const end = mainSrc.indexOf("} else {", start);
+		assert.ok(start >= 0 && end > start);
+		const branch = mainSrc.slice(start, end);
+		assert.match(branch, /app\.setPath\("userData",\s*helperUserData\)/);
+		assert.match(branch, /setPermissionRequestHandler/);
+		assert.match(branch, /setPermissionCheckHandler/);
+		assert.match(branch, /setDisplayMediaRequestHandler/);
 	});
 });

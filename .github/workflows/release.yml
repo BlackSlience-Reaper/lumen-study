@@ -1,10 +1,14 @@
 name: Desktop release
 
 on:
+  # A tag release is Windows-only: gates → one draft → the unsigned Windows
+  # x64 installer uploaded to that draft → read-only verification. The
+  # workflow never publishes; the owner publishes the draft by hand.
   push:
     tags: ["v*"]
-  # Manual runs are artifact-only, unsigned, and NEVER create a release.
-  # Use this for the first Windows/Linux dress rehearsal without secrets.
+  # Manual runs are artifact-only, unsigned, and NEVER create or touch a
+  # release. They also build the macOS (arm64) and Linux (x64) rehearsal
+  # installers, which no tag push ever builds. No secrets are needed.
   workflow_dispatch:
 
 permissions:
@@ -24,13 +28,17 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - name: Check out the repository
+        uses: actions/checkout@v7
+      - name: Set up Node 26
+        uses: actions/setup-node@v7
         with:
           node-version: "26"
           cache: npm
-      - run: npm ci
-      - run: npm run plugins:setup
+      - name: Install dependencies
+        run: npm ci
+      - name: Prepare plugin sources
+        run: npm run plugins:setup
       - name: Tag must match package.json
         if: github.event_name == 'push'
         run: |
@@ -42,9 +50,12 @@ jobs:
               process.exit(1);
             }
           '
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Tests
+        run: npm test
+      - name: Lint
+        run: npm run lint
 
   draft:
     name: Prepare one draft
@@ -55,7 +66,8 @@ jobs:
       contents: write
     steps:
       # This job succeeds without creating anything on manual rehearsals.
-      # Preparing once avoids the publisher's list-miss/create race between OS jobs.
+      # Preparing it here means packaging uploads into one known draft, and
+      # a published or ambiguous release stops the run before anything is built.
       - name: Create or reuse the tag's draft
         if: github.event_name == 'push'
         uses: actions/github-script@v9
@@ -84,11 +96,85 @@ jobs:
             });
             core.info(`Created draft ${data.id} for ${tag}`);
 
+  # The only packaging job a tag push runs, and the only job that uploads to
+  # a release. On a tag it publishes the unsigned NSIS installer, its
+  # blockmap and latest.yml to the prepared draft; on a manual run it builds
+  # the same installer without publishing and keeps it as an artifact.
   package:
-    name: Package (${{ matrix.platform }})
+    name: Package (windows-x64)
     needs: [quality, draft]
+    runs-on: windows-2025
+    timeout-minutes: 60
+    # Needed for the draft upload. The token itself reaches only the
+    # tag-push packaging step below, never a manual run's steps.
     permissions:
       contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+      - name: Set up Node 26
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Prepare plugin sources
+        run: npm run plugins:setup
+      - name: Native renderer tests on this OS
+        run: npx electron --import tsx --test tests/pdf-native-render.test.ts tests/pdf-ops.test.ts tests/svg-native-render.test.ts tests/browser-service.test.ts
+        env:
+          NODE_ENV: test
+          ELECTRON_RUN_AS_NODE: "1"
+      - name: Build the app
+        run: npm run build
+      # Check the fresh trace before any static copying/curation.
+      - name: Check the fresh provider trace
+        run: node scripts/smoke-provider-runtime.mjs
+      - name: Curate the standalone server
+        run: node scripts/build-server.mjs
+      - name: Boot the standalone server under Electron's Node
+        run: node scripts/smoke-server.mjs --electron
+      - name: Windows release → draft
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx electron-builder --win --x64 --publish always
+      - name: Windows rehearsal (no publish)
+        if: github.event_name == 'workflow_dispatch'
+        run: npx electron-builder --win --x64 --publish never
+      - name: Initialize packaged providers offline (host and packaged Electron Node)
+        run: |
+          payload="dist/win-unpacked/resources/server/standalone"
+          runtime="dist/win-unpacked/Lumen Study.exe"
+          node scripts/smoke-provider-runtime.mjs --standalone "$payload"
+          node scripts/smoke-provider-runtime.mjs --standalone "$payload" --runtime "$runtime"
+      - name: Exercise packaged demo runtime (own Electron, no system Chrome)
+        run: node scripts/smoke-demo-runtime.mjs --standalone dist/win-unpacked/resources/server/standalone --runtime "dist/win-unpacked/Lumen Study.exe" --browser
+      - name: Save installer and update metadata
+        uses: actions/upload-artifact@v7
+        with:
+          name: lumen-study-windows-x64
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            dist/*.exe
+            dist/*.blockmap
+            dist/latest*.yml
+
+  # macOS and Linux are manual rehearsals only: unsigned installers kept as
+  # workflow artifacts for 7 days. This job never runs on a tag push, has no
+  # release access (it keeps the workflow's read-only token and receives no
+  # token or secret in any step), and never publishes.
+  rehearsal:
+    name: Rehearsal (${{ matrix.platform }})
+    needs: quality
+    # A job-level condition cannot read the matrix, so the whole matrix is
+    # gated on the event instead of being filtered per entry.
+    if: github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
@@ -96,82 +182,59 @@ jobs:
           - os: macos-26
             platform: mac-arm64
             builder_args: --mac --arm64
-          - os: windows-2025
-            platform: windows-x64
-            builder_args: --win --x64
           - os: ubuntu-24.04
             platform: linux-x64
             builder_args: --linux --x64
     runs-on: ${{ matrix.os }}
-    # Apple's notarization queue has taken ~2 hours for this team.
-    timeout-minutes: 180
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - name: Check out the repository
+        uses: actions/checkout@v7
+      - name: Set up Node 26
+        uses: actions/setup-node@v7
         with:
           node-version: "26"
           cache: npm
       # The mac icon is the Icon Composer document (build/icon.icon);
       # compiling it needs both macOS 26+ and actool ≥ 26 (Xcode 26+).
       # Xcode 26's asset compiler crashes on macOS 15's older frameworks.
-      # Select the latest stable Xcode; no-op for Windows/Linux.
+      # Select the latest stable Xcode; no-op for Linux.
       - name: Select Xcode 26+ for actool (mac icon compile)
         if: runner.os == 'macOS'
         uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
-      - run: npm ci
-      - run: npm run plugins:setup
+      - name: Install dependencies
+        run: npm ci
+      - name: Prepare plugin sources
+        run: npm run plugins:setup
       - name: Native renderer tests on this OS
         run: npx electron --import tsx --test tests/pdf-native-render.test.ts tests/pdf-ops.test.ts tests/svg-native-render.test.ts tests/browser-service.test.ts
         env:
           NODE_ENV: test
           ELECTRON_RUN_AS_NODE: "1"
-      - run: npm run build
+      - name: Build the app
+        run: npm run build
       # Check the fresh trace before any static copying/curation.
-      - run: node scripts/smoke-provider-runtime.mjs
-      - run: node scripts/build-server.mjs
-      - run: node scripts/smoke-server.mjs --electron
-      - name: Validate macOS release secrets
-        if: github.event_name == 'push' && runner.os == 'macOS'
-        env:
-          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          for name in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
-            if [[ -z "${!name}" ]]; then
-              echo "::error::Missing signing/notarization secret: $name"
-              exit 1
-            fi
-          done
-      - name: Signed and notarized macOS release → draft
-        if: github.event_name == 'push' && runner.os == 'macOS'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: npx electron-builder ${{ matrix.builder_args }} --publish always -c.forceCodeSigning=true
-      - name: Windows/Linux release → draft
-        if: github.event_name == 'push' && runner.os != 'macOS'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npx electron-builder ${{ matrix.builder_args }} --publish always
+      - name: Check the fresh provider trace
+        run: node scripts/smoke-provider-runtime.mjs
+      - name: Curate the standalone server
+        run: node scripts/build-server.mjs
+      - name: Boot the standalone server under Electron's Node
+        run: node scripts/smoke-server.mjs --electron
+      # electron-builder.yml asks for a Developer ID signature and
+      # notarization; both are switched off here, so no certificate or
+      # account is involved and the result is not a production installer.
       - name: Unsigned macOS rehearsal (no publish, no notarization)
-        if: github.event_name == 'workflow_dispatch' && runner.os == 'macOS'
+        if: runner.os == 'macOS'
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: npx electron-builder ${{ matrix.builder_args }} --publish never -c.mac.notarize=false
-      - name: Windows/Linux rehearsal (no publish)
-        if: github.event_name == 'workflow_dispatch' && runner.os != 'macOS'
+      - name: Linux rehearsal (no publish)
+        if: runner.os == 'Linux'
         run: npx electron-builder ${{ matrix.builder_args }} --publish never
       - name: Initialize packaged providers offline (host and packaged Electron Node)
         run: |
@@ -180,10 +243,6 @@ jobs:
               app="dist/mac-arm64/Lumen Study.app/Contents"
               payload="$app/Resources/server/standalone"
               runtime="$app/MacOS/Lumen Study"
-              ;;
-            Windows)
-              payload="dist/win-unpacked/resources/server/standalone"
-              runtime="dist/win-unpacked/Lumen Study.exe"
               ;;
             Linux)
               payload="dist/linux-unpacked/resources/server/standalone"
@@ -199,9 +258,6 @@ jobs:
               app="dist/mac-arm64/Lumen Study.app/Contents"
               node scripts/smoke-demo-runtime.mjs --standalone "$app/Resources/server/standalone" --runtime "$app/MacOS/Lumen Study" --browser
               ;;
-            Windows)
-              node scripts/smoke-demo-runtime.mjs --standalone dist/win-unpacked/resources/server/standalone --runtime "dist/win-unpacked/Lumen Study.exe" --browser
-              ;;
             Linux)
               xvfb-run -a node scripts/smoke-demo-runtime.mjs --standalone dist/linux-unpacked/resources/server/standalone --runtime dist/linux-unpacked/lumen-study --browser
               ;;
@@ -215,19 +271,18 @@ jobs:
           path: |
             dist/*.dmg
             dist/*.zip
-            dist/*.exe
             dist/*.AppImage
             dist/*.deb
             dist/*.blockmap
             dist/latest*.yml
 
-  # The last gate before a human publishes: after ALL three packaging jobs
-  # have uploaded, fail the run unless the tag's single draft release holds
-  # exactly the 11 verified assets (4 installers + mac updater ZIP + their
-  # blockmaps + 3 latest*.yml feeds) and the feeds reference those uploads
-  # by exact name at the package.json version. Read-only: it never creates,
-  # edits, publishes, or deletes anything. Manual rehearsals upload nothing,
-  # so there is no draft to verify and the job stays skipped.
+  # The last gate before a human publishes: after the Windows packaging job
+  # has uploaded, fail the run unless the tag's single draft release holds
+  # exactly the 3 verified Windows assets (the NSIS installer, its blockmap
+  # and the latest.yml feed) and the feed references the installer by exact
+  # name at the package.json version. Read-only: it never creates, edits,
+  # publishes, or deletes anything. Manual rehearsals upload nothing, so
+  # there is no draft to verify and the job stays skipped.
   verify:
     name: Verify draft release
     needs: package
@@ -240,15 +295,18 @@ jobs:
       contents: write
     steps:
       # The tagged revision — verify exactly what was packaged, not a moving default.
-      - uses: actions/checkout@v7
+      - name: Check out the tagged revision
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - name: Set up Node 26
+        uses: actions/setup-node@v7
         with:
           node-version: "26"
           cache: npm
-      - run: npm ci
+      - name: Install dependencies
+        run: npm ci
       - name: List every release, drafts included
         env:
           GH_TOKEN: ${{ github.token }}
@@ -258,22 +316,21 @@ jobs:
       - name: Select the tag's single draft
         # Machine JSON on stdout (release id + asset ids); warnings on stderr.
         run: npx tsx scripts/verify-release.ts select "$RUNNER_TEMP/releases.json" --tag "$GITHUB_REF_NAME" > "$RUNNER_TEMP/draft.json"
-      - name: Download the three update feeds
+      - name: Download the Windows update feed
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/metadata"
-          for name in latest-mac.yml latest.yml latest-linux.yml; do
-            id=$(DRAFT="$RUNNER_TEMP/draft.json" NAME="$name" node -e '
-              const fs = require("node:fs");
-              const draft = JSON.parse(fs.readFileSync(process.env.DRAFT, "utf8"));
-              const asset = draft.assets.find((entry) => entry.name === process.env.NAME);
-              if (asset == null) { console.error("draft has no " + process.env.NAME); process.exit(1); }
-              console.log(asset.id);
-            ')
-            gh api "repos/$GITHUB_REPOSITORY/releases/assets/$id" -H "Accept: application/octet-stream" > "$RUNNER_TEMP/metadata/$name"
-            echo "downloaded $name ($(wc -c < "$RUNNER_TEMP/metadata/$name") bytes)"
-          done
-      - name: Verify draft assets and update feeds
+          name=latest.yml
+          id=$(DRAFT="$RUNNER_TEMP/draft.json" NAME="$name" node -e '
+            const fs = require("node:fs");
+            const draft = JSON.parse(fs.readFileSync(process.env.DRAFT, "utf8"));
+            const asset = draft.assets.find((entry) => entry.name === process.env.NAME);
+            if (asset == null) { console.error("draft has no " + process.env.NAME); process.exit(1); }
+            console.log(asset.id);
+          ')
+          gh api "repos/$GITHUB_REPOSITORY/releases/assets/$id" -H "Accept: application/octet-stream" > "$RUNNER_TEMP/metadata/$name"
+          echo "downloaded $name ($(wc -c < "$RUNNER_TEMP/metadata/$name") bytes)"
+      - name: Verify draft assets and update feed
         run: npx tsx scripts/verify-release.ts verify "$RUNNER_TEMP/releases.json" "$RUNNER_TEMP/metadata" --tag "$GITHUB_REF_NAME"

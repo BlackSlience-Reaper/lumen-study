@@ -31,9 +31,11 @@ describe("FACTORY_SETTINGS (the compiled factory layer)", () => {
 		assert.equal(a.theme, "claude-dark");
 		assert.equal(a.background, null); // the theme's own background, not a factory hex
 		assert.deepEqual(a.colors, {});
-		assert.equal(a.proseFontSize, 16);
-		assert.equal(a.mdRendering.headingWeight, 900);
-		assert.equal(a.mdRendering.boldColor, null); // white
+		// Claude's reading size and semibold headings (Claude UI wave,
+		// 2026-12-05); app/globals.css carries the same two literals.
+		assert.equal(a.proseFontSize, 15);
+		assert.equal(a.mdRendering.headingWeight, 600);
+		assert.equal(a.mdRendering.boldColor, null); // the theme's bold ink
 		assert.equal(a.mdRendering.italicColor, null);
 	});
 

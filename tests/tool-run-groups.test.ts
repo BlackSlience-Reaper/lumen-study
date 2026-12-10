@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { LhViewPart } from "../src/core/view.ts";
-import { answerVerdict, formatElapsed, groupToolRuns, laterQuestionFlags, pluginCallDispatched, runLiveLabel, runMessageId, runRole, runThoughtMs, runRoles, runSummary, type RunCheck, type RunContext, type RunItem } from "../components/tool-run-groups.ts";
+import { answerVerdict, formatElapsed, groupToolRuns, laterQuestionFlags, liveActionText, pluginCallDispatched, runMessageId, runRole, runRoles, runSummary, runSummaryText, runDurationMs, type RunCheck, type RunContext, type RunItem } from "../components/tool-run-groups.ts";
 
 const ctx = (over: Partial<RunContext> = {}): RunContext => ({
 	reserved: new Set(["demo", "visual", "show_image", "memory_commit", "research", "pdf", "probe_done", "quiz", "probe", "explain", "plan_init", "offer_practice"]),
@@ -27,6 +27,13 @@ const plan: LhViewPart = { type: "data-plan-block", data: {} };
 const check = (...statuses: string[]): RunCheck => ({ findings: statuses.map((status) => ({ status })) });
 /** Rows of the parts alone (the turn's end, index parts.length, carries nothing). */
 const rows = (parts: LhViewPart[], c = ctx()) => groupToolRuns(runRoles(parts, c)).filter((row) => !(row.kind === "part" && row.index === parts.length));
+/** The live header over the given rows, each indexed in order. */
+const liveText = (...parts: LhViewPart[]) => {
+	const roles = runRoles(parts, ctx({ live: true }));
+	return liveActionText(parts.map((part, index) => ({ role: roles[index]!, part, index })));
+};
+/** The summary row's text. */
+const summarize = (rowItems: RunItem[], running = false) => runSummaryText(runSummary(rowItems, running));
 const items = (parts: LhViewPart[], c = ctx()): RunItem[] => parts.map((part, i) => ({ role: runRole(part, i, c), part }));
 
 describe("turn groups", () => {
@@ -59,13 +66,17 @@ describe("turn groups", () => {
 		assert.equal(runRole(tool("quiz"), 0, c), "question");
 		assert.equal(runRole(tool("research"), 0, c), "dispatch");
 		assert.equal(runRole(tool("pdf", "input-streaming"), 0, c), "dispatch");
-		// A question waiting in the dock renders nothing here: it rides along.
-		assert.equal(runRole(tool("quiz", "input-available"), 0, c), "glue");
+		// A question waiting in the dock renders nothing here but stays in the group (owner, 2026-12-05).
+		assert.equal(runRole(tool("quiz", "input-available"), 0, c), "asking");
 		assert.deepEqual(rows([think(), tool("probe_done"), step, think(), tool("plan_init"), plan, tool("quiz")]), [{ kind: "group", indices: [0, 1, 2, 3, 4, 5, 6] }]);
 	});
 
-	it("break at prose, recaps, a malformed question, a side entry or teach divider, and the cards that stay visible", () => {
-		for (const part of [text("Look:"), think({ recap: true }), tool("demo"), tool("memory_commit"), tool("offer_practice"), tool("fancy")]) {
+	it("a recap renders nothing and rides along", () => {
+		assert.equal(runRole(think({ recap: true }), 0, ctx()), "glue");
+	});
+
+	it("break at prose, a malformed question, a side entry or teach divider, and the cards that stay visible", () => {
+		for (const part of [text("Look:"), tool("demo"), tool("memory_commit"), tool("offer_practice"), tool("fancy")]) {
 			assert.equal(runRole(part, 0, ctx()), "break", part.type);
 		}
 		assert.equal(runRole(tool("quiz", "input-available"), 0, ctx({ malformed: () => true })), "break");
@@ -93,46 +104,47 @@ describe("turn groups", () => {
 		const parts = [
 			think(), tool("memory_read"), think(), tool("memory_read"), tool("probe", "output-error", { errorText: "x" }),
 		];
-		assert.equal(runSummary(items(parts)), "Thought 2 times, read memory 2 times, retried once");
-		assert.equal(runSummary(items([tool("read"), tool("read"), tool("grep"), tool("grep"), tool("ls"), tool("ls")])),
-			"Read 2 files, ran 2 content searches, listed 2 directories");
+		assert.equal(summarize(items(parts)), "Thought, read memory, retried in 3 steps");
+		assert.equal(summarize(items([tool("read"), tool("read"), tool("grep"), tool("grep"), tool("ls"), tool("ls")])),
+			"Read, searched, listed in 6 steps");
 	});
 
 	it("name the plan, the assessment, questions, dispatches and fixes", () => {
 		const assessment = tool("probe_done", "output-available", { input: { assessment: { strands: [1, 2, 3, 4, 5] } } });
-		assert.equal(runSummary(items([assessment, tool("plan_init"), plan])), "Assessed 5 strands, proposed a plan");
-		assert.equal(runSummary(items([tool("quiz"), tool("probe"), tool("research"), tool("pdf"), tool("pdf")])),
-			"Asked 2 questions, dispatched research, dispatched PDF reader 2 times");
-		assert.equal(runSummary([{ role: "check", checks: [check("fixed", "corrected", "next-turn")] }]), "Fixed 2 issues, left 1 for next turn");
+		assert.equal(summarize(items([assessment, tool("plan_init"), plan])), "Assessed, planned");
+		assert.equal(summarize(items([tool("quiz"), tool("probe"), tool("research"), tool("pdf"), tool("pdf")])),
+			"Asked, dispatched research, read PDF in 5 steps");
+		assert.equal(summarize([{ role: "check", checks: [check("fixed", "corrected", "next-turn")] }]), "Checked");
 	});
 
 	it("show three phrases, then count the rows behind the rest", () => {
 		const parts = [think(), tool("read"), tool("grep"), tool("ls"), tool("ls"), tool("research")];
-		assert.equal(runSummary(items(parts)), "Thought, read 1 file, ran 1 content search, and 3 more actions");
-		assert.equal(runSummary(items([think(), tool("read"), tool("grep"), tool("research")])), "Thought, read 1 file, ran 1 content search, and 1 more action");
+		assert.equal(summarize(items(parts)), "Thought, read, searched +2 in 5 steps");
+		assert.equal(summarize(items([think(), tool("read"), tool("grep"), tool("research")])), "Thought, read, searched +1 in 3 steps");
 	});
 
-	it("leave the running row out of the summary and name it in the live label", () => {
+	it("count the running row in the summary and name it in the live label", () => {
 		const running = tool("memory_read", "input-streaming");
-		assert.equal(runSummary(items([tool("read"), running])), "Read 1 file");
-		assert.equal(runSummary(items([running])), "");
-		assert.equal(runSummary(items([tool("read"), think()]), true), "Read 1 file");
-		assert.equal(runLiveLabel(running), "Reading memory index");
+		assert.equal(summarize(items([tool("read"), running])), "Read, read memory in 2 steps");
+		assert.equal(summarize(items([running])), "Read memory");
+		// While live the summary speaks in the present tense.
+		assert.equal(summarize(items([tool("read"), think()]), true), "Reading, thinking");
+		assert.equal(liveText(running), "Reading memory index");
 	});
 
 	it("say what is happening now in the live header, like Claude", () => {
 		// A thought shows its first line as it streams; "Thinking" before it has words.
-		assert.equal(runLiveLabel(think({ text: "**First** I look at the rectifier.\nThen more." })), "First I look at the rectifier.");
-		assert.equal(runLiveLabel(think({ text: "" })), "Thinking");
-		assert.equal(runLiveLabel(tool("read", "input-available", { input: { path: "notes.md" } })), "Reading notes.md");
-		assert.equal(runLiveLabel(tool("grep", "input-streaming", { input: { pattern: "ripple" } })), "Searching ripple");
-		assert.equal(runLiveLabel(tool("list_sessions", "input-available")), "Listing sessions");
-		assert.equal(runLiveLabel(tool("demo", "input-streaming")), "Building a demo");
-		assert.equal(runLiveLabel(tool("quiz", "input-streaming")), "Writing a question");
-		// A finished call or a step boundary: on the way to the next step.
-		assert.equal(runLiveLabel(tool("read")), "Thinking");
-		assert.equal(runLiveLabel(step), "Thinking");
-		assert.equal(runLiveLabel(undefined), "Thinking");
+		assert.equal(liveText(think({ text: "**First** I look at the rectifier.\nThen more." })), "First I look at the rectifier.");
+		assert.equal(liveText(think({ text: "" })), "Thinking");
+		assert.equal(liveText(tool("read", "input-available", { input: { path: "notes.md" } })), "Reading notes.md");
+		assert.equal(liveText(tool("grep", "input-streaming", { input: { pattern: "ripple" } })), "Searching ripple");
+		assert.equal(liveText(tool("list_sessions", "input-available")), "Listing sessions");
+		assert.equal(liveText(tool("demo", "input-streaming")), "Building demo");
+		assert.equal(liveText(tool("quiz", "input-streaming")), "Asking");
+		// The newest step row speaks, a finished call included; no step row, no words.
+		assert.equal(liveText(tool("read")), "Reading ~");
+		assert.equal(liveText(step), "");
+		assert.equal(liveActionText([]), "");
 	});
 
 	it("time the live group from its first step's start", () => {
@@ -147,15 +159,15 @@ describe("turn groups", () => {
 		assert.equal(formatElapsed(-5), "0s");
 	});
 
-	it("say how long the group thought: the steps holding its thoughts, each once", () => {
+	it("say how long the group took: the steps holding its rows, each once", () => {
 		const parts: LhViewPart[] = [{ type: "step-start", sourceMessageId: "m1" }, think(), think(), tool("read"), { type: "step-start", sourceMessageId: "m2" }, tool("ls"), { type: "step-start", sourceMessageId: "m3" }, think()];
 		const durations: Record<string, number> = { m1: 12_000, m2: 99_000, m3: 6_400 };
-		assert.equal(runThoughtMs(parts, parts.map((_, i) => i), (id) => durations[id]), 18_400);
-		assert.equal(runThoughtMs(parts, [5], (id) => durations[id]), undefined, "no thought in the group");
-		assert.equal(runThoughtMs(parts, [1], () => undefined), undefined, "no saved duration");
-		assert.equal(runSummary(items([think(), tool("read")]), false, 18_400), "Thought for 18s, read 1 file");
-		assert.equal(runSummary(items([think(), think()]), false, 154_000), "Thought for 2m 34s");
-		assert.equal(runSummary(items([think(), think()])), "Thought 2 times", "older turns without durations");
+		assert.equal(runDurationMs(parts, parts.map((_, i) => i), (id) => durations[id]), 117_400);
+		assert.equal(runDurationMs(parts, [5], (id) => durations[id]), 99_000, "only the step holding the row");
+		assert.equal(runDurationMs(parts, [1, 2, 3], (id) => durations[id]), 12_000, "a step counts once");
+		assert.equal(runDurationMs(parts, [1], () => undefined), undefined, "no saved duration");
+		// The summary row carries no time: the duration rides beside it.
+		assert.equal(summarize(items([think(), think()])), "Thought", "no time inside the summary");
 	});
 
 	it("keep the just-answered question outside until the next question starts", () => {
@@ -164,22 +176,27 @@ describe("turn groups", () => {
 		assert.deepEqual(rows([think(), tool("quiz"), step, think()], latest), [
 			{ kind: "group", indices: [0] }, { kind: "part", index: 1 }, { kind: "part", index: 2 }, { kind: "group", indices: [3] },
 		]);
-		// A later step starts the next question (still being written): the earlier one folds.
+		// The next question still being written does not fold it: only an answer in a later turn does.
 		assert.deepEqual(rows([think(), tool("quiz"), step, think(), tool("quiz", "input-streaming")], latest), [
-			{ kind: "group", indices: [0, 1, 2, 3] }, { kind: "part", index: 4 },
+			{ kind: "group", indices: [0] }, { kind: "part", index: 1 }, { kind: "part", index: 2 }, { kind: "group", indices: [3, 4] },
 		]);
-		// A failed attempt at the next one counts as it starting.
-		assert.equal(runRoles([tool("quiz"), step, tool("probe", "output-error", { errorText: "x" })], latest)[0], "question");
-		// Questions posed in the same step do not fold each other.
-		assert.deepEqual(runRoles([tool("quiz"), tool("quiz")], latest).slice(0, 2), ["break", "break"]);
-		// A later turn starting one folds them all.
+		// Nor does a failed attempt at the next one.
+		assert.equal(runRoles([tool("quiz"), step, tool("probe", "output-error", { errorText: "x" })], latest)[0], "break");
+		// Questions posed in the same message (a set, owner 2026-12-08) stay out together.
+		const posed = (id: string) => tool("quiz", "output-available", { sourceMessageId: id });
+		assert.deepEqual(runRoles([posed("m1"), posed("m1")], latest).slice(0, 2), ["break", "break"]);
+		// A question from another message folds once a newer one is the one left outside.
+		assert.deepEqual(runRoles([posed("m1"), posed("m2")], latest).slice(0, 2), ["question", "break"]);
+		// A later turn answering one folds them all.
 		assert.deepEqual(runRoles([tool("quiz"), tool("quiz")], ctx({ laterQuestion: true })).slice(0, 2), ["question", "question"]);
 	});
 
 	it("flag the messages a later turn asks again after", () => {
 		const turn = (...parts: LhViewPart[]) => ({ role: "assistant", parts });
 		const user = { role: "user", parts: [text("answer")] };
-		assert.deepEqual(laterQuestionFlags([turn(tool("quiz")), user, turn(think()), turn(tool("probe", "input-streaming")), turn(think())]), [true, true, true, false, false]);
+		assert.deepEqual(laterQuestionFlags([turn(tool("quiz")), user, turn(think()), turn(tool("probe")), turn(think())]), [true, true, true, false, false]);
+		// A question still waiting for its answer is not one yet.
+		assert.deepEqual(laterQuestionFlags([turn(tool("quiz")), turn(tool("probe", "input-streaming"))]), [false, false]);
 		assert.deepEqual(laterQuestionFlags([turn(tool("read")), turn({ ...tool("plugin_ask"), pluginQuestion: { status: "unreadable" } as LhViewPart["pluginQuestion"] })]), [true, false]);
 	});
 
@@ -192,15 +209,15 @@ describe("turn groups", () => {
 		assert.equal(answerVerdict({ kind: "ask", aside: { role: "asked" } }), "paused");
 		assert.equal(answerVerdict({ kind: "explain", assist: { gaveUp: true } }), "showed answer");
 		assert.equal(answerVerdict({ kind: "quiz", dismissed: true }), "dismissed");
-		assert.equal(runSummary(items([think(), quiz({ correct: true })])), "Thought, asked 1 question (correct)");
-		assert.equal(runSummary(items([quiz({ correct: true }), quiz({ correct: false }), quiz({ correct: true })])), "Asked 3 questions (2 correct, 1 incorrect)");
-		assert.equal(runSummary(items([quiz({ dontKnow: true }), quiz({ aside: { role: "asked" } })])), "Asked 2 questions (1 didn't know, 1 paused)");
-		assert.equal(runSummary(items([tool("explain", "output-available", { output: { kind: "explain", text: "…" } })])), "Asked 1 question");
+		assert.equal(summarize(items([think(), quiz({ correct: true })])), "Thought, asked (1 correct)");
+		assert.equal(summarize(items([quiz({ correct: true }), quiz({ correct: false }), quiz({ correct: true })])), "Asked (2 correct, 1 incorrect) in 3 steps");
+		assert.equal(summarize(items([quiz({ dontKnow: true }), quiz({ aside: { role: "asked" } })])), "Asked (1 didn't know, 1 paused) in 2 steps");
+		assert.equal(summarize(items([tool("explain", "output-available", { output: { kind: "explain", text: "…" } })])), "Asked");
 	});
 
 	it("always show the question tally, even past the third phrase", () => {
 		const parts = [think(), tool("read"), tool("grep"), tool("ls"), tool("quiz", "output-available", { output: { kind: "quiz", correct: false } })];
-		assert.equal(runSummary(items(parts)), "Thought, read 1 file, ran 1 content search, asked 1 question (incorrect), and 1 more action");
+		assert.equal(summarize(items(parts)), "Thought, read, searched, asked (1 incorrect) +1 in 4 steps");
 	});
 
 	it("read a plugin dispatch the way the tool renderer does", () => {

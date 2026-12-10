@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Report a security vulnerability
-    url: https://github.com/amosblomqvist/learnharness/security/advisories/new
-    about: Please report security issues privately here, not as a public issue. See SECURITY.md.
+  - name: 报告安全漏洞 · Report a security vulnerability
+    url: https://github.com/BlackSlience-Reaper/lumen-study/security/advisories/new
+    about: 安全问题请在这里私下报告，不要开公开 issue，详见 SECURITY.md。Please report security issues privately here, not as a public issue.

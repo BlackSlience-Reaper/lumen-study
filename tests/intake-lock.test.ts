@@ -48,7 +48,21 @@ const READY = { strong: { model: { provider: "a", id: "s" } }, cheap: { model: {
 const ready = (memory?: { enabled?: boolean }) => settingsStore.writeSettings({ version: 1, models: READY, ...(memory ? { memory } : {}) });
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
 
+/** Memory with content AND a finished verification-flow run: while src/server/memory.ts
+ *  keeps VERIFY_ONCE_FOR_EVERYONE (owner 2026-12-06), content alone no longer lifts the lock. */
 function seedMemory() {
+	seedMemoryContent();
+	verifiedIntake();
+}
+
+/** A verify-flow intake that saved to memory (what lifts the lock once memory has content). */
+function verifiedIntake() {
+	const intake = chatStore.createChat("verified", "intake", D, "verify");
+	chatStore.saveMessages(intake.id, [commitResult(true)]);
+	return intake;
+}
+
+function seedMemoryContent() {
 	const { state } = applyMemoryOps(emptyMemory(NOW), [
 		{ op: "add_entry", topic: "profile", text: "Third-year EE undergraduate" },
 	], { actor: "intake", projectId: D, limits: memoryLimits(), now: NOW, chatId: "chat_1" });
@@ -85,6 +99,17 @@ describe("when the lock holds", () => {
 		assert.equal(intakeRequired(), true, "clearing memory brings the lock back");
 	});
 
+	it("memory content alone does not lift it while everyone verifies once; a saved verification run does", () => {
+		ready();
+		seedMemoryContent();
+		assert.equal(intakeRequired(), true, "content without a verify-flow run");
+		const plain = chatStore.createChat("a plain intake", "intake");
+		chatStore.saveMessages(plain.id, [commitResult(true)]);
+		assert.equal(intakeRequired(), true, "an intake outside the verify flow does not count");
+		verifiedIntake();
+		assert.equal(intakeRequired(), false);
+	});
+
 	it("an unreadable memory file never locks", () => {
 		ready();
 		fs.mkdirSync(MEMORY_DIR, { recursive: true });
@@ -111,9 +136,9 @@ describe("the lock state (GET /api/memory/intake-lock)", () => {
 
 	it("offers the newest intake session while it never saved anything", async () => {
 		ready();
-		chatStore.createChat("old intake", "intake");
+		chatStore.createChat("old intake", "intake", D, "verify");
 		await tick();
-		const newest = chatStore.createChat("new intake", "intake");
+		const newest = chatStore.createChat("new intake", "intake", D, "verify");
 		await tick();
 		chatStore.createChat("a lesson after it");
 		assert.deepEqual(intakeLockState(), { locked: true, resumeChatId: newest.id, composerLocked: false });
@@ -121,16 +146,16 @@ describe("the lock state (GET /api/memory/intake-lock)", () => {
 
 	it("a refused commit is not a save", async () => {
 		ready();
-		const intake = chatStore.createChat("intake", "intake");
+		const intake = chatStore.createChat("intake", "intake", D, "verify");
 		chatStore.saveMessages(intake.id, [commitResult(false)]);
 		assert.equal(intakeLockState().resumeChatId, intake.id);
 	});
 
 	it("no resume when the newest intake did save (its memory was cleared since)", async () => {
 		ready();
-		chatStore.createChat("older, abandoned", "intake");
+		chatStore.createChat("older, abandoned", "intake", D, "verify");
 		await tick();
-		const finished = chatStore.createChat("finished", "intake");
+		const finished = chatStore.createChat("finished", "intake", D, "verify");
 		chatStore.saveMessages(finished.id, [commitResult(true)]);
 		assert.deepEqual(intakeLockState(), { locked: true, resumeChatId: null, composerLocked: false });
 	});

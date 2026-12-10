@@ -34,6 +34,8 @@ import { healToolRecord, withArgumentHeal } from "./tools/heal.ts";
 import { sendToUserApplies, sendToUserTool } from "./tools/send-to-user.ts";
 import { makeNarrationGuard, narrationGuardApplies, SEND_TO_USER_DELIVERY_RULE } from "./narration-guard.ts";
 import { createReadTool, readTool } from "./tools/read.ts";
+import { withBatchTool } from "./tools/batch.ts";
+import { BATCH_TOOL } from "../core/batch.ts";
 import { quizInputObject, quizInputProblems } from "../core/question-core.ts";
 import { thinkingTemplateProblems } from "../core/thinking-template.ts";
 import { QUESTION_TOOLS, TOGGLEABLE_TOOLS, type EnabledTools } from "../core/pending.ts";
@@ -75,7 +77,7 @@ export type AgentKind = "prober" | "teacher" | "practice" | "intake" | "ask" | "
  * New builtin names must join this catalog; actual turn tools are reserved too. */
 export const CONVERSATION_TOOL_NAMES = Object.freeze([
 	...QUESTION_TOOLS, ...TOGGLEABLE_TOOLS, "probe_done", "read", "ls", "find", "grep",
-	"plan_init", "plan_cancel", "list_sessions", "list_propositions", "problem", "conclude", "memory_read", "memory_commit", "offer_practice", sendToUserTool.name,
+	"plan_init", "plan_cancel", "list_sessions", "list_propositions", "problem", "conclude", "memory_read", "memory_commit", "offer_practice", BATCH_TOOL, sendToUserTool.name,
 	...AUTO_MODES.map((mode) => LOAD_TOOL_NAMES[mode]), LOAD_SKILL_TOOL,
 ] as const);
 
@@ -401,14 +403,19 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 	const builtinPrompt = opts.sessionContext ? `${guardedPrompt}\n\n---\n\n${opts.sessionContext}` : guardedPrompt;
 	// Bind native read and preserve the kind/model-aware Claude output gate
 	// before resolving additive plugins. Explicit registries remain caller-owned.
-	const bindBuiltins = (list: AgentTool<any, any>[]) => [
-		...list.map((tool) => tool.name === "read" && tool.execute === readTool.execute
+	// `batch` is built over the bound tools, so a batched read is this model's read;
+	// an auto mode swap rebinds, so batch always covers the current mode's lookups.
+	const bindBuiltins = (list: AgentTool<any, any>[]) => {
+		const boundTools = list.map((tool) => tool.name === "read" && tool.execute === readTool.execute
 			? { ...tool, execute: createReadTool(engine.model).execute as AgentTool<any>["execute"] }
-			: tool),
-		...(sendToUserApplies(kind, engine.model, opts.tools !== undefined)
-			? [withArgumentHeal(sendToUserTool)]
-			: []),
-	];
+			: tool);
+		return [
+			...(opts.tools === undefined ? withBatchTool(boundTools) : boundTools),
+			...(sendToUserApplies(kind, engine.model, opts.tools !== undefined)
+				? [withArgumentHeal(sendToUserTool)]
+				: []),
+		];
+	};
 	const builtinTools = bindBuiltins(tools);
 	// Intake and ask are not plugin targets: the plugin API names prober,
 	// teacher and practice only, and neither session is a lesson to extend.

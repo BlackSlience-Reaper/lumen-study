@@ -262,10 +262,11 @@ export function mergeFindings(
 	//     createdAt, key) order — the leanest, earliest derivation stands:
 	//     • prefer-fewest-premises: a chain whose premise set strictly
 	//       contains a kept chain's premise set is redundant;
-	//     • ancestry-cover: a chain whose every premise is a premise of a
-	//       kept chain, or derivable from one (transitively, through the
-	//       FULL pre-simplification chain set) is redundant — [A,B]⟹X
-	//       plus [X,C]⟹Y makes [A,B,C]⟹Y redundant.
+	//     • ancestry-cover: a chain whose premises forward-derive every
+	//       premise of a kept chain (transitively, through the FULL
+	//       pre-simplification chain set, excluding same-conclusion chains)
+	//       is redundant — [A,B]⟹X plus [X,C]⟹Y makes [A,B,C]⟹Y redundant,
+	//       while keeping independent arguments like [A,B]⟹Y or [A,C]⟹Y.
 	//     Dropped keys take every provenance line with them (the rewrite is
 	//     atomic); stats count APPENDS only — simplification is maintenance.
 	const allChains = ledgers.readChains();
@@ -310,33 +311,29 @@ export function simplifyChains(lines: GraphChain[]): GraphChain[] {
 		else bucket.push(line);
 	}
 
-	// Ancestry over the FULL chain set: every node id reachable as a
-	// premise behind an id (A⟹X makes A an ancestor of X; [X,C]⟹Y makes
-	// both A and C ancestors of Y). Memoized walk, cycle-guarded (a cycle
-	// cannot be minted by the extractor — a premise equal to the
-	// conclusion is refused — but the walk stays honest if one ever lands).
-	const premisesOf = new Map<string, string[][]>();
-	for (const line of lines) {
-		const bucket = premisesOf.get(line.conclusion);
-		if (bucket === undefined) premisesOf.set(line.conclusion, [line.premises]);
-		else bucket.push(line.premises);
-	}
-	const ancestryMemo = new Map<string, Set<string>>();
-	const ancestry = (id: string, visiting: Set<string>): Set<string> => {
-		const memo = ancestryMemo.get(id);
-		if (memo !== undefined) return memo;
-		const out = new Set<string>();
-		if (visiting.has(id)) return out;
-		visiting.add(id);
-		for (const premises of premisesOf.get(id) ?? []) {
-			for (const premise of premises) {
-				out.add(premise);
-				for (const ancestor of ancestry(premise, visiting)) out.add(ancestor);
+	// All logical chains in the FULL pre-simplification set, used for
+	// forward derivability closure: starting from a candidate's premises,
+	// repeatedly add conclusions of chains (excluding chains with the same
+	// conclusion) whose premises are all already derived. Strictly monotonic
+	// in `derived.size`, so cycles terminate cleanly.
+	const allLogicalChains = [...groups.values()].map((bucket) => ({
+		premises: bucket[0]!.premises,
+		conclusion: bucket[0]!.conclusion,
+	}));
+	const forwardClosure = (startPremises: readonly string[], targetConclusion: string): Set<string> => {
+		const derived = new Set(startPremises);
+		let changed = true;
+		while (changed) {
+			changed = false;
+			for (const rule of allLogicalChains) {
+				if (rule.conclusion === targetConclusion || derived.has(rule.conclusion)) continue;
+				if (rule.premises.every((p) => derived.has(p))) {
+					derived.add(rule.conclusion);
+					changed = true;
+				}
 			}
 		}
-		visiting.delete(id);
-		ancestryMemo.set(id, out);
-		return out;
+		return derived;
 	};
 
 	// Per conclusion: greedy in (premiseCount, createdAt, key).
@@ -352,7 +349,7 @@ export function simplifyChains(lines: GraphChain[]): GraphChain[] {
 		else list.push(entry);
 	}
 	const droppedKeys = new Set<string>();
-	for (const candidates of byConclusion.values()) {
+	for (const [conclusion, candidates] of byConclusion) {
 		candidates.sort(
 				(a, b) =>
 					a.premises.length - b.premises.length ||
@@ -362,17 +359,15 @@ export function simplifyChains(lines: GraphChain[]): GraphChain[] {
 		const kept: typeof candidates = [];
 		for (const candidate of candidates) {
 			const candidateSet = new Set(candidate.premises);
+			let derived: Set<string> | undefined;
 			const redundant = kept.some((k) => {
 					// Rule 1 — prefer-fewest-premises: strict subset (equal keys are
 					// grouped, so a kept ⊆ candidate with fewer premises is strict).
 					if (k.premises.every((p) => candidateSet.has(p))) return true;
-					// Rule 2 — ancestry-cover: every candidate premise is a kept
-					// premise, or reachable behind one.
-					const covered = new Set(k.premises);
-					for (const p of k.premises) {
-						for (const ancestor of ancestry(p, new Set())) covered.add(ancestor);
-					}
-					return candidate.premises.every((p) => covered.has(p));
+					// Rule 2 — forward derivability: candidate's premises derive
+					// every premise of the kept chain through earlier steps.
+					derived ??= forwardClosure(candidate.premises, conclusion);
+					return k.premises.every((p) => derived!.has(p));
 			});
 			if (redundant) droppedKeys.add(candidate.key);
 			else kept.push(candidate);

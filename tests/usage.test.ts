@@ -61,6 +61,7 @@ test("modelCosts: one row per billed model in first-use order, calls of every ki
 	const opus = callCost(step, "anthropic:claude-opus-5-5")!;
 	const glm = callCost(step, "openrouter:z-ai/glm-5.3-flash")!;
 	const fallback = callCost(step, "anthropic:claude-opus-5")!;
+	const plan = callCost(step, "openai:gpt-5")!;
 	const totals = sessionCost({ turns: [
 		entry("t1", "claude-code:claude-opus-5-5"),
 		entry("check", "claude-code:claude-opus-5-5", "assistant-check"),
@@ -77,7 +78,7 @@ test("modelCosts: one row per billed model in first-use order, calls of every ki
 	const [opusRow, glmRow, planRow, fallbackRow, unknownRow] = totals.modelCosts;
 	assert.ok(Math.abs(opusRow!.cost! - 4 * opus) < 1e-12, "Claude Code and API-key calls of one model share a row");
 	assert.ok(Math.abs(glmRow!.cost! - glm) < 1e-12);
-	assert.equal(planRow!.cost, null);
+	assert.ok(Math.abs(planRow!.cost! - plan) < 1e-12, "a ChatGPT subscription call is priced at the API-equivalent model");
 	assert.ok(Math.abs(fallbackRow!.cost! - fallback) < 1e-12, "a fallback's call counts under the fallback model");
 	assert.equal(unknownRow!.cost, null);
 	assert.ok(Math.abs(totals.modelCosts.reduce((sum, row) => sum + (row.cost ?? 0), 0) - totals.cost) < 1e-12);

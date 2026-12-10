@@ -14,7 +14,7 @@ import type { NativeSubscriptionControlBridge, NativeSubscriptionProviderId, Nat
 
 /** Settings › Providers (2026-12-05 redesign): an "API keys" row that opens its
  * own sub-page, then one Subscriptions list with ChatGPT, Claude (Claude Code),
- * GitHub Copilot and Grok. */
+ * Antigravity (the agy CLI), GitHub Copilot and Grok. */
 const dom = parseHTML("<html><body></body></html>");
 Object.assign(globalThis, { window: dom.window, document: dom.document, Element: dom.window.Element, HTMLElement: dom.window.HTMLElement, CustomEvent: dom.window.CustomEvent, IS_REACT_ACT_ENVIRONMENT: true, localStorage: { getItem: () => null, setItem() {} } });
 installModalDom(dom);
@@ -75,12 +75,14 @@ test("the API keys row says when no key is set", async () => {
 	assert.equal(byTest("open-api-keys").textContent, "API keysNo keys set yet");
 });
 
-test("Subscriptions shows ChatGPT, Claude (Claude Code), GitHub Copilot and Grok in order, each with its status and control", async () => {
+test("Subscriptions shows ChatGPT, Claude (Claude Code), Antigravity, GitHub Copilot and Grok in order, each with its status and control", async () => {
 	fixture({ connected: ["xai"] }); await mount();
 	const rows = [...byTest("subscription-connections").children].map((el) => el.getAttribute("data-testid"));
-	assert.deepEqual(rows, ["chatgpt-connection", "claude-code-installation", "github-copilot-connection", "xai-connection"]);
+	assert.deepEqual(rows, ["chatgpt-connection", "claude-code-installation", "antigravity-installation", "github-copilot-connection", "xai-connection"]);
 	assert.deepEqual(row("chatgpt-connection"), { name: "ChatGPT", status: "Not connected", buttons: ["Connect"] });
 	assert.deepEqual(row("claude-code-installation"), { name: "Claude", status: "Off", buttons: ["switch:false"] });
+	// Both CLI rows are an app-wide opt-in, off until switched on.
+	assert.deepEqual(row("antigravity-installation"), { name: "Antigravity", status: "Off", buttons: ["switch:false"] });
 	assert.deepEqual(row("github-copilot-connection"), { name: "GitHub Copilot", status: "Not connected", buttons: ["Connect"] });
 	assert.deepEqual(row("xai-connection"), { name: "Grok", status: "Connected", buttons: ["Manage…"] });
 });

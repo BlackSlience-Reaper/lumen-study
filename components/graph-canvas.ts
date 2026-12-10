@@ -812,6 +812,42 @@ export class GraphCanvasRenderer {
 		this.markDirty();
 	}
 
+	/** Paint-only channel (M7): refresh theme palette/typography without
+	 *  calling setData, so palette refreshes or unrelated settings saves never
+	 *  reset node positions, rebuild the live physics sim, or cancel a pending
+	 *  drag commit. */
+	setColors(colors: CanvasColors, fontFamily?: string): void {
+		const data = this.data;
+		if (!data) return;
+		const lightnessChanged =
+			data.colors.clusterLightness.ring !== colors.clusterLightness.ring ||
+			data.colors.clusterLightness.label !== colors.clusterLightness.label;
+		const fontChanged = fontFamily !== undefined && data.fontFamily !== fontFamily;
+		data.colors = colors;
+		if (fontChanged) {
+			data.fontFamily = fontFamily;
+			this.geoVersion++;
+		}
+		if (lightnessChanged) {
+			this.regionBuiltVersion = -2;
+		}
+		this.markDirty();
+	}
+
+	/** Flush any unsaved drag/physics movement immediately (L13: called before
+	 *  destroy() on unmount so a recent drag is not dropped on navigation). */
+	flushCommit(): void {
+		if (this.commitTimer) {
+			clearTimeout(this.commitTimer);
+			this.commitTimer = null;
+		}
+		if (!this.data || !this.simMoved) return;
+		this.simMoved = false;
+		const positions: Record<string, Position> = {};
+		for (const n of this.data.nodes) positions[n.id] = { x: n.x, y: n.y };
+		this.callbacks.onCommit(positions);
+	}
+
 	/** Dev tuning for region rendering (session-only, never persisted):
 	 *  invalid numbers fall back to defaults — the number inputs can be
 	 *  emptied while typing. Forces a region bitmap rebuild. */
@@ -1175,11 +1211,7 @@ export class GraphCanvasRenderer {
 		if (this.commitTimer) clearTimeout(this.commitTimer);
 		this.commitTimer = setTimeout(() => {
 			this.commitTimer = null;
-			if (!this.data || !this.simMoved) return;
-			this.simMoved = false;
-			const positions: Record<string, Position> = {};
-			for (const n of this.data.nodes) positions[n.id] = { x: n.x, y: n.y };
-			this.callbacks.onCommit(positions);
+			this.flushCommit();
 		}, COMMIT_DEBOUNCE_MS);
 	}
 

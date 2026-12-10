@@ -12,7 +12,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { createPdfReadTools } from "../src/agent/tools/pdf-read.ts";
-import { createAddressCheckedAgent, isPublicAddress, safeFetch } from "../src/agent/tools/safe-fetch.ts";
+import { createAddressCheckedAgent, isPublicAddress, readBoundedBytes, safeFetch, safeFetchOverride } from "../src/agent/tools/safe-fetch.ts";
 import { createWebTools } from "../src/agent/tools/web.ts";
 
 function server(host: string, handler: http.RequestListener) {
@@ -118,6 +118,48 @@ describe("redirects are checked at every hop", () => {
 		} finally {
 			ok.close();
 			await agent.close();
+		}
+	});
+});
+
+describe("bounded body reads and abort propagation (M4 / L4)", () => {
+	it("readBoundedBytes cancels chunked stream as soon as cumulative bytes exceed maxBytes", async () => {
+		let pulled = 0;
+		let cancelled = false;
+		const stream = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				pulled++;
+				controller.enqueue(new Uint8Array(400));
+			},
+			cancel() {
+				cancelled = true;
+			},
+		});
+		const resp = new Response(stream);
+		await assert.rejects(readBoundedBytes(resp, 1000, "Too big"), /Too big/);
+		assert.equal(cancelled, true, "oversized stream is cancelled");
+		assert.ok(pulled <= 4, `stopped early after ${pulled} chunks`);
+	});
+
+	it("web_fetch propagates caller AbortSignal to safeFetch (L4)", async () => {
+		let receivedSignal: AbortSignal | undefined;
+		safeFetchOverride.current = async (_url, init) => {
+			receivedSignal = init.signal ?? undefined;
+			return new Promise((_resolve, reject) => {
+				init.signal?.addEventListener("abort", () => reject(new Error("aborted-by-signal")), { once: true });
+			});
+		};
+		const ac = new AbortController();
+		try {
+			const promise = createWebTools(() => null).web_fetch!.execute!("t-abort", { url: "https://example.com/slow" }, ac.signal);
+			setTimeout(() => ac.abort(), 15);
+			const result = await promise;
+			assert.ok(receivedSignal, "fetch received an AbortSignal");
+			assert.equal(receivedSignal!.aborted, true, "abort propagated to underlying fetch");
+			const text = result.content.map((p) => (p.type === "text" ? p.text : "")).join("");
+			assert.match(text, /aborted-by-signal|Operation aborted/);
+		} finally {
+			safeFetchOverride.current = undefined;
 		}
 	});
 });

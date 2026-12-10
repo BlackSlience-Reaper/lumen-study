@@ -21,6 +21,10 @@ import { removeLeftoverTemps, writeFileAtomicSync } from "./atomic-write.ts";
 /** Background jobs (data/jobs). Not in config.ts PATHS (orchestrator-owned). */
 const JOBS_DIR = path.join(/* turbopackIgnore: true */ PATHS.data, "jobs");
 
+/** Per-file stat-validated cache so repeated listAllJobs/listJobs polls avoid
+ *  re-parsing unchanged job files on disk (M8). */
+const jobCache = new Map<string, { mtimeMs: number; size: number; record: JobRecord | null }>();
+
 function jobFile(id: string): string {
 	if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new Error(`Invalid job id: ${id}`);
 	return path.join(/* turbopackIgnore: true */ JOBS_DIR, `${id}.json`);
@@ -36,6 +40,7 @@ function writeJob(record: JobRecord): void {
 		allowInPlaceFallback: !strict,
 		...(strict ? { mode: 0o600 } : {}),
 	});
+	jobCache.delete(record.id);
 	if (strict && process.platform !== "win32") {
 		const directory = fs.openSync(JOBS_DIR, "r");
 		try { fs.fsyncSync(directory); } finally { fs.closeSync(directory); }
@@ -89,19 +94,54 @@ function updateJob(id: string, patch: JobPatch): JobRecord | null {
 	return next;
 }
 
-/** All jobs for a chat, newest activity first. */
-function listJobs(chatId: string): JobRecord[] {
+function getJobCached(id: string): JobRecord | null {
+	let file: string;
+	try {
+		file = jobFile(id);
+	} catch {
+		return null;
+	}
+	let stat: fs.Stats;
+	try {
+		stat = fs.statSync(/* turbopackIgnore: true */ file);
+	} catch {
+		jobCache.delete(id);
+		return null;
+	}
+	const cached = jobCache.get(id);
+	if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+		return cached.record ? { ...cached.record } : null;
+	}
+	const record = getJob(id);
+	jobCache.set(id, { mtimeMs: stat.mtimeMs, size: stat.size, record });
+	return record ? { ...record } : null;
+}
+
+/** All jobs across all chats, newest activity first (single directory pass, M8). */
+function listAllJobs(): JobRecord[] {
 	try {
 		fs.mkdirSync(JOBS_DIR, { recursive: true });
-		return fs
-			.readdirSync(/* turbopackIgnore: true */ JOBS_DIR)
-			.filter((f) => f.endsWith(".json"))
-			.map((f) => getJob(f.slice(0, -5)))
-			.filter((j): j is JobRecord => j !== null && j.chatId === chatId)
-			.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+		const files = fs.readdirSync(/* turbopackIgnore: true */ JOBS_DIR).filter((f) => f.endsWith(".json"));
+		const seen = new Set<string>();
+		const jobs: JobRecord[] = [];
+		for (const f of files) {
+			const id = f.slice(0, -5);
+			seen.add(id);
+			const job = getJobCached(id);
+			if (job !== null) jobs.push(job);
+		}
+		for (const id of jobCache.keys()) {
+			if (!seen.has(id)) jobCache.delete(id);
+		}
+		return jobs.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 	} catch {
 		return [];
 	}
+}
+
+/** All jobs for a chat, newest activity first. */
+function listJobs(chatId: string): JobRecord[] {
+	return listAllJobs().filter((j) => j.chatId === chatId);
 }
 
 /** The job fulfilling a given tool part, if any (spawn-hook dedup). */
@@ -119,8 +159,10 @@ function deleteJobsForChat(chatId: string): number {
 		try {
 			fs.unlinkSync(jobFile(job.id));
 			removeLeftoverTemps(jobFile(job.id));
+			jobCache.delete(job.id);
 			removed++;
 		} catch {
+			jobCache.delete(job.id);
 			/* already gone — the count is best-effort truth */
 		}
 	}
@@ -135,6 +177,7 @@ export const jobStore: JobStore = {
 	getJob,
 	updateJob,
 	listJobs,
+	listAllJobs,
 	findJobByToolCallId,
 	deleteJobsForChat,
 };

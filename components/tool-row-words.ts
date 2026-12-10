@@ -6,6 +6,8 @@
  * (tool-run-groups.ts runVerb) uses the verb alone.
  */
 
+import { batchCalls } from "@/src/core";
+
 export interface ToolRowWords {
 	verb: string;
 	/** What the call acted on, shown as given; empty when it names nothing. */
@@ -31,6 +33,7 @@ const VERBS: Readonly<Record<string, readonly [string, string]>> = {
 	calculate: ["Calculated", "Calculating"],
 	set_session_title: ["Renamed session", "Renaming session"],
 	plan_cancel: ["Cancelled plan", "Cancelling plan"],
+	batch: ["Ran", "Running"],
 	// Auto sessions' mode tools (core/auto-mode.ts): "Loading tool teach".
 	load_probe: ["Loaded tool", "Loading tool"],
 	load_teach: ["Loaded tool", "Loading tool"],
@@ -60,6 +63,7 @@ export function toolRowWords(tool: string, input: unknown, running: boolean): To
 		case "web_fetch": return { verb, target: str(inp.url) };
 		case "calculate": return { verb, target: Array.isArray(inp.expressions) ? str(inp.expressions[0]) + (inp.expressions.length > 1 ? ` (+${inp.expressions.length - 1})` : "") : "" };
 		case "set_session_title": return { verb, target: str(inp.title) };
+		case "batch": { const n = batchCalls(inp).length; return { verb, target: n === 1 ? "1 lookup" : n > 1 ? `${n} lookups` : "lookups" }; }
 		case "load_probe": case "load_teach": case "load_practice": case "load_ask": return { verb, target: tool.slice("load_".length) };
 		case "load_skill": return { verb, target: Array.isArray(inp.names) ? inp.names.map(str).filter(Boolean).join(", ") : "" };
 		default: return { verb, target: "" };

@@ -167,15 +167,33 @@ const VERIFY_ONCE_FOR_EVERYONE = true;
  *  forward to ask again; "" counts every run. */
 const VERIFY_AGAIN_SINCE = "2026-12-06T02:06:00Z";
 
+/** Cached proof of a saved verify-flow chat so hot-path intakeRequired() checks
+ *  avoid re-reading the full verify chat record once satisfied, while still
+ *  invalidating automatically if that chat is deleted or modified (M9). */
+const verifySavedProof = new WeakMap<object, { id: string; updatedAt: string; messageCount: number }>();
+
 /** Has a verification-flow run (flow "verify") started since
  *  VERIFY_AGAIN_SINCE saved to memory? */
 function verifyFlowEverSaved(): boolean {
-	return stores.chatStore.listChats().some((summary) => {
-		if (summary.kind !== "intake" || summary.flow !== "verify") return false;
-		if (VERIFY_AGAIN_SINCE && Date.parse(summary.createdAt) < Date.parse(VERIFY_AGAIN_SINCE)) return false;
+	const summaries = stores.chatStore.listChats();
+	const cached = verifySavedProof.get(stores.chatStore);
+	if (cached) {
+		const match = summaries.find((s) => s.id === cached.id);
+		if (match && match.kind === "intake" && match.flow === "verify" && match.updatedAt === cached.updatedAt && match.messageCount === cached.messageCount) {
+			return true;
+		}
+		verifySavedProof.delete(stores.chatStore);
+	}
+	for (const summary of summaries) {
+		if (summary.kind !== "intake" || summary.flow !== "verify") continue;
+		if (VERIFY_AGAIN_SINCE && Date.parse(summary.createdAt) < Date.parse(VERIFY_AGAIN_SINCE)) continue;
 		const record = stores.chatStore.getChat(summary.id);
-		return !!record && savedToMemory(record.messages);
-	});
+		if (record && savedToMemory(record.messages)) {
+			verifySavedProof.set(stores.chatStore, { id: summary.id, updatedAt: summary.updatedAt, messageCount: summary.messageCount });
+			return true;
+		}
+	}
+	return false;
 }
 
 /** Did this transcript save anything to memory? A memory_commit result

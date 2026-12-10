@@ -1,11 +1,17 @@
 import React from "react";
 (globalThis as Record<string, unknown>).React = React;
 
-import { renderWithInteractionLayers as renderToStaticMarkup } from "./interaction-layer-render.tsx";
+import { renderWithInteractionLayers } from "./interaction-layer-render.tsx";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime.js";
 import { DraftShell, startDraftSession } from "../components/new-session.tsx";
 import { clearOpeningPrompt, readOpeningPrompt, OPENING_PROMPT_FAILURE } from "../components/opening-prompt.ts";
+
+// The draft's project switcher (under the composer) reads the app router.
+const router = { bfcacheId: "fixture", back() {}, forward() {}, refresh() {}, hmrRefresh() {}, push() {}, replace() {}, async prefetch() {} };
+const renderToStaticMarkup = (node: React.ReactNode) =>
+	renderWithInteractionLayers(<AppRouterContext.Provider value={router}>{node}</AppRouterContext.Provider>);
 
 const originalStorage = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
 beforeEach(() => {
@@ -26,7 +32,7 @@ afterEach(() => {
  * opens the draft — NOTHING is created until the first message is sent, and
  * that message becomes the session's title. These pins hold the two seams:
  * startDraftSession (the create-on-send contract) and DraftShell (the
- * visible surface: composer blob + stats bar + the fresh-chat empty state).
+ * visible surface: the greeting over the composer blob and its controls row).
  */
 
 /** A fetch double: records calls, answers /api/chats with a canned id. */
@@ -102,7 +108,7 @@ describe("DraftShell — the sessionless surface", () => {
 		assert.ok(html.includes(OPENING_PROMPT_FAILURE));
 		assert.match(html, /<div[^>]*role="textbox"[^>]*contentEditable="true"[^>]*>keep all my text<\/div>/);
 	});
-	it("renders the composer blob, the stats bar, and the fresh-chat empty state", () => {
+	it("renders the greeting, the composer blob, and the controls row under it", () => {
 		const html = renderToStaticMarkup(
 			<DraftShell
 				busy={false}
@@ -118,8 +124,16 @@ describe("DraftShell — the sessionless surface", () => {
 		assert.ok(html.includes('data-testid="stats-model"'));
 		// No CTA by default: a configured surface stays quiet.
 		assert.ok(!html.includes('data-testid="setup-cta"'));
-		// The same empty state a fresh chat shows.
-		assert.ok(html.includes("The teacher will open by probing what you already know."));
+		// The centered start (Claude UI wave, 2026-12-05): the greeting stands
+		// where the fresh-chat empty state used to, right above the composer.
+		assert.match(html, /<h1 data-testid="draft-greeting"[^>]*>What shall we learn\?<\/h1>/);
+		assert.ok(!html.includes("The teacher will open by probing what you already know."));
+		assert.ok(html.indexOf('data-testid="draft-greeting"') < html.indexOf('data-testid="composer"'), "greeting above the composer");
+		// Under the box: the project on the left, the model on the right.
+		const controls = html.indexOf('data-testid="draft-controls"');
+		assert.ok(controls > html.indexOf('data-testid="composer"'), "controls row under the composer");
+		assert.ok(html.indexOf('data-testid="draft-project-switcher"') > controls);
+		assert.ok(html.indexOf('data-testid="stats-model"') > html.indexOf('data-testid="draft-project-switcher"'));
 		// The pointer-events pattern (953b22b): the wrapper stays inert…
 		assert.ok(html.includes("pointer-events-none"));
 		// …and the blob re-enables it.
@@ -163,7 +177,7 @@ describe("DraftShell — the sessionless surface", () => {
 	});
 });
 describe("the practice draft (?mode=practice, 2026-10-04)", () => {
-	it("the shell swaps copy: practice title, empty state, placeholder", () => {
+	it("the shell swaps copy: practice greeting and placeholder", () => {
 		const html = renderToStaticMarkup(
 			<DraftShell
 				busy={false}
@@ -173,9 +187,12 @@ describe("the practice draft (?mode=practice, 2026-10-04)", () => {
 				mode="practice"
 			/>,
 		);
-		assert.match(html, /New practice session/);
-		assert.ok(html.includes("Pick nodes from your knowledge graph, describe what you want to practice, or bring your own problem."));
-		assert.match(html, /What do you want to practice\?/);
+		// The draft is chrome-less (owner round 11, 2026-10-05): no title bar,
+		// so the greeting and the placeholder carry the mode.
+		assert.match(html, /<h1 data-testid="draft-greeting"[^>]*>What shall we practice\?<\/h1>/);
+		assert.doesNotMatch(html, /What shall we learn\?/);
+		assert.match(html, /data-placeholder="What do you want to practice\?"/);
+		assert.doesNotMatch(html, /What do you want to learn\?/);
 	});
 
 	it("THE PICK BAR (owner round 10): the practice draft carries the same pill above its composer", () => {
