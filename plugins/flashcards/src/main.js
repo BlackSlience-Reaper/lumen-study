@@ -282,7 +282,7 @@ export function activate(ctx) {
     const practiceAction = button(scopeActions, t().practiceAll, () => practice(currentScope()), signal, { disabled: true });
     // Cram before the exam (finals-week plan #14): the whole library's queue for
     // the project's exam, practised without touching the schedule or reviewed as
-    // usual. Its own row between the decks and the statistics.
+    // usual. Its own row at the top of the deck library.
     const cramRow = el('section', 'fc-actions fc-cram-row'), cramSlot = el('span', 'fc-cram');
     cramRow.setAttribute('aria-label', t().cram); cramRow.append(cramSlot);
     const cramAction = button(cramSlot, t().cram, async () => {
@@ -314,7 +314,7 @@ export function activate(ctx) {
     const createDeckAction = button(deckToolbar, t().createDeck, () => editDeck(null, signal), signal);
     deckPanel.append(deckToolbar, selectionActions, treeSlot);
     const dashboardSlot = el('div', 'fc-dashboard-slot');
-    root.append(toolbar, fileStatus, error, batchArea, deckPanel, cramRow, dashboardSlot); container.append(root);
+    root.append(toolbar, fileStatus, error, batchArea, cramRow, deckPanel, dashboardSlot); container.append(root);
     const dashboard = mountDashboard({ container: dashboardSlot, signal });
     tree = mountLibraryTree({ ctx, container: treeSlot, signal, button,
       onReview: scope => review.open(scope), onPreview: (p, cue, archive) => previewCue(p, cue, archive, signal),
