@@ -103,6 +103,14 @@ function serverEntry() {
 // helper owns no user data at all.
 if (process.argv.includes("--browser-service")) {
 	const { waitForBrowserService } = require("./browser-service-readiness.cjs");
+	// Isolate the helper's Chromium profile from the real app's userData:
+	// untrusted demo JS must never share profile locks or storage (P1).
+	const helperUserData = fs.mkdtempSync(path.join(os.tmpdir(), "lumen-browser-service-"));
+	app.setPath("userData", helperUserData);
+	const cleanupHelperUserData = () => {
+		try { fs.rmSync(helperUserData, { recursive: true, force: true }); } catch {}
+	};
+	process.once("exit", cleanupHelperUserData);
 	// Own the helper's entire startup lifetime, including the readiness wait.
 	const lifetime = new AbortController();
 	const parentClosed = () => {
@@ -120,6 +128,13 @@ if (process.argv.includes("--browser-service")) {
 			// Must land before app-ready for Chromium to pick it up.
 			app.commandLine.appendSwitch("remote-debugging-port", String(port));
 			await app.whenReady();
+			// Untrusted demo documents get zero browser permissions — override
+			// Electron's default auto-approve policy (P1).
+			session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+			session.defaultSession.setPermissionCheckHandler(() => false);
+			if (typeof session.defaultSession.setDisplayMediaRequestHandler === "function") {
+				session.defaultSession.setDisplayMediaRequestHandler((_request, callback) => callback({}));
+			}
 			// A hidden window keeps the app lifecycle ordinary on every
 			// platform (no window-all-closed handler is installed here).
 			const win = new BrowserWindow({ show: false });

@@ -61,12 +61,17 @@ function createChat(title: string, kind?: "practice" | "intake" | "ask", project
 	return { ...record, version: CURRENT_CHAT_VERSION }; // the in-memory twin of what landed on disk
 }
 
+/** Stat-validated summary cache so listChats() avoids re-parsing every full
+ *  chat JSON (including inline base64 image snapshots) on hot paths (M9). */
+const summaryCache = new Map<string, { mtimeMs: number; size: number; summary: ChatSummary | null }>();
+
 /** THE WRITE CHOKE POINT (schema-versioning wave, owner 2026-10-10): every
  *  record persist goes through here and carries the CURRENT version stamp —
  *  lazy migration means existing files only get stamped on their next write.
  *  A future-version guard lives on the read side (getChat). */
 function writeChat(record: ChatRecord): void {
 	writeFileAtomicSync(chatFile(record.id), JSON.stringify({ ...record, version: CURRENT_CHAT_VERSION }, null, "\t"), { allowInPlaceFallback: true });
+	summaryCache.delete(record.id);
 }
 
 function getChat(id: string): ChatRecord | null {
@@ -99,46 +104,75 @@ function getChat(id: string): ChatRecord | null {
 	return record;
 }
 
+function projectChatSummary(record: ChatRecord): ChatSummary | null {
+	const { messages, tree, turns: _turns, extractions: _extractions, imageSnapshots: _imageSnapshots, sideChats: _sideChats, questionAssists: _questionAssists, questionAttachments: _questionAttachments, assistantChecks: _assistantChecks, memorySnapshot: _memorySnapshot, projectInstructions: _projectInstructions, ...summary } = record;
+	// Per-record isolation (Wave B): a record whose messages fail the
+	// projection (e.g. pre-Wave-B UIMessage-format scratch — the
+	// zero-back-compat wipe makes these "corrupt") must not blank the
+	// whole sidebar — same isolation getChat's per-file catch gives.
+	try {
+		return {
+			// turns and extractions stay out of the list payload (list =
+			// summaries; usage aggregates ride the full record, the picker
+			// never needs them).
+			...summary,
+			// Normalized kind: absent record field reads as teach.
+			kind: summary.kind ?? "teach",
+			// Normalized project: absent reads as the default project.
+			projectId: projectIdOf(summary),
+			messageCount: messages.length,
+			// Record-derived status for the session picker: phase from the
+			// transcript's explicit events (probe_done concluded / verdict
+			// accepted — docs/archive/probe-teach-split.md §4), the pending
+			// question / problem / plan / plugin question and a failure at
+			// the end (the sidebar's status dot) — core/chat-status.ts.
+			// Liveness (busy) is NOT record-derived — the API route merges
+			// it (ChatListItem).
+			...chatStatusOf({ kind: summary.kind, messages, tree }),
+		};
+	} catch (err) {
+		console.error(`[chat ${summary.id}] summary projection failed:`, err);
+		return null;
+	}
+}
+
 function listChats(): ChatSummary[] {
 	try {
 		fs.mkdirSync(PATHS.chats, { recursive: true });
-		return fs
-			.readdirSync(/* turbopackIgnore: true */ PATHS.chats)
-			.filter((f) => f.endsWith(".json"))
-			.map((f) => getChat(f.slice(0, -5)))
-			.filter((r): r is ChatRecord => r !== null)
-			.map(({ messages, tree, turns, extractions, imageSnapshots: _imageSnapshots, sideChats: _sideChats, questionAssists: _questionAssists, questionAttachments: _questionAttachments, assistantChecks: _assistantChecks, memorySnapshot: _memorySnapshot, projectInstructions: _projectInstructions, ...summary }) => {
-				// Per-record isolation (Wave B): a record whose messages fail the
-				// projection (e.g. pre-Wave-B UIMessage-format scratch — the
-				// zero-back-compat wipe makes these "corrupt") must not blank the
-				// whole sidebar — same isolation getChat's per-file catch gives.
-				try {
-					return {
-						// turns and extractions stay out of the list payload (list =
-						// summaries; usage aggregates ride the full record, the picker
-						// never needs them).
-						...summary,
-						// Normalized kind: absent record field reads as teach.
-						kind: summary.kind ?? "teach",
-						// Normalized project: absent reads as the default project.
-						projectId: projectIdOf(summary),
-						messageCount: messages.length,
-						// Record-derived status for the session picker: phase from the
-						// transcript's explicit events (probe_done concluded / verdict
-						// accepted — docs/archive/probe-teach-split.md §4), the pending
-						// question / problem / plan / plugin question and a failure at
-						// the end (the sidebar's status dot) — core/chat-status.ts.
-						// Liveness (busy) is NOT record-derived — the API route merges
-						// it (ChatListItem).
-						...chatStatusOf({ kind: summary.kind, messages, tree }),
-					};
-				} catch (err) {
-					console.error(`[chat ${summary.id}] summary projection failed:`, err);
-					return null;
-				}
-			})
-			.filter((s) => s !== null)
-			.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+		const files = fs.readdirSync(/* turbopackIgnore: true */ PATHS.chats).filter((f) => f.endsWith(".json"));
+		const seen = new Set<string>();
+		const out: ChatSummary[] = [];
+		for (const f of files) {
+			const id = f.slice(0, -5);
+			seen.add(id);
+			let file: string;
+			try {
+				file = chatFile(id);
+			} catch {
+				continue;
+			}
+			let stat: fs.Stats;
+			try {
+				stat = fs.statSync(/* turbopackIgnore: true */ file);
+			} catch {
+				summaryCache.delete(id);
+				continue;
+			}
+			const cached = summaryCache.get(id);
+			let summary: ChatSummary | null;
+			if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+				summary = cached.summary;
+			} else {
+				const record = getChat(id);
+				summary = record ? projectChatSummary(record) : null;
+				summaryCache.set(id, { mtimeMs: stat.mtimeMs, size: stat.size, summary });
+			}
+			if (summary !== null) out.push({ ...summary });
+		}
+		for (const id of summaryCache.keys()) {
+			if (!seen.has(id)) summaryCache.delete(id);
+		}
+		return out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 	} catch {
 		return [];
 	}
@@ -304,9 +338,11 @@ function deleteChat(id: string): boolean {
 	try {
 		fs.unlinkSync(chatFile(id));
 		removeLeftoverTemps(chatFile(id));
+		summaryCache.delete(id);
 		emit("chats-changed", {}); // only a real removal — the present-entry law
 		return true;
 	} catch {
+		summaryCache.delete(id);
 		return false; // never existed, already deleted, or unreadable — same answer
 	}
 }

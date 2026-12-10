@@ -581,4 +581,49 @@ describe("the learner's comment on a figure (Fix)", () => {
 		assert.deepEqual([view!.findings[0]!.status, view!.findings[0]!.reason], ["unchanged", "标签没有重叠。"]);
 		assert.equal(state.delivered.length, 0);
 	});
+
+	it("recovers from a crashed/interrupted side correction and from correctionEngineFor rejection (M11)", async () => {
+		const question = { type: "toolCall", id: "q1", name: "explain", arguments: { question: "看图", correctAnswer: "U_Z" } };
+		const turn = [assistant([{ type: "text", text: lesson }, question])];
+		const chatId = session([learner("画电路"), ...turn]);
+
+		// Case 1: persisted "running" state left on disk from a prior process
+		// must not stay stuck in "fixing" or return "busy" after restart.
+		chatStore.updateAssistantChecks(chatId, () => [{
+			id: "ac_crashed",
+			messageId: turn[0]!.id,
+			at: "2026-12-04T10:00:00.000Z",
+			findings: [content],
+			redos: [{ id: "r_1", findings: [0], via: "correction", at: "2026-12-04T10:00:01.000Z", correction: { state: "running" } }],
+		}]);
+		const restarted = harness();
+		assert.equal(restarted.checker.list(chatId)![0]!.findings[0]!.status, "failed");
+		assert.equal(restarted.checker.dismiss(chatId, "ac_crashed", 0), "ok");
+
+		// Case 2: correctionEngineFor throws before correct() runs — state must
+		// settle to "failed" rather than staying "running" forever.
+		const chatId2 = session([learner("画电路"), ...turn]);
+		const logged = console.error;
+		console.error = () => undefined;
+		try {
+			const checker = createAssistantChecker({
+				chatStore,
+				automaticAllowed: () => true,
+				isTurnRunning: () => false,
+				engineFor: async () => ({ ok: false, status: 503, body: { error: "no-model" } }),
+				correctionEngineFor: async () => { throw new Error("catalog refresh failed"); },
+				deliver: async () => undefined,
+				now: () => "2026-12-04T10:00:00.000Z",
+				newId: () => "ac_throw",
+			});
+			assert.equal(await checker.comment(chatId2, input(turn[0]!.id)), "ok");
+			for (let i = 0; i < 50 && checker.list(chatId2)![0]!.findings[0]!.status === "fixing"; i++) {
+				await new Promise((resolve) => setImmediate(resolve));
+			}
+			assert.equal(checker.list(chatId2)![0]!.findings[0]!.status, "failed");
+			assert.equal(checker.dismiss(chatId2, "ac_throw", 0), "ok");
+		} finally {
+			console.error = logged;
+		}
+	});
 });
