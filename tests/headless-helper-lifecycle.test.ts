@@ -18,7 +18,7 @@ function deferred() {
 function lifecycleFixture() {
 	const killed: number[] = [];
 	const spawned = deferred(), heldLoad = deferred(), releaseLoad = deferred();
-	let pauseHandshake = false, connections = 0;
+	let pauseHandshake = false, connections = 0, disconnections = 0;
 	const helpers: ReturnType<typeof makeHelper>[] = [];
 	function makeHelper(id: number) {
 		let liveDocument = false, guarded = false;
@@ -43,10 +43,13 @@ function lifecycleFixture() {
 				liveDocument = false;
 			},
 		});
-		const browser = { pages: async () => {
-			if (!owner.alive) throw new Error(`dead helper ${id}: pages`);
-			return [page];
-		} } as unknown as Browser;
+		const browser = {
+			pages: async () => {
+				if (!owner.alive) throw new Error(`dead helper ${id}: pages`);
+				return [page];
+			},
+			disconnect: async () => { disconnections++; },
+		} as unknown as Browser;
 		const handshake = () => proc.stdout.emit("data", Buffer.from(`BROWSER_SERVICE_CDP ${46000 + id}\n`));
 		return { id, owner, proc, page, browser, handshake, guarded: () => guarded };
 	}
@@ -68,7 +71,7 @@ function lifecycleFixture() {
 		return helpers[id - 1]!.browser;
 	});
 	return {
-		helpers, killed, spawned, heldLoad, releaseLoad, connections: () => connections,
+		helpers, killed, spawned, heldLoad, releaseLoad, connections: () => connections, disconnections: () => disconnections,
 		pauseHandshake() { pauseHandshake = true; },
 		releaseHandshakes() { pauseHandshake = false; for (const helper of helpers) helper.handshake(); },
 		dispose() {
@@ -109,6 +112,7 @@ it("a queued production demo acquires a fresh helper after the active helper can
 		assert.equal(fixture.helpers[1]!.owner.alive, true);
 		assert.equal(fixture.helpers[1]!.guarded(), false);
 		assert.equal(fixture.helpers[1]!.page.listenerCount("request"), 0);
+		assert.equal(fixture.disconnections(), fixture.connections(), "every CDP connection is disconnected (M10)");
 	} finally { fixture.dispose(); }
 });
 

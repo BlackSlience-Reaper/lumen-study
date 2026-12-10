@@ -130,6 +130,19 @@ describe("source access: configured credentials only", () => {
 		assert.equal(isSensitivePath(path.join(root, "private-sibling", "chatgpt-credentials.json")), false);
 		assert.equal(isSensitivePath(path.join(root, "..ordinary", "notes.md")), false);
 	});
+
+	it("denies hub-session.json, arbitrary *-credentials.json in auth dir, and upstream LearnHarness userData (M2)", () => {
+		const authDir = path.dirname(auth);
+		assert.equal(isSensitivePath(path.join(authDir, "hub-session.json"), home, auth), true);
+		assert.equal(isSensitivePath(path.join(authDir, `hub-session.json.${uuid}.tmp`), home, auth), true);
+		assert.equal(isSensitivePath(path.join(authDir, "custom-provider-credentials.json"), home, auth), true);
+		assert.equal(isSensitivePath(path.join(authDir, `custom-provider-credentials.json.${uuid}.tmp`), home, auth), true);
+		assert.equal(isSensitivePath(path.join(home, "AppData", "Roaming", "LearnHarness", "auth.json"), home, auth), true);
+		assert.equal(isSensitivePath(path.join(home, "AppData", "Roaming", "LearnHarness-dev", "chatgpt-credentials.json"), home, auth), true);
+		assert.equal(isSensitivePath(path.join(home, "Library", "Application Support", "LearnHarness", "auth.json"), home, auth), true);
+		assert.equal(isSensitivePath(path.join(home, ".config", "LearnHarness", "auth.json"), home, auth), true);
+		assert.equal(isSensitivePath(path.join(home, "AppData", "Roaming", "LearnHarness-notes", "ok.md"), home, auth), false);
+	});
 });
 
 describe("source access: canonical roots and all tool paths", () => {

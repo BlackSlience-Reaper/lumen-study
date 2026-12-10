@@ -4,7 +4,7 @@ import { Type } from "typebox";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { serverExecute } from "../tool-execute.ts";
 import { pdfExtract, pdfInfo, pdfProbe, pdfSearch } from "../subagents/pdf-ops.ts";
-import { safeFetch } from "./safe-fetch.ts";
+import { readBoundedBytes, safeFetch } from "./safe-fetch.ts";
 
 /**
  * PDF reading tools for the RESEARCHER sub-agent (owner design B,
@@ -103,7 +103,7 @@ export function createPdfReadTools(dir: string): Record<string, AgentTool<any>> 
 				"(short ≤10 pages, medium ≤40, long), and flagged (math/image-heavy) pages. " +
 				"Then read it with pdf_extract / pdf_search. Use when web_fetch reports a URL is a PDF.",
 			parameters: pdfFetchInput,
-			execute: serverExecute("web_fetch_pdf", pdfFetchInput, async ({ url }): Promise<PdfFetchSummary | string> => {
+			execute: serverExecute("web_fetch_pdf", pdfFetchInput, async ({ url }, ctx): Promise<PdfFetchSummary | string> => {
 				try {
 					const parsed = new URL(url);
 					if (parsed.protocol !== "http:" && parsed.protocol !== "https:")
@@ -112,12 +112,14 @@ export function createPdfReadTools(dir: string): Record<string, AgentTool<any>> 
 					return `web_fetch_pdf failed: invalid URL "${url}"`;
 				}
 				try {
+					const timeout = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+					const signal = ctx.signal ? AbortSignal.any([ctx.signal, timeout]) : timeout;
 					const resp = await safeFetch(url, {
 						headers: {
 							"User-Agent": USER_AGENT,
 							Accept: "application/pdf,application/octet-stream,*/*",
 						},
-						signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+						signal,
 					});
 					if (!resp.ok) throw new Error(`HTTP ${resp.status} ${resp.statusText}`);
 					const contentType = resp.headers.get("content-type") ?? "";
@@ -126,9 +128,8 @@ export function createPdfReadTools(dir: string): Record<string, AgentTool<any>> 
 					}
 					const declared = Number(resp.headers.get("content-length") ?? 0);
 					if (declared > MAX_PDF_BYTES) throw new Error("PDF too large (over 25 MB)");
-					const bytes = new Uint8Array(await resp.arrayBuffer());
+					const bytes = await readBoundedBytes(resp, MAX_PDF_BYTES, "PDF too large (over 25 MB)");
 					if (bytes.length === 0) throw new Error("Empty response");
-					if (bytes.length > MAX_PDF_BYTES) throw new Error("PDF too large (over 25 MB)");
 					const filePath = path.join(dir, pdfFileName(url));
 					await fs.writeFile(filePath, bytes);
 					try {
@@ -150,7 +151,7 @@ export function createPdfReadTools(dir: string): Record<string, AgentTool<any>> 
 				} catch (err) {
 					return `web_fetch_pdf failed for ${url}: ${err instanceof Error ? err.message : String(err)}`;
 				}
-			}),
+			}, { timeoutMs: FETCH_TIMEOUT_MS + 5_000 }),
 		},
 
 		pdf_info: {

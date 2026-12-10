@@ -214,7 +214,8 @@ async function connectBrowserService(): Promise<ConnectedBrowserService | null> 
 			// Cast: the sanitizer is pure over a loose record; NODE_ENV is
 			// always present in a real process.env.
 			env: browserServiceSpawnEnv(process.env) as NodeJS.ProcessEnv,
-			stdio: ["ignore", "pipe", "pipe", "ipc"] as const,
+			// Ignore stderr so Chromium logs can never fill an unread pipe (P7).
+			stdio: ["ignore", "pipe", "ignore", "ipc"] as const,
 		});
 		browserServiceProc = proc;
 		const startingProc = proc;
@@ -250,8 +251,8 @@ async function connectBrowserService(): Promise<ConnectedBrowserService | null> 
 		const version = await fetch(`http://127.0.0.1:${port}/json/version`);
 		const info = (await version.json()) as { webSocketDebuggerUrl?: string };
 		if (!info.webSocketDebuggerUrl) return null;
-		// connect ≠ launch: browser.close() below merely disconnects — the
-		// helper stays resident for the next job (IPC-owned lifetime).
+		// connect ≠ launch: finally calls browser.disconnect() below so each
+		// job releases its CDP WebSocket while the helper stays resident.
 		const browser = await puppeteer.connect({
 			browserWSEndpoint: info.webSocketDebuggerUrl,
 			defaultViewport: null,
@@ -260,6 +261,21 @@ async function connectBrowserService(): Promise<ConnectedBrowserService | null> 
 	} catch {
 		return null;
 	}
+}
+
+/** Args for the system Chrome fallback (exported for tests). Keep the
+ *  Chromium sandbox on by default; only disable it on Linux when running as
+ *  root or when explicitly opted in via LH_CHROME_NO_SANDBOX=1 (L8). */
+export function chromeFallbackArgs(
+	platform: NodeJS.Platform = process.platform,
+	env: Readonly<Record<string, string | undefined>> = process.env,
+	uid: number | undefined = typeof process.getuid === "function" ? process.getuid() : undefined,
+): string[] {
+	const args = ["--disable-gpu", "--disable-dev-shm-usage"];
+	if (platform === "linux" && (uid === 0 || env.LH_CHROME_NO_SANDBOX === "1")) {
+		args.push("--no-sandbox");
+	}
+	return args;
 }
 
 /** Serialize acquisition, page use and invalidation together: the helper owns
@@ -273,10 +289,11 @@ async function withBrowserPage<T>(fn: (page: import("puppeteer-core").Page) => P
 	const run = async (): Promise<{ value: T } | null> => {
 		const helper = await connectBrowserService();
 		if (!helper) return null;
-		const pages = await helper.browser.pages();
-		const page = pages.find((p) => p.target().type() === "page");
-		if (!page) throw new Error("browser service: no page target");
+		let page: import("puppeteer-core").Page | undefined;
 		try {
+			const pages = await helper.browser.pages();
+			page = pages.find((p) => p.target().type() === "page");
+			if (!page) throw new Error("browser service: no page target");
 			return { value: await fn(page) };
 		} catch (error) {
 			if (error instanceof IsolatedPageCleanupError) {
@@ -287,8 +304,10 @@ async function withBrowserPage<T>(fn: (page: import("puppeteer-core").Page) => P
 			}
 			throw error;
 		} finally {
-			// Drop all page state (JS heap, listeners) between jobs.
-			await page.goto("about:blank").catch(() => {});
+			// Drop all page state (JS heap, listeners) between jobs, then close
+			// this job's CDP WebSocket so connections do not accumulate (M10).
+			if (page) await page.goto("about:blank").catch(() => {});
+			await helper.browser.disconnect?.().catch(() => {});
 		}
 	};
 	const next = helperPageChain.then(run, run);
@@ -304,7 +323,7 @@ async function withBrowserPage<T>(fn: (page: import("puppeteer-core").Page) => P
 		// Explicit path when we found one; otherwise let puppeteer resolve the
 		// system Chrome install itself via the "chrome" channel.
 		...(executablePath ? { executablePath } : { channel: "chrome" as const }),
-		args: ["--disable-gpu", "--no-sandbox", "--disable-dev-shm-usage"],
+		args: chromeFallbackArgs(),
 	});
 	try {
 		const page = await browser.newPage();

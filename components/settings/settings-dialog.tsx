@@ -382,13 +382,16 @@ export function SettingsDialogBody({
 					return false;
 				}
 				if (ticket >= writeOrder.current.acknowledged) {
+					const previousAppearance = writeOrder.current.record?.appearance;
 					writeOrder.current.acknowledged = ticket;
 					writeOrder.current.record = stored;
 					writeOrder.current.fileAccessError = reply?.fileAccessError ?? null;
 					for (const apply of writeOrder.current.listeners) apply(stored, writeOrder.current.fileAccessError);
-					// Every accepted response is a full canonical record, including
-					// appearance saved by an earlier, still-pending section request.
-					onAppearanceChange(stored.appearance);
+					// Only push appearance when appearance was saved or actually changed,
+					// so saving unrelated sections does not churn theme context (M7).
+					if (section === "appearance" || JSON.stringify(previousAppearance) !== JSON.stringify(stored.appearance)) {
+						onAppearanceChange(stored.appearance);
+					}
 					setChosenLanguage(stored.general?.language);
 				}
 				notifySettingsSaved(section);

@@ -104,3 +104,52 @@ export async function safeFetch(url: string, init: RequestInit = {}, dispatcher:
 		throw err;
 	}
 }
+
+/** Read a Response body incrementally up to `maxBytes` (M4). Unlike
+ *  Content-Length checks, this bounds chunked or compressed streams and
+ *  cancels the body reader immediately once the limit is exceeded. */
+export async function readBoundedBytes(
+	resp: Response,
+	maxBytes: number,
+	tooLargeMessage = "Response too large",
+): Promise<Uint8Array> {
+	if (!resp.body) {
+		const buf = new Uint8Array(await resp.arrayBuffer());
+		if (buf.byteLength > maxBytes) throw new Error(tooLargeMessage);
+		return buf;
+	}
+	const reader = resp.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let total = 0;
+	try {
+		while (true) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			if (!value) continue;
+			total += value.byteLength;
+			if (total > maxBytes) {
+				await reader.cancel().catch(() => {});
+				throw new Error(tooLargeMessage);
+			}
+			chunks.push(value);
+		}
+	} finally {
+		reader.releaseLock();
+	}
+	const out = new Uint8Array(total);
+	let offset = 0;
+	for (const chunk of chunks) {
+		out.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	return out;
+}
+
+/** Bounded UTF-8 text read for web fetch responses (M4). */
+export async function readBoundedText(
+	resp: Response,
+	maxBytes: number,
+	tooLargeMessage = "Response too large",
+): Promise<string> {
+	return new TextDecoder("utf-8").decode(await readBoundedBytes(resp, maxBytes, tooLargeMessage));
+}
