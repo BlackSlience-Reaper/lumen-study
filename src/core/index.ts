@@ -121,6 +121,9 @@ export * from "./coverage.ts";
 // pacing.ts (finals-week plan #13): deep vs exam-cram pacing and the cram
 // block it adds to the system prompt. Pure.
 export * from "./pacing.ts";
+// The mock quiz (finals-week plan #13): the request marker, the set it
+// starts, and the facts each of its answers carries.
+export * from "./mock-quiz.ts";
 // mistakes.ts (finals-week plan #6): the mistakes book read out of the
 // transcripts, its order and filters. Pure, browser-safe.
 export * from "./mistakes.ts";

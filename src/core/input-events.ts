@@ -33,6 +33,7 @@ import type { QuestionAssistEntry } from "./contracts/chat.ts";
 import type { ImageContent } from "@earendil-works/pi-ai";
 import { ChatInputError } from "./chat-input-error.ts";
 import { effectiveKindOf } from "./auto-mode.ts";
+import { mockQuizApplies, newMockQuizMessage, readMockQuizAnswerMeta, readMockQuizRequest } from "./mock-quiz.ts";
 import { questionAsideAppends, withAssist } from "./question-assist.ts";
 import { validatePluginSubmissionImageArray, validatePluginSubmissionImages, type PluginSubmissionImages, type PluginSubmissionOccurrence } from "./plugin-submissions.ts";
 import type { LhMessage } from "./native-messages.ts";
@@ -90,7 +91,10 @@ export type ChatInput =
 	 *  explicit go-ahead during the between-problems pause — the Next
 	 *  chip or Enter on an empty composer. Practice sessions only, and
 	 *  only with nothing active (mid-problem input rides the dock). */
-	| { type: "next" };
+	| { type: "next" }
+	/** The learner asks for a mock quiz (finals-week plan #13): 5–10
+	 *  questions as one set, optionally against a countdown in minutes. */
+	| { type: "mock-quiz"; count: number; minutes?: number };
 
 /** A wake-pipeline steer delivery — same turn composition, server-origin.
  *  Wave C (2026-09-26): the idle wake carries EVERY queued marker as its
@@ -155,7 +159,7 @@ export function parseDismissInput(input: unknown): DismissInput {
 	if (answer.dismissed !== true) {
 		throw new ChatInputError("dismiss input's answer must be a dismissal (dismissed: true)");
 	}
-	return { type: "dismiss", toolCallId: i.toolCallId, answer };
+	return { type: "dismiss", toolCallId: i.toolCallId, answer: withMockMeta(answer) };
 }
 
 /** A mid-turn steer (owner arc 2026-10-03): the learner's composer message
@@ -207,6 +211,14 @@ export function dismissAppends(record: { messages: LhMessage[]; questionAssists?
 }
 
 export { ChatInputError };
+
+/** An answer's mock-quiz facts survive only when well-formed. */
+function withMockMeta(answer: QuestionAnswerData): QuestionAnswerData {
+	if (answer.mock === undefined) return answer;
+	const { mock, ...rest } = answer;
+	const meta = readMockQuizAnswerMeta(mock);
+	return meta ? { ...rest, mock: meta } : rest;
+}
 
 /** New-question gate only: builtin semantics/settings are unchanged. Call
  * before effects and again against saved truth. New protocol requests still
@@ -285,7 +297,7 @@ export function parseChatInput(input: unknown): ChatInput {
 			const images = parseImageChannels(answer.images);
 			const occurrence = parseOptionalOccurrence(i.occurrence, images);
 			const { images: _images, ...fields } = answer;
-			return { type: "answer", toolCallId: i.toolCallId, answer: { ...fields, ...(images ? { images } : {}) }, ...(occurrence ? { occurrence } : {}) };
+			return { type: "answer", toolCallId: i.toolCallId, answer: { ...withMockMeta(fields as QuestionAnswerData), ...(images ? { images } : {}) }, ...(occurrence ? { occurrence } : {}) };
 		}
 		case "question-aside": {
 			if (typeof i.toolCallId !== "string" || i.toolCallId.length === 0) throw new ChatInputError("question-aside input requires toolCallId");
@@ -328,6 +340,11 @@ export function parseChatInput(input: unknown): ChatInput {
 		}
 		case "next":
 			return { type: "next" };
+		case "mock-quiz": {
+			const request = readMockQuizRequest(i);
+			if (!request) throw new ChatInputError("mock-quiz input requires a count of 5–10 and an optional limit in whole minutes");
+			return { type: "mock-quiz", ...request };
+		}
 		default:
 			throw new ChatInputError(`unknown input type: ${String(i.type)}`);
 	}
@@ -398,6 +415,14 @@ export function inputAppends(
 				throw new ChatInputError("next input requires no active problem");
 			}
 			return [...dismissalConclusion(record), newNextMessage()];
+		}
+		case "mock-quiz": {
+			// The client offers it only in teaching and auto sessions, with
+			// nothing open; these are the honest 400s behind that.
+			if (!mockQuizApplies(record.kind as never)) throw new ChatInputError("mock-quiz input is a teaching-session affordance");
+			if (danglingQuestionOf(record.messages)) throw new ChatInputError("Answer, ask about, or dismiss the open question first.");
+			if (activeProblemOf(record.messages)) throw new ChatInputError("Finish or set aside the current problem first.");
+			return [...dismissalConclusion(record), newMockQuizMessage(input)];
 		}
 	}
 }

@@ -13,6 +13,8 @@ import { ToolContentResponse } from "@/components/ai-elements/message";
 import { cn } from "@/lib/utils";
 import type { QuestionAnswerData } from "@/src/core";
 import { useAnswerCardStrings } from "@/components/i18n/answer-cards";
+import { MockQuizResultCard } from "@/components/mock-quiz";
+import { mockQuizResult } from "@/components/mock-quiz-model";
 
 /**
  * A QUESTION SET in the transcript (owner, 2026-12-08: "应该算在一起展示…
@@ -20,8 +22,16 @@ import { useAnswerCardStrings } from "@/components/i18n/answer-cards";
  * card, one line per question — its number, verdict and question text —
  * each opening its full answered card underneath. Every line starts closed.
  */
-export function AnsweredQuestionSet({ members }: { members: readonly AnsweredSetMember[] }) {
+export function AnsweredQuestionSet({ members, nodeTitle, onPracticeMistakes }: {
+	members: readonly AnsweredSetMember[];
+	/** A mock quiz's weak points name plan nodes by their titles. */
+	nodeTitle?: (id: string) => string | undefined;
+	/** A mock quiz's "practice these mistakes" (components/mock-quiz.tsx). */
+	onPracticeMistakes?: (toolCallIds: readonly string[]) => Promise<"started" | "none">;
+}) {
 	const t = useAnswerCardStrings();
+	// A MOCK QUIZ (finals-week plan #13): its result card heads the set.
+	const mock = mockQuizResult(members, nodeTitle);
 	const total = members[0]?.position.total ?? members.length;
 	const verdicts = new Map<Verdict, number>();
 	for (const { part } of members) {
@@ -43,6 +53,7 @@ export function AnsweredQuestionSet({ members }: { members: readonly AnsweredSet
 					))}</>}
 				</span>
 			</div>
+			{mock && <MockQuizResultCard result={mock} onPracticeMistakes={onPracticeMistakes} />}
 			<ol className="flex flex-col gap-0.5">
 				{members.map((member) => <SetRow key={member.part.toolCallId ?? member.position.index} member={member} />)}
 			</ol>

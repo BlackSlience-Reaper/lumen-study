@@ -83,6 +83,7 @@ const en = {
 		},
 		youSkipped: "You skipped this question.",
 		answerIt: "Answer it",
+		flagged: "flagged as unsure",
 	},
 
 	// The ask box under the card.
@@ -219,6 +220,7 @@ const zh: QuestionDockStrings = {
 		},
 		youSkipped: "你跳过了这道题。",
 		answerIt: "回答这题",
+		flagged: "已标记存疑",
 	},
 
 	askBox: {

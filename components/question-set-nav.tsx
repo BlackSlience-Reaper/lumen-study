@@ -8,13 +8,18 @@ import type { SetMemberState } from "@/components/question-set";
 import { useQuestionDockStrings } from "@/components/i18n/question-dock";
 
 /** The set's header: "‹ 2 / 4 ›" and one dot per question (bright once it
- *  has an answer, faint when skipped). */
-export function QuestionSetNav({ index, states, onGo, disabled = false }: {
+ *  has an answer, faint when skipped). A mock quiz flags dots in the
+ *  warning color and puts its controls at the right (`trailing`). */
+export function QuestionSetNav({ index, states, onGo, disabled = false, flagged, trailing }: {
 	/** The shown question, 0-based. */
 	index: number;
 	states: readonly SetMemberState[];
 	onGo: (index: number) => void;
 	disabled?: boolean;
+	/** A mock quiz: which questions he flagged as unsure. */
+	flagged?: readonly boolean[];
+	/** A mock quiz: the flag, the clock and the hand-in. */
+	trailing?: ReactNode;
 }) {
 	const t = useQuestionDockStrings();
 	const total = states.length;
@@ -46,10 +51,11 @@ export function QuestionSetNav({ index, states, onGo, disabled = false }: {
 					<button
 						key={i}
 						type="button"
-						aria-label={t.setNav.dot(i + 1, t.setNav.state[state])}
+						aria-label={t.setNav.dot(i + 1, t.setNav.state[state]) + (flagged?.[i] ? ` · ${t.setNav.flagged}` : "")}
 						aria-current={i === index ? "step" : undefined}
 						data-testid="question-set-dot"
 						data-state={state}
+						data-flagged={flagged?.[i] || undefined}
 						disabled={disabled || i === index}
 						onClick={() => onGo(i)}
 						className={cn(
@@ -57,9 +63,11 @@ export function QuestionSetNav({ index, states, onGo, disabled = false }: {
 							state === "answered" || state === "locked" ? "bg-primary" : state === "skipped" ? "bg-muted-foreground/15" : "bg-muted-foreground/40",
 							i === index && "ring-2 ring-primary/30 ring-offset-1 ring-offset-background",
 						)}
+						style={flagged?.[i] ? { backgroundColor: "var(--lh-warning)" } : undefined}
 					/>
 				))}
 			</span>
+			{trailing}
 		</div>
 	);
 }

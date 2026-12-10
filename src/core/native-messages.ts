@@ -85,6 +85,7 @@ export interface LhMarkerMessage {
 		| "practice-thinking"
 		| "plugin-problem-submission"
 		| "practice-next"
+		| "mock-quiz"
 		| "problem-dismissed"
 		| "compaction"
 		| "side-question"
@@ -1133,7 +1134,7 @@ export function nativeInputCause(message: AgentMessage, history: readonly AgentM
 	if (message.role === "system" || message.role === "assistant") return "neutral";
 	if (message.role === "custom") {
 		if (["probe-handoff", "subagent-steer", "subagent-abort", "assistant-check"].includes(message.customType)) return "automatic";
-		if (["practice-thinking", "plugin-problem-submission", "practice-next"].includes(message.customType)) return "learner";
+		if (["practice-thinking", "plugin-problem-submission", "practice-next", "mock-quiz"].includes(message.customType)) return "learner";
 		return ["graph-context", "plan-block", "problem-dismissed", "compaction", "side-question", "side-question-told", "todo-reminder"].includes(message.customType) ? "neutral" : "unrecognizable";
 	}
 	if (message.role === "toolResult") {

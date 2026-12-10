@@ -245,7 +245,7 @@ function segment(message: LhMessage, checked: boolean, failed: ReadonlySet<strin
 	}
 	if (message.role === "custom") {
 		const marker = message as LhMarkerMessage;
-		if (marker.customType === "practice-thinking" || marker.customType === "plugin-problem-submission") {
+		if (marker.customType === "practice-thinking" || marker.customType === "plugin-problem-submission" || marker.customType === "mock-quiz") {
 			const text = textOf(marker.content).trim();
 			return text ? `[LEARNER] ${text}` : null;
 		}

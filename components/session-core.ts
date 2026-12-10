@@ -25,6 +25,7 @@ import {
 	measuredContextTokens,
 	newAnswerResult,
 	newNextMessage,
+	newMockQuizMessage,
 	newProblemDismissedMarker,
 	newThinkingMessage,
 	newUserMessage,
@@ -1045,6 +1046,9 @@ export class SessionModel {
 			// The move-on signal (owner round 16): the NEXT PROBLEM line
 			// renders the instant the chip/Enter fires.
 			optimistic.push({ ...newNextMessage(), id: localId() });
+		} else if (input.type === "mock-quiz") {
+			// The mock request's line (finals-week plan #13) renders at once.
+			optimistic.push({ ...newMockQuizMessage(input), id: localId() });
 		} else if (input.type === "answer") {
 			const tool = pendingCallTool(this.nativeHistory(), input.toolCallId) ?? "quiz";
 			const result = { ...newAnswerResult(input.toolCallId, tool, input.answer), id: localId() };
@@ -1281,10 +1285,13 @@ export class SessionModel {
 	 * user's choice; the next plain send is the wake. On failure the
 	 * durable record wins: the error surfaces, the record-changed sync
 	 * (or any later refetch) replaces the optimistic append with truth. */
-	async dismissQuestion(toolCallId: string, answer: QuestionAnswerData, questionKey?: string): Promise<void> {
-		if (!this.readyRef || pluginQuestionCallsOf(this.base).some(call => call.status === "answerable" || call.status === "unreadable")) return;
+	/** Resolves true once the dismissal is saved (a question set waits on
+	 *  it before the next step, so its closing continue never overtakes
+	 *  the skip); false when refused or failed. */
+	async dismissQuestion(toolCallId: string, answer: QuestionAnswerData, questionKey?: string): Promise<boolean> {
+		if (!this.readyRef || pluginQuestionCallsOf(this.base).some(call => call.status === "answerable" || call.status === "unreadable")) return false;
 		const subject = pendingQuestionOf(this.nativeHistory());
-		if (questionKey !== undefined && (subject?.key !== questionKey || subject.toolCallId !== toolCallId)) return;
+		if (questionKey !== undefined && (subject?.key !== questionKey || subject.toolCallId !== toolCallId)) return false;
 		const tool = pendingCallTool(this.nativeHistory(), toolCallId) ?? "quiz";
 		this.invalidateCanonicalReads();
 		this.mutate(() => {
@@ -1298,8 +1305,10 @@ export class SessionModel {
 			});
 			if (!res.ok) throw new Error(`The dismissal failed (${res.status}).`);
 			this.invalidateCanonicalReads();
+			return true;
 		} catch (err) {
 			this.setError((err as Error).message);
+			return false;
 		}
 	}
 

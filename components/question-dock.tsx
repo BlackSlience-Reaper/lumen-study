@@ -277,6 +277,9 @@ export interface QuestionSetStep {
 	waiting?: boolean;
 	/** Submit all is checking the set's numeric answers. */
 	checking?: boolean;
+	/** A mock quiz (finals-week plan #13): no hints and no check on Next;
+	 *  every answer waits for the hand-in. */
+	mock?: boolean;
 	/** He left without an answer to keep (an empty form, or a numeric
 	 *  answer or challenge left unchecked): only his draft is kept. */
 	onLeaveUnheld: () => void;
@@ -574,7 +577,7 @@ function QuestionDockForm({
 	// set's numeric answers together (owner, 2026-12-08). A challenge keeps
 	// its check on Next — a miss earns a hint and another try.
 	const ownMode = assistMode(toolName, input, phase);
-	const ladder = useAnswerAssist({ mode: setStep && ownMode === "grade" ? "none" : ownMode, assist: answerAssist, toolCallId, typed: qd.mode === "text" });
+	const ladder = useAnswerAssist({ mode: setStep && (ownMode === "grade" || setStep.mock) ? "none" : ownMode, assist: answerAssist, toolCallId, typed: qd.mode === "text" });
 	const checking = ladder.state.status === "checking";
 
 	// The selection state machine lives in question-core (pure, tested):

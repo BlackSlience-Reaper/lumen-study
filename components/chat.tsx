@@ -63,6 +63,7 @@ import { TodoPanel } from "@/components/todo-panel";
 import { latestTodo, type TodoItem } from "@/src/core";
 import { activeAutoMode, effectiveKindOf, effectiveKindOfMode } from "@/src/core";
 import { pacingApplies, type ChatPacing } from "@/src/core";
+import { mockQuizApplies, mockQuizFor, type MockQuizAnswerMeta } from "@/src/core";
 import { DictationBar, finishDictation, joinDictation, useDictation, type Dictation } from "@/components/dictation";
 import { useFieldCycle } from "@/components/field-cycle";
 import { useOptionalInteractionLayers } from "./interaction-layers";
@@ -93,7 +94,7 @@ import {
 	type LhMessage,
 	type ModelSlotName,
 } from "@/src/core";
-import { PlanBlock, PlanPopup } from "@/components/plan-block";
+import { latestTree, PlanBlock, PlanPopup } from "@/components/plan-block";
 import { PlanMarginalia, planExists, usePlanMarginHidden } from "@/components/plan-window";
 import { PlanApprovalCard } from "@/components/plan-approval-card";
 import { MermaidOverlay, SessionMermaidContext, type SessionImage } from "@/components/session-overlay";
@@ -132,6 +133,7 @@ import { revealCitationSource } from "@/components/citation-source";
 import { SideThreadBody, SideThreadPanel, SideThreadPopover } from "@/components/side-thread";
 import { SessionOutlineButton, SessionOutlineDrawer, revealOutlineTarget } from "@/components/session-outline";
 import { SessionPacingMenu } from "@/components/pacing-menu";
+import { MockQuizBar, MockQuizLauncher, MockQuizRequestLine, useMockQuizRun, usePracticeMockMistakes } from "@/components/mock-quiz";
 import { outlineKeyOfPart, sessionOutline, type OutlineSideEntry, type OutlineTarget } from "@/components/session-outline-model";
 import { FigureWindowContext, diagramLanguages, useFigureWindowState } from "@/components/figure-window-context";
 import { FigureWindow } from "@/components/figure-window";
@@ -699,6 +701,14 @@ export function Chat({
 	const questionSet = useQuestionSet(questionSetMembers);
 	const questionSetRef = useRef(questionSet);
 	questionSetRef.current = questionSet;
+	// A MOCK QUIZ (finals-week plan #13): the open set answers his mock
+	// request. It opens at once (no reveal), runs without hints or the ask
+	// box, against its clock, and is handed in as a whole.
+	const mockRequest = useMemo(() => questionSet.active && questionSet.setId ? mockQuizFor(nativeMessages, questionSet.setId) : null,
+		[questionSet.active, questionSet.setId, nativeMessages]);
+	const mockRun = useMockQuizRun(chatId, mockRequest);
+	const mockRunRef = useRef(mockRun);
+	mockRunRef.current = mockRun;
 	const pending = findPendingToolCall(messages, questionSet.shown ?? pendingQuestionOf(nativeMessages));
 	const malformedQuestions = malformedQuestionsOf(nativeMessages);
 	// The abort handler reads the pending question from a ref (the window
@@ -784,7 +794,7 @@ export function Chat({
 	// ends at the question call), so the session's current phase IS the
 	// question's phase.
 	// A set arrives behind one reveal when any of its questions needs one.
-	const requiresReveal = pendingPlugin ? pendingPlugin.variant === "teach" && pendingPlugin.input.type === "check" : pending !== null && (questionSet.active
+	const requiresReveal = pendingPlugin ? pendingPlugin.variant === "teach" && pendingPlugin.input.type === "check" : pending !== null && !mockRequest && (questionSet.active
 		? questionSetMembers.some((member) => questionNeedsReveal(member.tool, member.input, phaseAt3(messages)))
 		: questionNeedsReveal(pending.tool, pending.input, phaseAt3(messages)));
 
@@ -923,7 +933,7 @@ export function Chat({
 	 *  skipped (then it closes silently, like one discarded question). The
 	 *  set's numeric answers are checked first, all at once; when a send
 	 *  fails they stay held with their verdicts, never checked again. */
-	const sendQuestionSet = async (initial: ReadonlyMap<string, HeldAnswer>) => {
+	const sendQuestionSet = async (initial: ReadonlyMap<string, HeldAnswer>): Promise<boolean> => {
 		setSetSending(true);
 		try {
 			const set = questionSetRef.current;
@@ -938,20 +948,81 @@ export function Chat({
 			const { steps, continueAfter } = sendPlan(set.members, held);
 			for (const step of steps) {
 				if (step.held.kind === "skip") {
-					await dismissQuestion(step.member.toolCallId, step.held.answer, step.member.key);
+					// Awaited: the set's closing continue must never overtake
+					// a skip (the teacher would answer with it still open).
+					if (!(await dismissQuestion(step.member.toolCallId, step.held.answer, step.member.key))) {
+						for (const [key, entry] of checked) set.hold(key, entry);
+						return false;
+					}
 					continue;
 				}
 				markAnswerFresh(step.member.toolCallId);
 				if (!(await send(step.held.input, undefined, step.member.key))) {
 					for (const [key, entry] of checked) set.hold(key, entry);
-					return;
+					return false;
 				}
 			}
 			if (continueAfter) await send({ type: "continue" });
+			return true;
 		} finally {
 			setSetSending(false);
 		}
 	};
+	/** The mock's hand-in: every question goes, the unanswered ones as
+	 *  skips, each carrying the mock's facts (start, hand-in, limit, his
+	 *  flag) for the result card; then the set sends as any set does. */
+	const mockHandingIn = useRef(false);
+	const mockTimedOut = useRef(false);
+	const finishMock = (held: ReadonlyMap<string, HeldAnswer>) => {
+		const run = mockRunRef.current;
+		const set = questionSetRef.current;
+		if (!run || mockHandingIn.current) return;
+		mockHandingIn.current = true;
+		const startedAt = new Date(run.startedAt).toISOString();
+		const submittedAt = new Date().toISOString();
+		const all = new Map<string, HeldAnswer>();
+		for (const member of set.members) {
+			const mock: MockQuizAnswerMeta = {
+				startedAt, submittedAt,
+				...(run.request.minutes ? { minutes: run.request.minutes } : {}),
+				...(mockTimedOut.current ? { timedOut: true } : {}),
+				...(run.flagged.has(member.toolCallId) ? { flagged: true } : {}),
+			};
+			const entry = held.get(member.key);
+			if (entry?.kind === "answer") {
+				all.set(member.key, { ...entry, answer: { ...entry.answer, mock }, input: { ...entry.input, answer: { ...entry.input.answer, mock } } });
+			} else {
+				const question = (member.input as { question?: string } | null)?.question ?? "";
+				all.set(member.key, { kind: "skip", answer: { ...(entry?.answer ?? dismissedAnswer(toolQuestionKind(member.tool), question)), mock } });
+			}
+		}
+		void sendQuestionSet(all).then((sent) => {
+			if (sent) run.finish();
+		}).finally(() => { mockHandingIn.current = false; });
+	};
+	/** Hand in (his press, or the countdown): the shown question's form is
+	 *  held first, through the same leave path as the arrows. */
+	const handInMock = (timedOut: boolean) => {
+		const set = questionSetRef.current;
+		if (!mockRunRef.current || mockHandingIn.current) return;
+		mockTimedOut.current = timedOut;
+		if (setLeaveRef.current) {
+			set.aim.current = "submit";
+			setLeaveRef.current();
+		} else finishMock(set.held);
+	};
+	const handInMockRef = useRef(handInMock);
+	handInMockRef.current = handInMock;
+	const mockDeadline = mockRun?.deadline ?? null;
+	useEffect(() => {
+		// Only a countdown that runs out while the session is open hands in
+		// by itself; opened later, the clock shows the time is up.
+		if (mockDeadline === null) return;
+		const wait = mockDeadline - Date.now();
+		if (wait <= 0) return;
+		const timer = setTimeout(() => handInMockRef.current(true), wait);
+		return () => clearTimeout(timer);
+	}, [mockDeadline]);
 	/** After a hold: the aimed question, else the next, else (the last) the send. */
 	const advanceQuestionSet = (key: string, held: ReadonlyMap<string, HeldAnswer>) => {
 		const set = questionSetRef.current;
@@ -960,7 +1031,8 @@ export function Chat({
 		set.aim.current = null;
 		const target = aimed ?? (index < set.members.length - 1 ? index + 1 : "submit");
 		if (target === "submit") {
-			if (allReady(set.members, held)) void sendQuestionSet(held);
+			if (mockRunRef.current) finishMock(held);
+			else if (allReady(set.members, held)) void sendQuestionSet(held);
 			return;
 		}
 		set.go(target);
@@ -987,7 +1059,9 @@ export function Chat({
 	};
 	const questionSetStep: QuestionSetStep | undefined = questionSet.active && questionSet.shown ? {
 		last: questionSet.shownIndex === questionSet.members.length - 1,
-		othersReady: setOthersReady(questionSet.members, questionSet.held, questionSet.shown.key),
+		// A mock hands in whatever is answered: the rest go as unanswered.
+		othersReady: mockRun ? true : setOthersReady(questionSet.members, questionSet.held, questionSet.shown.key),
+		mock: !!mockRun,
 		waiting: setCheckWaits(questionSet.members, questionSet.held, currentPhase),
 		checking: setChecking,
 		onLeaveUnheld: () => {
@@ -996,6 +1070,13 @@ export function Chat({
 			set.release(set.shown.key);
 			const aimed = set.aim.current;
 			set.aim.current = null;
+			if (aimed === "submit" && mockRunRef.current) {
+				const held = new Map(set.held);
+				const shown = held.get(set.shown.key);
+				if (shown && !(shown.kind === "answer" && shown.locked)) held.delete(set.shown.key);
+				finishMock(held);
+				return;
+			}
 			const target = aimed ?? (set.shownIndex < set.members.length - 1 ? set.shownIndex + 1 : null);
 			if (typeof target === "number") set.go(target);
 		},
@@ -1021,10 +1102,27 @@ export function Chat({
 			card: shownHeld.kind === "answer" ? <AnsweredCard answer={shownHeld.answer} input={questionSet.shown.input} toolCallId={questionSet.shown.toolCallId} /> : undefined,
 			onPrimary: () => {
 				const set = questionSetRef.current;
-				if (questionSetStep.last) { if (allReady(set.members, set.held) && !setCheckWaits(set.members, set.held, currentPhase)) void sendQuestionSet(set.held); }
+				if (questionSetStep.last) {
+					if (mockRunRef.current) finishMock(set.held);
+					else if (allReady(set.members, set.held) && !setCheckWaits(set.members, set.held, currentPhase)) void sendQuestionSet(set.held);
+				}
 				else set.go(set.shownIndex + 1);
 			},
 			onUnskip: () => { if (questionSet.shown) questionSet.release(questionSet.shown.key); },
+		} : undefined,
+		mock: mockRun ? {
+			flagged: questionSet.members.map((member) => mockRun.flagged.has(member.toolCallId)),
+			bar: (
+				<MockQuizBar
+					flagged={mockRun.flagged.has(questionSet.shown.toolCallId)}
+					onToggleFlag={() => { const shown = questionSetRef.current.shown; if (shown) mockRun.toggleFlag(shown.toolCallId); }}
+					startedAt={mockRun.startedAt}
+					deadline={mockRun.deadline}
+					unanswered={questionSet.members.filter((member) => member.key !== questionSet.shown!.key && questionSet.held.get(member.key)?.kind !== "answer").length}
+					onHandIn={() => handInMock(false)}
+					disabled={setSending}
+				/>
+			),
 		} : undefined,
 	} : undefined;
 	const thinkingTarget = (): Extract<PluginSubmissionTarget, { type: "thinking" }> | undefined => {
@@ -1804,6 +1902,10 @@ export function Chat({
 		return () => observer.disconnect();
 	}, []);
 	const narrowSession = sessionWidth !== null && sessionWidth < 960;
+	// A mock quiz's result card names its weak points by plan node.
+	const planNodeTitles = useMemo(() => new Map((latestTree(messages)?.nodes ?? []).map((node) => [node.id, node.title] as const)), [messages]);
+	const planNodeTitle = useCallback((id: string) => planNodeTitles.get(id), [planNodeTitles]);
+	const practiceMockMistakes = usePracticeMockMistakes(chatId, projectId);
 	const [outlineOpen, setOutlineOpen] = useState(false);
 	const toggleOutline = useCallback(() => setOutlineOpen((open) => !open), []);
 	useEffect(() => { setOutlineOpen(false); }, [chatId]);
@@ -2586,6 +2688,8 @@ ${draft}` : item.text);
 											}
 											case "data-practice-thinking":
 												return <ThinkingCard key={pi} data={part.data as PracticeThinkingData} />;
+											case "data-mock-quiz":
+												return <MockQuizRequestLine key={pi} data={part.data} />;
 											case "data-practice-next":
 												// The learner's move-on signal (owner round 16): a compact
 												// centered mono-caps line — chrome, the dismissal register.
@@ -2744,7 +2848,7 @@ ${draft}` : item.text);
 															// A set posed together shows as one card where its
 															// first answered question is (owner, 2026-12-08).
 															const answeredSet = answeredQuestionSet(m.parts, part);
-															if (answeredSet) return answeredSet.first ? <AnsweredQuestionSet key={pi} members={answeredSet.members} /> : null;
+															if (answeredSet) return answeredSet.first ? <AnsweredQuestionSet key={pi} members={answeredSet.members} nodeTitle={planNodeTitle} onPracticeMistakes={practiceMockMistakes} /> : null;
 															return (
 																<div key={pi} data-outline-key={outlineKeyOfPart(part)}>
 																	<AnsweredCard answer={part.output as QuestionAnswerData} input={part.input} toolCallId={part.toolCallId} sourceMessageId={part.sourceMessageId} />
@@ -2864,7 +2968,7 @@ ${draft}` : item.text);
 					questionResetToken={questionResetToken}
 					onSaveQuestionDraft={(form) => { if (pending) saveQuestionDraft(pending.key, { form }); }}
 					workingRef={workingRef}
-					ask={asksHere && pending ? {
+					ask={asksHere && pending && !mockRun ? {
 						value: askSeed.questionId === pending.key ? askSeed.value : draftAsk, revision: askSeed.revision, focusToken: askSeed.focusToken,
 						onChange: setAskText, images: askImages, onPasteImages: addAskImages, onRemoveImage: removeAskImage, assist, canHint, settled: posingSaved,
 						askDisabledReason, onAsk: () => { void askTeacher(); }, onHint: hintNow, onRetryHint: retryHint, contextRef: askContextRef,
@@ -2881,7 +2985,15 @@ ${draft}` : item.text);
 					onSubmitThinking={submitThinking}
 					chatId={chatId}
 					onModelChange={recordSelectedModel}
-					statsTrailing={pacingApplies(sessionKind) ? <SessionPacingMenu chatId={chatId} initialPacing={initialPacing} /> : undefined}
+					statsTrailing={pacingApplies(sessionKind) || mockQuizApplies(sessionKind) ? <>
+						{mockQuizApplies(sessionKind) && (
+							<MockQuizLauncher
+								disabled={busy || compacting || !!pending || pluginOwnsDock || !!activeProblem || intakeLockView.locked || submissionRunner.occupied}
+								onStart={(request) => { void send({ type: "mock-quiz", ...request }); }}
+							/>
+						)}
+						{pacingApplies(sessionKind) && <SessionPacingMenu chatId={chatId} initialPacing={initialPacing} />}
+					</> : undefined}
 					plan={hasPlan ? <PlanMarginalia messages={messages} /> : undefined}
 					onOpenPlan={() => setPlanOpen(true)}
 					requiresReveal={requiresReveal}
@@ -3302,6 +3414,8 @@ interface DockQuestionSet {
 	step: QuestionSetStep;
 	/** The shown question is locked (checked) or skipped: no form. */
 	held?: { state: "locked" | "skipped"; card?: React.ReactNode; onPrimary: () => void; onUnskip: () => void };
+	/** A mock quiz (finals-week plan #13): the flagged dots and its controls. */
+	mock?: { flagged: readonly boolean[]; bar: React.ReactNode };
 }
 
 /** Host-only composition/test seam; never part of the plugin SDK. */
@@ -4036,7 +4150,7 @@ export function DockOverlay({
 									</p>
 								)}
 								{questionSet && expanded && (
-									<QuestionSetNav index={questionSet.index} states={questionSet.states} onGo={questionSet.onGo} disabled={questionSet.sending} />
+									<QuestionSetNav index={questionSet.index} states={questionSet.states} onGo={questionSet.onGo} disabled={questionSet.sending} flagged={questionSet.mock?.flagged} trailing={questionSet.mock?.bar} />
 								)}
 								{questionSet?.held ? (expanded && (
 									<QuestionSetHeldView

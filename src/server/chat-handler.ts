@@ -1009,7 +1009,7 @@ export async function handleChatInput(
 		// A teaching-assistant note that never reached the transcript (a
 		// restart, a refused wake) rejoins the queue and rides this run; so
 		// do the notes waiting for the learner's next turn, when he started it.
-		restoreAssistantRepairs(chatId, freshSubmission || input.type === "next");
+		restoreAssistantRepairs(chatId, freshSubmission || input.type === "next" || input.type === "mock-quiz");
 		registerLiveAgent(chatId, constructed, input.type !== "steers" && input.type !== "continue",
 			input.type === "steers" ? new Set(appends.map((message) => message.id)) : undefined);
 		// Send now (2026-12-05): the learner sent one queued message ahead of
