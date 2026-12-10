@@ -97,6 +97,10 @@ async function freePort() {
 function seedData() {
 	const data = path.join(home, "data");
 	fs.cpSync(path.join(root, "tests/fixtures/golden-data"), data, { recursive: true });
+	// The fixture's models are chosen, but without a provider key the setup
+	// lock covers every page and takes the clicks below. A placeholder key for
+	// the fixture's provider clears it; nothing here calls a model.
+	fs.writeFileSync(path.join(home, "auth.json"), `${JSON.stringify({ OPENROUTER_API_KEY: "smoke-placeholder-key" })}\n`, { mode: 0o600 });
 	// The hard-titles chat: the fixture teaching chat with every plan title
 	// swapped (same ids, same edges — the real 14-node shape).
 	const chat = JSON.parse(fs.readFileSync(path.join(data, "chats", `${FIXTURE_CHAT}.json`), "utf8"));
@@ -404,7 +408,14 @@ async function shoot(page, selector, file) {
 async function openChat(page, origin, id, font) {
 	await page.goto(`${origin}/chat/${id}`, { waitUntil: "load", timeout: 120_000 });
 	try {
-		await page.waitForSelector('[data-testid=plan-block-full] svg[aria-label="Plan diagram"]', { timeout: 60_000 });
+		// The transcript's plan diagram sits in a tool-run group ("planned…"),
+		// and groups start collapsed: open them until the diagram mounts. A
+		// click before hydration does nothing, so keep polling.
+		await page.waitForFunction(() => {
+			if (document.querySelector('[data-testid=plan-block-full] svg[aria-label="Plan diagram"]')) return true;
+			for (const trigger of document.querySelectorAll("[data-testid=tool-run-group] > button[aria-expanded=false]")) trigger.click();
+			return false;
+		}, { timeout: 60_000, polling: 250 });
 	} catch (error) {
 		// The plan never mounted: say what the page showed instead, so a CI
 		// failure can be read without a rerun.
