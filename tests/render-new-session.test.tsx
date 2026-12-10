@@ -270,4 +270,22 @@ describe("the practice draft (?mode=practice, 2026-10-04)", () => {
 		await startDraftSession("orbital mechanics", f);
 		assert.deepEqual(body, { title: "orbital mechanics" });
 	});
+
+	it("exam-cram pacing rides the create on teach and practice, never on ask (finals-week plan #13)", async () => {
+		const bodies: Record<string, unknown>[] = [];
+		const f = (async (_url: string, init?: RequestInit) => {
+			bodies.push(JSON.parse(String(init?.body)));
+			return new Response(JSON.stringify({ id: `c${bodies.length + 20}` }), { status: 201 });
+		}) as unknown as typeof fetch;
+		await startDraftSession("op-amps", f, undefined, undefined, undefined, undefined, undefined, [], "cram");
+		await startDraftSession("op-amps", f, "practice", [], undefined, undefined, undefined, [], "cram");
+		await startDraftSession("op-amps", f, "ask", undefined, undefined, undefined, undefined, [], "cram");
+		await startDraftSession("op-amps", f, undefined, undefined, undefined, undefined, undefined, [], "deep");
+		assert.deepEqual(bodies, [
+			{ title: "op-amps", pacing: "cram" },
+			{ title: "op-amps", kind: "practice", pacing: "cram" },
+			{ title: "op-amps", kind: "ask" },
+			{ title: "op-amps" },
+		]);
+	});
 });

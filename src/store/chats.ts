@@ -13,7 +13,7 @@ import { createHash } from "node:crypto";
 import { PATHS } from "../../config.ts";
 import { emit } from "../core/events.ts";
 import type { ChatStore } from "../core/ports.ts";
-import type { AssistantCheck, ChatFlow, ChatRecord, ChatSettings, ChatSummary, ChatTitleSource, ExtractionRunUsage, ImageSnapshot, MemorySnapshot, PlanTree, ProjectInstructionsSnapshot, QuestionAssistEntry, SideChatThread, TurnUsage } from "../core/contracts.ts";
+import type { AssistantCheck, ChatFlow, ChatPacing, ChatRecord, ChatSettings, ChatSummary, ChatTitleSource, ExtractionRunUsage, ImageSnapshot, MemorySnapshot, PlanTree, ProjectInstructionsSnapshot, QuestionAssistEntry, SideChatThread, TurnUsage } from "../core/contracts.ts";
 import type { QuestionAttachmentRecords } from "../core/question-attachments.ts";
 import { CURRENT_CHAT_VERSION, projectIdOf } from "../core/contracts.ts";
 import { canonicalModelRef } from "../core/contracts/claude-code.ts";
@@ -300,6 +300,17 @@ function renameChat(id: string, title: string): ChatRecord {
 	return record;
 }
 
+function setChatPacing(id: string, pacing: ChatPacing): ChatRecord | null {
+	const record = getChat(id);
+	if (!record) return null;
+	if ((record.pacing ?? "deep") === pacing) return record;
+	if (pacing === "cram") record.pacing = "cram";
+	else delete record.pacing;
+	writeChat(record);
+	emit("chats-changed", {});
+	return record;
+}
+
 function setChatArchived(id: string, archived: boolean): ChatRecord | null {
 	const record = getChat(id);
 	if (!record) return null;
@@ -418,6 +429,7 @@ export const chatStore: ChatStore = {
 	moveChat,
 	renameChat,
 	setChatArchived,
+	setChatPacing,
 	setGeneratedTitle,
 	deleteChat,
 	appendTurnUsage,

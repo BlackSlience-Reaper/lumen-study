@@ -53,6 +53,7 @@ import { CLAUDE_CODE_PROVIDER } from "../core/contracts/claude-code.ts";
 import type { ChatRecord } from "../core/contracts/chat.ts";
 import { projectIdOf } from "../core/contracts/projects.ts";
 import { composeSessionContext, projectContextOf } from "../core/projects.ts";
+import { pacingContextOf } from "../core/pacing.ts";
 import { sessionProject } from "../agent/tools/memory.ts";
 import type { TutorToolContext } from "../agent/tools/tutor.ts";
 import type { AskToolContext } from "../agent/tools/ask.ts";
@@ -278,7 +279,7 @@ export function backgroundCompactionDeps(chatId: string, thresholdCap?: number):
 		includeReasoning: fresh.compaction.includeReasoning,
 		thresholdTokens: thresholdCap === undefined ? threshold : Math.min(threshold, thresholdCap),
 		systemPromptTokens: Math.ceil((composeInstructions(promptKindOf(freshRecord.kind)).length
-			+ (composeSessionContext(fresh.memory.enabled ? freshRecord.memorySnapshot?.text : undefined, projectContextOf(freshRecord))?.length ?? 0)) / 4),
+			+ (composeSessionContext(fresh.memory.enabled ? freshRecord.memorySnapshot?.text : undefined, projectContextOf(freshRecord), pacingContextOf(freshRecord))?.length ?? 0)) / 4),
 	};
 }
 
@@ -440,7 +441,7 @@ export async function handleChatInput(
 	// whatever the memory switch says. Without them the context is exactly
 	// the memory text, as before projects. The session's own project's graph
 	// serves every graph read and write of this turn.
-	const sessionContext = composeSessionContext(memoryContext, projectContextOf(record));
+	const sessionContext = composeSessionContext(memoryContext, projectContextOf(record), pacingContextOf(record));
 	const sessionProjectId = projectIdOf(record);
 	const sessionGraph = graphStoreFor(sessionProjectId);
 	const conversation = resolveConversationSpec(record.settings, effective.models.strong);

@@ -4,6 +4,8 @@ import { test } from "node:test";
 import { createRoot } from "react-dom/client";
 import { parseHTML } from "linkedom";
 import { ModeMenu, MENU_MODES } from "../components/mode-menu.tsx";
+import { PacingMenu } from "../components/pacing-menu.tsx";
+import type { ChatPacing } from "../src/core/contracts.ts";
 import { modeStrings } from "../components/i18n/modes.ts";
 import { InteractionLayersProvider } from "../components/interaction-layers.tsx";
 import { draftGreeting } from "../components/new-session.tsx";
@@ -40,6 +42,30 @@ test("the mode menu offers the four modes, ticks the current one, and switches",
 		assert.deepEqual(changes, ["practice"]);
 		assert.equal(document.querySelector('[data-testid="home-mode-menu"]'), null, "picking closes it");
 	} finally { await act(async () => root.unmount()); host.remove(); }
+});
+
+// Finals-week plan #13: the pacing menu beside the mode (Deep / Exam cram).
+test("the pacing menu offers deep and cram, ticks the current one, and switches", async () => {
+	const host = document.createElement("div"); document.body.append(host);
+	const root = createRoot(host);
+	const changes: ChatPacing[] = [];
+	try {
+		await act(async () => root.render(<InteractionLayersProvider><PacingMenu pacing="deep" onChange={(p) => changes.push(p)} testid="home-pacing" size="xs" /></InteractionLayersProvider>));
+		const trigger = document.querySelector<HTMLButtonElement>('[data-testid="home-pacing"]')!;
+		assert.match(trigger.textContent!, /Deep/);
+		assert.equal(trigger.dataset.pacing, "deep");
+		await act(async () => trigger.click());
+		assert.ok(document.querySelector('[data-testid="home-pacing-menu"]'), "the menu opens");
+		assert.equal(document.querySelector('[data-testid="home-pacing-deep"]')!.getAttribute("aria-checked"), "true");
+		await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="home-pacing-deep"]')!.click());
+		assert.deepEqual(changes, [], "picking the current pace changes nothing");
+		await act(async () => trigger.click());
+		await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="home-pacing-cram"]')!.click());
+		assert.deepEqual(changes, ["cram"]);
+		assert.equal(document.querySelector('[data-testid="home-pacing-menu"]'), null, "picking closes it");
+	} finally { await act(async () => root.unmount()); host.remove(); }
+	assert.equal(modeStrings("zh").pacing.label.cram, "考前速通");
+	assert.equal(modeStrings("zh").pacing.label.deep, "深度理解");
 });
 
 test("mode text in both languages; the draft greeting keeps its English default", () => {

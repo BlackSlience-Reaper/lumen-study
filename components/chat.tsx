@@ -62,6 +62,7 @@ import { QueuedSteersBody, type QueuedSteerLine } from "@/components/queued-stee
 import { TodoPanel } from "@/components/todo-panel";
 import { latestTodo, type TodoItem } from "@/src/core";
 import { activeAutoMode, effectiveKindOf, effectiveKindOfMode } from "@/src/core";
+import { pacingApplies, type ChatPacing } from "@/src/core";
 import { DictationBar, finishDictation, joinDictation, useDictation, type Dictation } from "@/components/dictation";
 import { useFieldCycle } from "@/components/field-cycle";
 import { useOptionalInteractionLayers } from "./interaction-layers";
@@ -130,6 +131,7 @@ import { CitationCommentPopover } from "@/components/citation-comment-popover";
 import { revealCitationSource } from "@/components/citation-source";
 import { SideThreadBody, SideThreadPanel, SideThreadPopover } from "@/components/side-thread";
 import { SessionOutlineButton, SessionOutlineDrawer, revealOutlineTarget } from "@/components/session-outline";
+import { SessionPacingMenu } from "@/components/pacing-menu";
 import { outlineKeyOfPart, sessionOutline, type OutlineSideEntry, type OutlineTarget } from "@/components/session-outline-model";
 import { FigureWindowContext, diagramLanguages, useFigureWindowState } from "@/components/figure-window-context";
 import { FigureWindow } from "@/components/figure-window";
@@ -341,8 +343,12 @@ export function Chat({
 	projectId,
 	intakeLock,
 	compactionThresholdTokens,
+	pacing: initialPacing = "deep",
 }: {
 	chatId: string;
+	/** The session's pacing at load (finals-week plan #13): the stats row's
+	 *  pacing menu, on the kinds that take one. */
+	pacing?: ChatPacing;
 	/** Settings → Tutor's compaction threshold, for the stats row's
 	 *  near-compaction reminder (finals-week plan #10). */
 	compactionThresholdTokens?: number;
@@ -2875,6 +2881,7 @@ ${draft}` : item.text);
 					onSubmitThinking={submitThinking}
 					chatId={chatId}
 					onModelChange={recordSelectedModel}
+					statsTrailing={pacingApplies(sessionKind) ? <SessionPacingMenu chatId={chatId} initialPacing={initialPacing} /> : undefined}
 					plan={hasPlan ? <PlanMarginalia messages={messages} /> : undefined}
 					onOpenPlan={() => setPlanOpen(true)}
 					requiresReveal={requiresReveal}
@@ -3325,6 +3332,7 @@ export function DockOverlay({
 	onSubmitAnswer,
 	chatId,
 	onModelChange,
+	statsTrailing,
 	onReserve,
 	plan,
 	onOpenPlan,
@@ -3404,6 +3412,8 @@ export function DockOverlay({
 	/** The model control's pass-through (the stats bar hosts it). */
 	chatId: string;
 	onModelChange: (model: string | undefined) => void;
+	/** Right of the model control in the stats row: the pacing menu. */
+	statsTrailing?: React.ReactNode;
 	/** Reports the dock's settled height (block + gradient) — ChatView's
 	 *  dockReserve state feeds the transcript's spacer from it. */
 	onReserve: (h: number) => void;
@@ -4129,6 +4139,7 @@ export function DockOverlay({
 						dictationSlot={dictationSlot}
 						chatId={chatId}
 						onModelChange={onModelChange}
+						trailingSlot={statsTrailing}
 					/>
 					{/* The scroll-down disc (moved here from the Conversation,
 					    owner refinement round 2026-09-24): anchored to the BLOCK's

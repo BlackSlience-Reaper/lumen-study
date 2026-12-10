@@ -2,6 +2,7 @@
 
 import { DEFAULT_SESSION_MODE, type SessionMode } from "@/components/session-modes";
 import { ModeMenu } from "@/components/mode-menu";
+import { PacingMenu } from "@/components/pacing-menu";
 import { modeStrings, useModeStrings } from "@/components/i18n/modes";
 import { useHomeStrings } from "@/components/i18n/home";
 import { useAppLocale } from "@/components/app-locale";
@@ -31,7 +32,7 @@ import type { ImageContent } from "@earendil-works/pi-ai";
 import { useProject } from "@/components/project-context";
 import { ComposerLock, SetupLock, useIntakeLock, useQuickCheck } from "@/components/intake-lock";
 import { projectFetch } from "@/components/project-fetch";
-import type { AppLanguage, ChatSettings, GraphSnapshot, IntakeLockState } from "@/src/core";
+import type { AppLanguage, ChatPacing, ChatSettings, GraphSnapshot, IntakeLockState } from "@/src/core";
 
 /** The draft's pick set (owner round 10): the SAME shape the home pick
  *  bar lifts — resolved nodes as the learner SAW them at pick time. */
@@ -73,6 +74,7 @@ export async function startDraftSession(
 	settingsIdentity?: string,
 	projectId?: string,
 	images: readonly DraftImage[] = [],
+	pacing: ChatPacing = "deep",
 ): Promise<string | null> {
 	const t = text.trim();
 	if (!t && images.length === 0) return null;
@@ -81,11 +83,13 @@ export async function startDraftSession(
 	// same contract as the home screen's practice send (the marker with
 	// [id] name: statement lines, target validation's truth set).
 	const project = projectId === undefined ? {} : { projectId };
+	// Exam cram rides the create only when chosen, on a kind that takes a pace.
+	const pace = pacing === "cram" && mode !== "intake" && mode !== "ask" ? { pacing: "cram" as const } : {};
 	return starter.start(
 		mode === "practice"
-			? { title: t, ...project, kind: "practice", ...(picks && picks.length > 0 ? { graphContext: { propositions: picks } } : {}) }
-			: mode === "auto" ? { title: t, ...project, kind: mode, ...(picks && picks.length > 0 ? { graphContext: { propositions: picks } } : {}) }
-				: mode === "intake" || mode === "ask" ? { title: t, ...project, kind: mode } : { title: t, ...project },
+			? { title: t, ...project, kind: "practice", ...(picks && picks.length > 0 ? { graphContext: { propositions: picks } } : {}), ...pace }
+			: mode === "auto" ? { title: t, ...project, kind: mode, ...(picks && picks.length > 0 ? { graphContext: { propositions: picks } } : {}), ...pace }
+				: mode === "intake" || mode === "ask" ? { title: t, ...project, kind: mode } : { title: t, ...project, ...pace },
 		fetchLike,
 		settingsIdentity,
 		images,
@@ -106,6 +110,8 @@ export function DraftShell({
 	setupCta,
 	mode = DEFAULT_SESSION_MODE,
 	onModeChange,
+	pacing = "deep",
+	onPacingChange,
 	profileName,
 	picks = [],
 	onOpenPicker,
@@ -132,6 +138,10 @@ export function DraftShell({
 	mode?: SessionMode;
 	/** The Teach / Practice menu's switch; absent hides the menu. */
 	onModeChange?: (mode: SessionMode) => void;
+	/** The pacing menu (finals-week plan #13); absent hides it. Shown for
+	 *  the modes that take a pace (not ask). */
+	pacing?: ChatPacing;
+	onPacingChange?: (pacing: ChatPacing) => void;
 	/** The learner's display name (settings profile.name) for the greeting. */
 	profileName?: string;
 	/** The first-run CTA (fix wave chunk B): the same "Set up your models"
@@ -277,6 +287,7 @@ export function DraftShell({
 										<ProjectSwitcher variant="inline" />
 										<div className="flex shrink-0 items-center gap-1">
 											<ModelControl plain />
+											{onPacingChange && mode !== "intake" && mode !== "ask" && <PacingMenu pacing={pacing} onChange={onPacingChange} testid="draft-pacing" />}
 											{onModeChange && mode !== "intake" && <ModeMenu mode={mode} onChange={onModeChange} />}
 										</div>
 									</div>
@@ -318,6 +329,7 @@ export function NewSession({ initialConfigured, mode: initialMode = DEFAULT_SESS
 	// another ?mode= (the sidebar, a shortcut) wins.
 	const [mode, setMode] = useState<SessionMode>(initialMode);
 	useEffect(() => { setMode(initialMode); }, [initialMode]);
+	const [pacing, setPacing] = useState<ChatPacing>("deep");
 	const changeMode = useCallback((next: SessionMode) => {
 		setMode(next);
 		window.history.replaceState(null, "", next === DEFAULT_SESSION_MODE ? "/chat/new" : `/chat/new?mode=${next}`);
@@ -425,7 +437,7 @@ export function NewSession({ initialConfigured, mode: initialMode = DEFAULT_SESS
 		setBusy(true);
 		setStartError(false);
 		void startDraftSession(draft, fetch, mode === "teach" ? undefined : mode, mode === "practice" || mode === "auto" ? picksRef.current : undefined,
-			starterRef.current, JSON.stringify(catalog?.slots.strong), projectId, images)
+			starterRef.current, JSON.stringify(catalog?.slots.strong), projectId, images, pacing)
 			.then((target) => {
 				if (target) router.push(target);
 				else { startingRef.current = false; setBusy(false); }
@@ -450,6 +462,8 @@ export function NewSession({ initialConfigured, mode: initialMode = DEFAULT_SESS
 				onRemoveImage={draftImages.remove}
 				mode={mode}
 				onModeChange={changeMode}
+				pacing={pacing}
+				onPacingChange={setPacing}
 				profileName={profileName}
 				lock={<SetupLock initialConfigured={initialConfigured} onOpenSetup={() => setSetupOpen(true)} />}
 				composerLock={{ locked: quickCheck.composerLocked, onVerify: openCheck }}

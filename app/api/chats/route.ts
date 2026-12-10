@@ -1,4 +1,4 @@
-import { chainsForSelection, formatChainLine } from "@/src/core";
+import { chainsForSelection, formatChainLine, pacingApplies } from "@/src/core";
 import { newGraphContextMessage, projectIdOf, type GraphContextPick } from "@/src/core";
 import { compactionInFlight, createChat, graphStoreFor, intakeRequired, intakeRequiredResponse, isTurnRunning, listChats, projectFromQuery, projectInstructionsFor, projectMemorySnapshot, readSettingsRecord, resolveProjectId, startIdleTidyCatchUp, stores, titleFromPrompt } from "@/src/server";
 import type { ChatListItem } from "@/src/core";
@@ -26,7 +26,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(req: Request) {
-	const body = (await req.json().catch(() => ({}))) as { title?: unknown; kind?: unknown; flow?: unknown; graphContext?: unknown; projectId?: unknown };
+	const body = (await req.json().catch(() => ({}))) as { title?: unknown; kind?: unknown; flow?: unknown; graphContext?: unknown; projectId?: unknown; pacing?: unknown };
 	// The session's project (absent: the current project) — stamped on the
 	// record for life; everything inside the session follows it.
 	const resolved = resolveProjectId(body.projectId);
@@ -48,6 +48,9 @@ export async function POST(req: Request) {
 	// ask_profile_step and that stays out of the sidebar.
 	const flow = kind === "intake" && body.flow === "verify" ? "verify" as const : undefined;
 	const chat = createChat(titleFromPrompt(title || "Untitled session"), kind, projectId, flow);
+	// EXAM-CRAM PACING (finals-week plan #13): chosen beside the mode on the
+	// composer; only "cram" is stamped, and only on a kind that takes a pace.
+	if (body.pacing === "cram" && pacingApplies(kind)) stores.chatStore.setChatPacing(chat.id, "cram");
 	// PER-SESSION MODELS (owner, 2026-09-28): a session owns its model +
 	// thinking level from birth — stamped verbatim from the STRONG slot,
 	// the new-session default. From here the strong slot never reaches

@@ -13,6 +13,7 @@
 - [ChatFlow](#chatflow) — supporting declaration
 - [ChatKind](#chatkind) — supporting declaration
 - [ChatListItem](#chatlistitem)
+- [ChatPacing](#chatpacing) — supporting declaration
 - [ChatRecord](#chatrecord)
 - [ChatSettings](#chatsettings) — supporting declaration
 - [ChatSummary](#chatsummary) — supporting declaration
@@ -724,6 +725,17 @@ Supplied by the live compaction registry, not by saved compaction markers.
 compacting: boolean;
 ```
 
+## ChatPacing
+
+Supporting declaration used by a public type. This is not an additional runtime API or SDK helper.
+
+How fast a session moves (core/pacing.ts, finals-week plan #13): deep
+understanding (the default) or exam cram.
+
+```ts
+export type ChatPacing = "deep" | "cram";
+```
+
 ## ChatRecord
 
 Public SDK type, exported as `ChatRecord`. Import with `import type`; the SDK has no runtime exports.
@@ -742,6 +754,7 @@ export interface ChatRecord {
     messages: LhMessage[];
     imageSnapshots?: Record<string, ImageSnapshot>;
     kind?: ChatKind;
+    pacing?: ChatPacing;
     tree?: PlanTree;
     turns?: TurnUsage[];
     extractions?: ExtractionRunUsage[];
@@ -759,7 +772,7 @@ export interface ChatRecord {
 }
 ```
 
-**Related types:** [AssistantCheck](contracts-chat.md#assistantcheck), [ChatFlow](contracts-chat.md#chatflow), [ChatKind](contracts-chat.md#chatkind), [ChatSettings](contracts-chat.md#chatsettings), [ChatTitleSource](contracts-chat.md#chattitlesource), [ExtractionRunUsage](contracts-chat.md#extractionrunusage), [ImageSnapshot](contracts-chat.md#imagesnapshot), [LhMessage](native-messages.md#lhmessage), [MemorySnapshot](contracts-chat.md#memorysnapshot), [PlanTree](contracts-plan.md#plantree), [ProjectInstructionsSnapshot](contracts-projects.md#projectinstructionssnapshot), [QuestionAssistEntry](contracts-chat.md#questionassistentry), [QuestionAttachmentRecords](question-attachments.md#questionattachmentrecords), [SideChatThread](contracts-chat.md#sidechatthread), [TurnUsage](contracts-chat.md#turnusage).
+**Related types:** [AssistantCheck](contracts-chat.md#assistantcheck), [ChatFlow](contracts-chat.md#chatflow), [ChatKind](contracts-chat.md#chatkind), [ChatPacing](contracts-chat.md#chatpacing), [ChatSettings](contracts-chat.md#chatsettings), [ChatTitleSource](contracts-chat.md#chattitlesource), [ExtractionRunUsage](contracts-chat.md#extractionrunusage), [ImageSnapshot](contracts-chat.md#imagesnapshot), [LhMessage](native-messages.md#lhmessage), [MemorySnapshot](contracts-chat.md#memorysnapshot), [PlanTree](contracts-plan.md#plantree), [ProjectInstructionsSnapshot](contracts-projects.md#projectinstructionssnapshot), [QuestionAssistEntry](contracts-chat.md#questionassistentry), [QuestionAttachmentRecords](question-attachments.md#questionattachmentrecords), [SideChatThread](contracts-chat.md#sidechatthread), [TurnUsage](contracts-chat.md#turnusage).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -771,6 +784,7 @@ export interface ChatRecord {
 - [messages](#chatrecord-messages)
 - [imageSnapshots](#chatrecord-imagesnapshots)
 - [kind](#chatrecord-kind)
+- [pacing](#chatrecord-pacing)
 - [tree](#chatrecord-tree)
 - [turns](#chatrecord-turns)
 - [extractions](#chatrecord-extractions)
@@ -838,6 +852,15 @@ The session's kind; an absent field reads as teach.
 
 ```ts
 kind?: ChatKind;
+```
+
+### ChatRecord pacing
+
+Exam-cram pacing (core/pacing.ts); absent means deep. Only "cram" is
+ever written.
+
+```ts
+pacing?: ChatPacing;
 ```
 
 ### ChatRecord tree

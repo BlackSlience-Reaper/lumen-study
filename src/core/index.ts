@@ -118,6 +118,9 @@ export * from "./auth-keys.ts";
 export * from "./keyboard.ts";
 export * from "./plugin-shortcuts.ts";
 export * from "./coverage.ts";
+// pacing.ts (finals-week plan #13): deep vs exam-cram pacing and the cram
+// block it adds to the system prompt. Pure.
+export * from "./pacing.ts";
 // mistakes.ts (finals-week plan #6): the mistakes book read out of the
 // transcripts, its order and filters. Pure, browser-safe.
 export * from "./mistakes.ts";

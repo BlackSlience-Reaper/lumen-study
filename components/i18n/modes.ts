@@ -5,7 +5,7 @@
  * (components/app-locale.tsx).
  */
 
-import type { AppLanguage } from "@/src/core";
+import type { AppLanguage, ChatPacing } from "@/src/core";
 import { useAppLocale } from "@/components/app-locale";
 import type { SessionMode } from "@/components/session-modes";
 
@@ -15,6 +15,13 @@ interface ModeStrings {
 	placeholder: Record<SessionMode, string>;
 	greeting: (mode: SessionMode, name?: string) => string;
 	menuLabel: string;
+	/** The pacing menu beside the mode (finals-week plan #13). */
+	pacing: {
+		menuLabel: string;
+		label: Record<ChatPacing, string>;
+		hint: Record<ChatPacing, string>;
+		saveFailed: string;
+	};
 }
 
 const en: ModeStrings = {
@@ -39,6 +46,15 @@ const en: ModeStrings = {
 		return name ? `What shall we ${verb}, ${name}?` : `What shall we ${verb}?`;
 	},
 	menuLabel: "Session mode",
+	pacing: {
+		menuLabel: "Pacing",
+		label: { deep: "Deep", cram: "Exam cram" },
+		hint: {
+			deep: "Probe what you know, build real understanding, then check it.",
+			cram: "Exam soon: a quick probe at most, the exam frame (key points, formulas, question types, traps), then exam-style questions.",
+		},
+		saveFailed: "Could not change the pacing.",
+	},
 };
 
 const zh: ModeStrings = {
@@ -63,6 +79,15 @@ const zh: ModeStrings = {
 		return name ? `${name}，今天想${verb}？` : `今天想${verb}？`;
 	},
 	menuLabel: "会话模式",
+	pacing: {
+		menuLabel: "节奏",
+		label: { deep: "深度理解", cram: "考前速通" },
+		hint: {
+			deep: "先摸底，再把道理讲透，最后检验。",
+			cram: "临近考试：最多简短摸底，直接给考点框架、核心公式、题型套路和易错点，再上高频真题式检验。",
+		},
+		saveFailed: "节奏没能切换。",
+	},
 };
 
 export function modeStrings(locale: AppLanguage): ModeStrings {

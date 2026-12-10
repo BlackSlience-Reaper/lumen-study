@@ -109,10 +109,11 @@ export function projectContextOf(record: { projectInstructions?: ProjectInstruct
 const SESSION_CONTEXT_SEPARATOR = "\n\n---\n\n";
 
 /** The session context appended to the system prompt: the memory index,
- *  then the project instructions. A session without project instructions
+ *  then the project instructions, then the pacing block (cram only,
+ *  core/pacing.ts). A session without project instructions or cram pacing
  *  gets exactly its memory text (or nothing), byte for byte. */
-export function composeSessionContext(memoryContext: string | undefined, projectContext: string | undefined): string | undefined {
-	return [memoryContext, projectContext].filter(Boolean).join(SESSION_CONTEXT_SEPARATOR) || undefined;
+export function composeSessionContext(memoryContext: string | undefined, projectContext: string | undefined, pacingContext?: string): string | undefined {
+	return [memoryContext, projectContext, pacingContext].filter(Boolean).join(SESSION_CONTEXT_SEPARATOR) || undefined;
 }
 
 /** A fresh id for a new project: "p-" and twelve hex digits from `random`

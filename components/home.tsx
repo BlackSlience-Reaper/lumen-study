@@ -6,6 +6,7 @@ import { SurfaceRegion, usePageSurfaceBoundary, useSurfaceChromeStyle } from "./
 import { CornerDownLeftIcon } from "lucide-react";
 import { DEFAULT_SESSION_MODE, type SessionMode } from "@/components/session-modes";
 import { ModeMenu } from "@/components/mode-menu";
+import { PacingMenu } from "@/components/pacing-menu";
 import { useModeStrings } from "@/components/i18n/modes";
 import { useHomeStrings } from "@/components/i18n/home";
 import { GraphView } from "@/components/graph-view";
@@ -25,7 +26,7 @@ import { AttachFilesButton } from "@/components/attach-files-button";
 import { DraftImageStrip, useDraftImages } from "@/components/draft-images";
 import { SessionStarter } from "@/components/start-session";
 import { useProject } from "@/components/project-context";
-import type { IntakeLockState, TurnUsage } from "@/src/core";
+import type { ChatPacing, IntakeLockState, TurnUsage } from "@/src/core";
 
 /**
  * Home — the knowledge graph is the main view, full-bleed edge to edge
@@ -121,6 +122,8 @@ export function Home({
 	 *  the composer opens the picker; the picks seed the opening prompt).
 	 *  Not enforcing any input format — the picks are a convenience. */
 	const [mode, setMode] = useState<SessionMode>(DEFAULT_SESSION_MODE);
+	// Exam-cram pacing (finals-week plan #13), beside the mode; deep by default.
+	const [pacing, setPacing] = useState<ChatPacing>("deep");
 	const modeT = useModeStrings();
 	const t = useHomeStrings();
 	const [practiceProps, setPracticeProps] = useState<{ id: string; name: string; statement: string }[]>([]);
@@ -195,6 +198,7 @@ export function Home({
 				title: t,
 				projectId,
 				...(mode === "teach" ? {} : { kind: mode }),
+				...(pacing === "cram" && mode !== "intake" && mode !== "ask" ? { pacing: "cram" as const } : {}),
 				// An intake is about the learner, not a set of propositions:
 				// a pick left over from another mode does not ride it. Nor
 				// does it ride an ask session, which has no picker.
@@ -360,6 +364,7 @@ export function Home({
 						// account menu.
 						trailingSlot={
 							<span className="flex shrink-0 items-center" data-testid="home-mode-switch">
+								{mode !== "intake" && mode !== "ask" && <PacingMenu pacing={pacing} onChange={setPacing} preferredSide="up" testid="home-pacing" size="xs" />}
 								<ModeMenu mode={mode} onChange={setMode} preferredSide="up" testid="home-mode" size="xs" />
 							</span>
 						}
