@@ -13,10 +13,11 @@
  *   minus 16px padding on each side, and the line's ink stays inside the box
  *   vertically. Per node, the browser's line breaks keep the whole title,
  *   split no word, and start no line with closing punctuation. Runs those
- *   checks for 8 fonts × 4 label sizes on both chats,
- *   in the popup, after a live font switch through Settings (no reload), and
- *   after a cold reload in that font — which must also log no hydration
- *   error.
+ *   checks for 8 fonts × 4 label sizes on both chats, in the popup, in the
+ *   dock marginalia, and after a cold reload, which must also log no
+ *   hydration error. The reading font is fixed (Inter, app/claude-style.css;
+ *   Settings has no font picker), so other fonts are set the way a subtree
+ *   override would set them: --font-prose.
  * - Evidence (screenshots + results.json) stays in the out dir.
  *
  * Fonts the OS lacks fall back to another font; the check still runs on what
@@ -56,11 +57,11 @@ const HARD_TITLES = [
 	"x",
 	"One very long title that keeps going and going well past any sensible length for one plan step",
 ];
-// Reading-font stacks, set the way the Appearance provider sets them
-// (components/settings/appearance.tsx appearanceVars): one setProperty of
-// --font-prose on <html>. JetBrains Mono rides its bundled face.
+// Reading-font stacks: one setProperty of --font-prose on <html>, which
+// beats the Claude style's stylesheet value. JetBrains Mono rides its
+// bundled face. null = the app's own reading font.
 const FONTS = [
-	["default (Source Sans 3)", null],
+	["app default", null],
 	["JetBrains Mono", '"JetBrains Mono", var(--font-jetbrains)'],
 	["Georgia", '"Georgia"'],
 	["Verdana", '"Verdana"'],
@@ -69,11 +70,14 @@ const FONTS = [
 	["Impact", '"Impact"'],
 	["missing font", '"No Such Font 671"'],
 ];
-// Label sizes. text-xs is 11px and the build bakes it into the CSS (setting
-// --text-xs at runtime changes nothing), so other sizes come from one injected
-// rule on .text-xs in both the drawing and its hidden measuring SVG.
-// check() asserts the size really applied.
+// Label sizes. null = the app's own text-xs size (12px under the Claude
+// style, app/claude-style.css), read from the page once (appLabelSize).
+// Setting --text-xs at runtime changes nothing, so other sizes come from one
+// injected rule on .text-xs in both the drawing and its hidden measuring
+// SVG. check() asserts the size really applied.
 const SIZES = [null, "7px", "16px", "24px"];
+/** The app's .text-xs font size, e.g. "12px"; set by readAppLabelSize(). */
+let appLabelSize = null;
 
 const results = [];
 const failures = [];
@@ -171,18 +175,39 @@ async function settle(page) {
 	await new Promise((r) => setTimeout(r, 150));
 }
 
-/** Every label line of every plan diagram under `scope`: width + vertical ink vs its box. */
+/** Every label line of every plan diagram under `scope`: width + vertical ink
+ *  vs its box. Also, for reading a failure: the diagram's on-screen scale,
+ *  the label's weight, and the same line measured the way the app measures
+ *  it (a clone of the unscaled probe's text, PROBE_TYPE) and in that clone
+ *  at the label's own weight. */
 async function measureLabels(page, scope) {
 	return page.evaluate((scopeSel) => {
 		const rows = [];
 		document.querySelectorAll(`${scopeSel} svg[aria-label="Plan diagram"]`).forEach((svg, diagram) => {
+			const probeText = svg.parentElement?.querySelector(":scope > svg[data-plan-probe] > text");
+			const probeWidth = (text, weight) => {
+				if (!probeText) return null;
+				const clone = probeText.cloneNode(false);
+				if (weight) clone.style.fontWeight = weight;
+				clone.textContent = text;
+				probeText.parentNode.appendChild(clone);
+				const w = clone.getComputedTextLength();
+				clone.remove();
+				return w;
+			};
+			const scale = svg.getScreenCTM()?.a ?? null;
 			for (const g of svg.querySelectorAll("[data-testid^=plan-node-]")) {
 				const rect = g.querySelector("rect");
 				const W = Number(rect.getAttribute("width"));
 				const H = Number(rect.getAttribute("height"));
 				for (const t of g.querySelectorAll("text")) {
 					const box = t.getBBox();
-					rows.push({ diagram, node: g.dataset.testid, text: t.textContent, font: getComputedStyle(t).fontFamily.slice(0, 40), size: getComputedStyle(t).fontSize, W, H, width: t.getComputedTextLength(), top: box.y, bottom: box.y + box.height });
+					const style = getComputedStyle(t);
+					rows.push({
+						diagram, node: g.dataset.testid, text: t.textContent, font: style.fontFamily.slice(0, 40), size: style.fontSize, weight: style.fontWeight,
+						W, H, width: t.getComputedTextLength(), top: box.y, bottom: box.y + box.height,
+						scale, probe: probeWidth(t.textContent), probeAtLabelWeight: probeWidth(t.textContent, style.fontWeight),
+					});
 				}
 			}
 		});
@@ -190,19 +215,34 @@ async function measureLabels(page, scope) {
 	}, scope);
 }
 
+/** The app's own .text-xs size, read once from a fresh element. */
+async function readAppLabelSize(page) {
+	appLabelSize = await page.evaluate(() => {
+		const el = document.createElement("span");
+		el.className = "text-xs";
+		document.body.appendChild(el);
+		const size = getComputedStyle(el).fontSize;
+		el.remove();
+		return size;
+	});
+	console.log(`app label size (.text-xs): ${appLabelSize}`);
+}
+
 function check(label, rows, size = null) {
 	assert.ok(rows.length > 0, `${label}: no plan labels found`);
-	const wrongSize = rows.filter((r) => r.size !== (size ?? "11px"));
+	const expected = size ?? appLabelSize;
+	assert.ok(expected, "readAppLabelSize() runs before the first check");
+	const wrongSize = rows.filter((r) => r.size !== expected);
 	if (wrongSize.length) {
-		failures.push({ label, bad: [`label size ${wrongSize[0].size}, expected ${size ?? "11px"}: the size override did not apply`] });
-		console.log(`FAIL ${label}: labels render at ${wrongSize[0].size}, not ${size ?? "11px"}`);
+		failures.push({ label, bad: [`label size ${wrongSize[0].size}, expected ${expected}: the size override did not apply`] });
+		console.log(`FAIL ${label}: labels render at ${wrongSize[0].size}, not ${expected}`);
 		return;
 	}
 	const bad = rows.filter((r) => r.width > r.W - 2 * PAD_X + SLACK || r.top < -SLACK || r.bottom > r.H + SLACK);
 	bad.push(...lineBreakProblems(rows));
 	results.push({ label, labels: rows.length, failing: bad.length, worst: bad.slice(0, 5) });
 	if (bad.length) failures.push({ label, bad: bad.slice(0, 5) });
-	console.log(`${bad.length ? "FAIL" : "ok  "} ${label}: ${rows.length} label lines${bad.length ? `, ${bad.length} problems, e.g. ${JSON.stringify(bad[0])}` : ""}`);
+	console.log(`${bad.length ? "FAIL" : "ok  "} ${label}: ${rows.length} label lines${bad.length ? `, ${bad.length} problems, e.g. ${JSON.stringify(bad.slice(0, 3))}` : ""}`);
 }
 
 /** Line breaks the browser chose, per node: no text lost or reordered, no
@@ -261,25 +301,17 @@ async function setFont(page, stack, size) {
 	await settle(page);
 }
 
-/** Pick through the real appearance UI; do not wait for fonts here, since
- * the delayed-load regression needs to inspect the fallback layout first. */
-async function pickReadingFont(page, family) {
-	const click = async (sel) => (await page.waitForSelector(sel, { visible: true, timeout: 30_000 })).click();
-	await click("[data-testid=settings-entry]");
-	await click("[data-testid=settings-nav-appearance]");
-	await click("[data-testid=font-trigger]");
-	await page.waitForSelector("[data-testid=font-search]", { visible: true });
-	await page.type("[data-testid=font-search]", family);
-	const saved = page.waitForResponse((r) => r.url().endsWith("/api/settings/appearance") && r.request().method() === "PUT" && r.ok());
-	await page.keyboard.press("Enter");
-	await saved;
-	await page.keyboard.press("Escape");
+/** Switch the reading font to one bundled regression family without
+ * waiting for font loads: the delayed-load case inspects the fallback
+ * layout first. */
+async function useRegressionFont(page, family) {
+	await page.evaluate((f) => document.documentElement.style.setProperty("--font-prose", `"${f}", var(--font-sans3), ui-sans-serif, system-ui, sans-serif`), family);
 	await page.waitForFunction((f) => getComputedStyle(document.querySelector('[data-testid=plan-block-full] svg[aria-label="Plan diagram"]')).fontFamily.includes(f), {}, family);
 	await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 }
 
 /** Deterministic fonts made from the app's own bundled faces, not optional
- * OS fonts. All share the sentinel's exact glyphs; only W changes advance. */
+ * OS fonts. Both share the sentinel's exact glyphs; only W changes advance. */
 async function installRegressionFonts(page) {
 	return page.evaluate(async () => {
 		const source = (variable) => {
@@ -297,7 +329,6 @@ async function installRegressionFonts(page) {
 			throw new Error(`No bundled Latin font face for ${variable}`);
 		};
 		const mono = source("--font-jetbrains");
-		const sans = source("--font-sans3");
 		const rest = "U+0-56,U+58-10FFFF";
 		const addLoaded = async (family, src, unicodeRange) => {
 			const face = new FontFace(family, src, { weight: "200 800", unicodeRange, display: "swap" });
@@ -305,8 +336,6 @@ async function installRegressionFonts(page) {
 			document.fonts.add(face);
 		};
 		await addLoaded("PlanRegressionMono", mono, "U+0-10FFFF");
-		await addLoaded("PlanRegressionWide", mono, rest);
-		await addLoaded("PlanRegressionWide", sans, "U+57");
 		await addLoaded("PlanRegressionDelayed", mono, rest);
 		const url = new URL(mono.match(/url\(["']?([^"')]+)/)[1], location.href);
 		url.searchParams.set("plan-label-delayed", "1");
@@ -340,25 +369,21 @@ function expectLayout(label, actual, expected) {
 	}
 }
 
+/** A completed font load re-measures the labels even when the sentinel
+ *  keeps its size. (Settings used to switch the reading font too; it no
+ *  longer can, so font loads are the remaining invalidation path.) */
 async function checkFontInvalidation(page, origin) {
 	await openChat(page, origin, HARD_CHAT);
 	const delayedUrl = await installRegressionFonts(page);
-	await pickReadingFont(page, "PlanRegressionMono");
+	await useRegressionFont(page, "PlanRegressionMono");
 	await settle(page);
 	const mono = await planSnapshot(page);
-	await pickReadingFont(page, "PlanRegressionWide");
-	await settle(page);
-	const wide = await planSnapshot(page);
-	assert.deepEqual(wide.sentinel, mono.sentinel, "font switch leaves the sentinel unchanged");
-	expectLayout("font switch rewraps titles with an unchanged sentinel", JSON.stringify(wide.lines) !== JSON.stringify(mono.lines), true);
-	check("unchanged sentinel · Settings font switch", await measureLabels(page, "[data-testid=plan-block-full]"));
 
 	// Start from a different sentinel so this case isolates the subsequent
-	// load notification, rather than depending on the settings regression.
-	await pickReadingFont(page, "Source Sans 3");
-	await settle(page);
+	// load notification.
+	await setFont(page, null, null);
 	// Hold just this local font request so fallback is measured before the
-	// real W glyph loads. No further setting, resize or reload may rescue it.
+	// real W glyph loads. No further font change, resize or reload may rescue it.
 	let release;
 	const gate = new Promise((resolve) => { release = resolve; });
 	const requests = (request) => { void (async () => {
@@ -368,7 +393,7 @@ async function checkFontInvalidation(page, origin) {
 	await page.setRequestInterception(true);
 	page.on("request", requests);
 	try {
-		await pickReadingFont(page, "PlanRegressionDelayed");
+		await useRegressionFont(page, "PlanRegressionDelayed");
 		await settle(page); // the hook's initial document.fonts.ready has resolved
 		const fallback = await planSnapshot(page);
 		assert.deepEqual(fallback.sentinel, mono.sentinel, "fallback leaves the sentinel unchanged");
@@ -384,7 +409,7 @@ async function checkFontInvalidation(page, origin) {
 		await settle(page);
 		const loaded = await planSnapshot(page);
 		assert.deepEqual(loaded.sentinel, fallback.sentinel, "font load leaves the sentinel unchanged");
-		expectLayout("font load restores monospace line breaks without another setting change", loaded.lines, mono.lines);
+		expectLayout("font load restores monospace line breaks without another font change", loaded.lines, mono.lines);
 		expectLayout("font load restores the measured monospace boxes", loaded.boxes, mono.boxes);
 		check("unchanged sentinel · delayed font load", await measureLabels(page, "[data-testid=plan-block-full]"));
 	} finally {
@@ -402,10 +427,9 @@ async function shoot(page, selector, file) {
 }
 
 /** Load a chat and wait until its plans are final: React has hydrated the
- *  diagrams (the server HTML is the chart's rough first paint, by design),
- *  the reading font matches `font` when given (Settings applies it after its
- *  own fetch), and box widths hold still for three polls in a row. */
-async function openChat(page, origin, id, font) {
+ *  diagrams (the server HTML is the chart's rough first paint, by design)
+ *  and box widths hold still for three polls in a row. */
+async function openChat(page, origin, id) {
 	await page.goto(`${origin}/chat/${id}`, { waitUntil: "load", timeout: 120_000 });
 	try {
 		// The transcript's plan diagram sits in a tool-run group ("planned…"),
@@ -433,14 +457,13 @@ async function openChat(page, origin, id, font) {
 		throw error;
 	}
 	await page.waitForFunction(
-		(fontPattern) => {
+		() => {
 			const svg = document.querySelector("[data-testid=plan-block-full] svg[aria-label='Plan diagram']");
-			const hydrated = svg && Object.keys(svg).some((k) => k.startsWith("__reactFiber"));
-			return hydrated && (!fontPattern || new RegExp(fontPattern).test(getComputedStyle(svg).fontFamily));
+			return svg && Object.keys(svg).some((k) => k.startsWith("__reactFiber"));
 		},
 		{ timeout: 30_000 },
-		font ?? null,
 	);
+	if (!appLabelSize) await readAppLabelSize(page);
 	let last = "";
 	for (let same = 0, tries = 0; same < 3 && tries < 40; tries++) {
 		await settle(page);
@@ -478,7 +501,7 @@ async function main() {
 			for (const [name, stack] of FONTS) {
 				for (const size of SIZES) {
 					await setFont(page, stack, size);
-					check(`${chat === HARD_CHAT ? "hard titles" : "fixture plan"} · ${name} · ${size ?? "11px"}`, await measureLabels(page, "[data-testid=plan-block-full]"), size);
+					check(`${chat === HARD_CHAT ? "hard titles" : "fixture plan"} · ${name} · ${size ?? appLabelSize}`, await measureLabels(page, "[data-testid=plan-block-full]"), size);
 				}
 				await setFont(page, stack, null);
 				await shoot(page, "[data-testid=plan-block-full]", `${chat === HARD_CHAT ? "hard" : "fixture"}-${name.replace(/\W+/g, "_")}.png`);
@@ -492,7 +515,7 @@ async function main() {
 		await page.waitForSelector("[data-testid=plan-popup] svg[aria-label='Plan diagram']");
 		for (const [name, stack, size] of [["default", null, null], ["JetBrains Mono", FONTS[1][1], null], ["JetBrains Mono", FONTS[1][1], "24px"]]) {
 			await setFont(page, stack, size);
-			check(`popup · hard titles · ${name} · ${size ?? "11px"}`, await measureLabels(page, "[data-testid=plan-popup]"), size);
+			check(`popup · hard titles · ${name} · ${size ?? appLabelSize}`, await measureLabels(page, "[data-testid=plan-popup]"), size);
 		}
 		await (await page.$("[data-testid=plan-popup]")).screenshot({ path: path.join(out, "popup-hard-mono-24px.png") });
 		await setFont(page, null, null);
@@ -503,25 +526,16 @@ async function main() {
 		await page.waitForSelector("[data-testid=plan-marginalia] svg[aria-label='Plan diagram']", { visible: true, timeout: 30_000 });
 		for (const [name, stack, size] of [["default", null, null], ["JetBrains Mono", FONTS[1][1], null], ["JetBrains Mono", FONTS[1][1], "16px"]]) {
 			await setFont(page, stack, size);
-			check(`dock marginalia · hard titles · ${name} · ${size ?? "11px"}`, await measureLabels(page, "[data-testid=plan-marginalia]"), size);
+			check(`dock marginalia · hard titles · ${name} · ${size ?? appLabelSize}`, await measureLabels(page, "[data-testid=plan-marginalia]"), size);
 		}
 		await (await page.$("[data-testid=plan-marginalia]")).screenshot({ path: path.join(out, "marginalia-hard-mono-16px.png") });
 		await setFont(page, null, null);
 
-		// 3. The real user path: pick JetBrains Mono in Settings, no reload.
-		await openChat(page, origin, FIXTURE_CHAT);
-		await pickReadingFont(page, "JetBrains Mono");
-		await settle(page);
-		const live = await measureLabels(page, "[data-testid=plan-block-full]");
-		assert.match(live[0].font, /JetBrains Mono/, "Settings switched the plan labels to JetBrains Mono");
-		check("Settings → JetBrains Mono, no reload", live);
-		await (await page.$("[data-testid=plan-block-full]")).screenshot({ path: path.join(out, "settings-switch-mono.png") });
-
-		// 4. Cold load in that font (server HTML first, then measured) — no hydration errors.
+		// 3. Cold load (server HTML first, then measured) — no hydration errors.
 		consoleErrors.length = 0;
 		for (const chat of [FIXTURE_CHAT, HARD_CHAT]) {
-			await openChat(page, origin, chat, "JetBrains Mono");
-			check(`cold load in JetBrains Mono · ${chat === HARD_CHAT ? "hard titles" : "fixture plan"}`, await measureLabels(page, "[data-testid=plan-block-full]"));
+			await openChat(page, origin, chat);
+			check(`cold load · ${chat === HARD_CHAT ? "hard titles" : "fixture plan"}`, await measureLabels(page, "[data-testid=plan-block-full]"));
 		}
 		// Production React minifies its hydration errors (#418 text, #423
 		// recoverable, #425 text content…), so match the codes too.
@@ -530,7 +544,7 @@ async function main() {
 		console.log(`${hydration.length ? "FAIL" : "ok  "} hydration errors on cold load: ${hydration.length}`);
 		if (hydration.length) failures.push({ label: "hydration", bad: hydration });
 
-		// 5. Font settings and completed loads cannot rely on sample widths.
+		// 4. Completed font loads cannot rely on sample widths.
 		await checkFontInvalidation(page, origin);
 	} finally {
 		await browser.close();
