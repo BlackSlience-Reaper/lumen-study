@@ -95,9 +95,9 @@ describe("the memory store", () => {
 });
 
 describe("the memory settings section", () => {
-	it("factory defaults: on, auto-updating, 4096-token chunks, 500K capacity", () => {
+	it("factory defaults: on, auto-updating, 4096-token chunks, 500K capacity, quick check not yet closed", () => {
 		assert.deepEqual(FACTORY_SETTINGS.memory, {
-			enabled: true, autoUpdate: true, updateChunkTokens: 4096, capacityTokens: 500_000,
+			enabled: true, autoUpdate: true, updateChunkTokens: 4096, capacityTokens: 500_000, intakeCheckDismissed: false,
 		});
 		assert.deepEqual(resolveSettings(null).memory, FACTORY_SETTINGS.memory);
 	});

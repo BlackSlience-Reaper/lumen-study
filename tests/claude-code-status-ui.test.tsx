@@ -36,7 +36,7 @@ function fixture(probe: (init?: RequestInit) => Promise<Response>, enabled = tru
 		if (url === "/api/claude-code/auth") return Response.json(signedOut);
 		assert.equal(url, "/api/claude-code");
 		assert.equal(init?.cache, "no-store");
-		assert.equal(new Headers(init?.headers).get("x-learnharness-claude-code"), "1");
+		assert.equal(new Headers(init?.headers).get("x-lumen-study-claude-code"), "1");
 		return probe(init);
 	}) as typeof fetch;
 	return calls;
@@ -86,7 +86,7 @@ test("enabled mount checks once; Check again refreshes the version", async () =>
 	let probes = 0;
 	const calls = fixture(async () => Response.json(++probes === 1 ? status("not-found") : status("meets-minimum", "2.1.310")));
 	await mount(); assert.equal(label(), "Claude Code · Not found");
-	await act(async () => button().click()); assert.equal(label(), "Claude Code · 2.1.310 · meets minimum");
+	await act(async () => button().click()); assert.equal(label(), "Claude Code · 2.1.310");
 	assert.equal(calls.filter((call) => call === "GET /api/claude-code").length, 2);
 });
 
@@ -114,7 +114,7 @@ for (const failure of ["network", "http", "payload"] as const) test(`${failure} 
 		if (failure === "network") throw new Error("offline");
 		return failure === "http" ? new Response(null, { status: 503 }) : Response.json({ state: "authenticated" });
 	});
-	await mount(); assert.equal(label(), "Claude Code · 2.1.310 · meets minimum");
+	await mount(); assert.equal(label(), "Claude Code · 2.1.310");
 	await act(async () => button().click()); assert.equal(label(), "Claude Code · Version could not be checked"); assert(!button().disabled);
 });
 

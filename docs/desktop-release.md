@@ -4,11 +4,13 @@ This is a maintainer reference. For installation and normal use, start with [Get
 
 ## Platforms and prerequisites
 
-| Platform | Release runner | Packages | In-app update |
+| Platform | Published by a tag release | Packages | In-app update |
 | --- | --- | --- | --- |
-| macOS, Apple Silicon | `macos-26` arm64 | Signed/notarized DMG + ZIP | ZIP through Squirrel.Mac |
-| Windows, x64 | `windows-2025` | Unsigned assisted NSIS installer (choose "only for me", the default, or "all users", and the install folder) | NSIS |
-| Linux, x64 | `ubuntu-24.04` | AppImage + `.deb` | AppImage replacement; `.deb` through dpkg/apt, with elevation if needed |
+| Windows, x64 | Yes, on `windows-2025` | Unsigned assisted NSIS installer (choose "only for me", the default, or "all users", and the install folder) | NSIS |
+| macOS, Apple Silicon | No: manual rehearsal on `macos-26`, or a local build | Unsigned DMG + ZIP | None for unsigned builds |
+| Linux, x64 | No: manual rehearsal on `ubuntu-24.04`, or a local build | AppImage + `.deb` | None while no Linux feed is published |
+
+Lumen Study publishes **Windows installers only**. The project has no Apple signing credentials, so macOS and Linux packages exist as rehearsal artifacts and local builds, not as release downloads.
 
 Windows may show SmartScreen/unknown-publisher warnings. AppImage is the primary Linux download; `.deb` updates may require an administrator password. Both use the same download/restart banner. Targets/signing are defined in [`electron-builder.yml`](../electron-builder.yml); CI/release uses **Node 26**.
 
@@ -57,64 +59,49 @@ npx electron-builder --win --x64 --publish never    # Windows
 npx electron-builder --linux --x64 --publish never # Linux
 ```
 
+On Windows, `npm run desktop:release:win` (PowerShell 7, [`scripts/release-win.ps1`](../scripts/release-win.ps1)) does the build, curation and packaging in one go with the update feed on, and leaves the installer, its blockmap and `latest.yml` in `dist/`. It uploads nothing. It is the local alternative to the tag release below: upload those three files to a release tagged `v<version>` to publish by hand.
+
 ## CI and release modes
 
 [CI](../.github/workflows/ci.yml) runs typecheck/tests/lint on Ubuntu, plus standalone/native checks on macOS, Windows, and Linux. Its `macos-15` job does not compile the release icon.
 
 [Desktop release](../.github/workflows/release.yml) has two modes:
 
-- **Manual dispatch:** unsigned rehearsal installers retained as workflow artifacts for seven days. No signing secrets, release creation, or publication. macOS notarization is skipped; these are not production installers.
-- **Matching `v<package.json version>` tag:** gates, one shared draft-preparation job, three OS packaging/upload jobs, then read-only draft verification. Published/ambiguous existing releases fail preparation; same-ref runs serialize rather than cancelling uploads. macOS must sign/notarize. **The workflow never publishes the draft.**
+- **Manual dispatch:** unsigned rehearsal installers for Windows, macOS and Linux, retained as workflow artifacts for seven days. No secrets, release creation, or publication. macOS signing and notarization are switched off; these are not production installers.
+- **Matching `v<package.json version>` tag:** gates, one draft-preparation job, the Windows packaging/upload job, then read-only draft verification. Nothing is built for macOS or Linux. Published/ambiguous existing releases fail preparation; same-ref runs serialize rather than cancelling uploads. **The workflow never publishes the draft.**
 
 ### Draft verification
 
-[`scripts/verify-release.ts`](../scripts/verify-release.ts) runs after all packaging jobs. It requires one draft matched by `v<version>` or bare `<version>`, refusing zero/two matches or a published match. Bare-version matches warn because later runs could split assets across tags.
+[`scripts/verify-release.ts`](../scripts/verify-release.ts) runs after the Windows packaging job. It requires one draft matched by `v<version>` or bare `<version>`, refusing zero/two matches or a published match. Bare-version matches warn because later runs could split assets across tags.
 
-The draft must contain **exactly 11 uploaded, nonempty assets**:
+The draft must contain **exactly 3 uploaded, nonempty assets** (GitHub asset names; the builder replaces the space in the product name with `-`):
 
-| Assets | Purpose |
+| Asset | Purpose |
 | --- | --- |
-| `Lumen Study-<v>-arm64.dmg` + `.blockmap` | macOS installer |
-| `Lumen Study-<v>-arm64-mac.zip` + `.blockmap` | macOS updater |
-| `Lumen Study-<v>-x64-setup.exe` + `.blockmap` | Windows installer/updater |
-| `Lumen Study-<v>-x86_64.AppImage` | Linux AppImage |
-| `Lumen Study-<v>-amd64.deb` | Debian package |
-| `latest-mac.yml`, `latest.yml`, `latest-linux.yml` | Updater feeds |
+| `Lumen-Study-<v>-x64-setup.exe` | Windows installer/updater |
+| `Lumen-Study-<v>-x64-setup.exe.blockmap` | Differential update map |
+| `latest.yml` | Updater feed |
 
-Feed versions, exact referenced asset sets, bare filenames, sizes, and legacy path/hash fields must agree; macOS's ZIP must be first. Missing/stale extra assets, path traversal/URLs, or builder naming drift fail validation. The validator does not download/hash every installer; it checks draft metadata and downloaded feeds.
+The feed's version, referenced asset, bare filename, size, and legacy path/hash fields must agree with the uploaded installer. Missing or stale extra assets (a macOS or Linux file included), path traversal/URLs, or builder naming drift fail validation. The validator does not download and hash the installer; it checks draft metadata and the downloaded feed.
 
 The verification job needs `contents: write` to list private drafts but performs GET-only operations. Its token is exposed only to release listing/feed download, not dependency installation or offline validation.
 
-### Signing secrets
+### Secrets
 
-Repository Actions secrets:
-
-| Secret | Purpose |
-| --- | --- |
-| `MAC_CSC_LINK` | Base64 Developer ID Application `.p12`, including private key |
-| `MAC_CSC_KEY_PASSWORD` | `.p12` password |
-| `APPLE_ID` | Notarization Apple ID |
-| `APPLE_APP_SPECIFIC_PASSWORD` | App-specific password |
-| `APPLE_TEAM_ID` | Apple developer team ID |
-
-The workflow maps the certificate to `CSC_LINK`/`CSC_KEY_PASSWORD`; signing credentials reach packaging only, not the Next build. The built-in `GITHUB_TOKEN` supplies scoped `GH_TOKEN`; no separate release token is needed. Never commit keys, certificates, passwords, or environment-secret files.
+The release workflow needs no repository secrets. The built-in `GITHUB_TOKEN` supplies the scoped `GH_TOKEN` for the draft upload, and only the tag-push packaging step receives it. Never commit keys, certificates, passwords, or environment-secret files.
 
 ## Release runbook
 
-1. Agree scope/version and complete relevant gates and human functional acceptance. Use manual dispatch if rehearsal installers are useful; unsigned rehearsal does not prove macOS signing.
-2. Update package/lockfile versions, check the intended source on main, and push the authorized matching tag. Verify signing secrets before production macOS packaging.
-3. Wait for **all OS jobs and Verify draft release**. Inspect the single draft's tag, notes, 11 assets, and feeds. Diagnose failures before retrying. Re-upload replaces same-named assets; stale extras still fail. Deleting assets/releases is a mutation, not verification.
+1. Agree scope/version and complete relevant gates and human functional acceptance. Use manual dispatch if rehearsal installers are useful.
+2. Update package/lockfile versions, check the intended source on main, and push the authorized matching tag.
+3. Wait for **Package (windows-x64) and Verify draft release**. Inspect the single draft's tag, notes, 3 assets, and feed. Diagnose failures before retrying. Re-upload replaces same-named assets; stale extras still fail. Deleting assets/releases is a mutation, not verification.
 4. If editing draft metadata, include canonical **`tag_name: "v<version>"` in every metadata PATCH**, even for title/body changes; omission has reset tags before. Re-read tag, draft status, and assets afterward. A tag correction does not authorize deleting/recreating a release.
-5. The owner checks the packaged build as needed and explicitly publishes the complete draft. Confirm public installers/feeds and website links; use a prior installed version for real update-path checks.
+5. The owner checks the packaged build as needed and explicitly publishes the complete draft. Confirm the public installer and feed; use a prior installed version for real update-path checks.
 
 Shell, native-module, packaging/updater, or Electron changes warrant focused platform checks: install/open, window controls/dragging/zoom, setup/resume, PDF/SVG, and demo helper. Fixture gates do not prove account functionality or lesson quality. Do not repeat accepted feature testing without a concrete risk.
 
-## Updates and website notification
+## Updates
 
 Packaged apps check at startup and every 24 hours by default, download automatically, and install on quit or Restart. **Settings → General** provides release notes, manual checks, status, and Automatic updates. Disabling automatic checks does not cancel downloads/staged installs; manual checks still download updates. Dev builds disable the updater. Errors go to `userData/logs/main.log`; `LH_UPDATE_FEED` is a test-only generic-feed override.
 
 Sources: [`electron/main.cjs`](../electron/main.cjs), [`preload.cjs`](../electron/preload.cjs), [`update-settings.tsx`](../components/settings/update-settings.tsx).
-
-After stable publication, [`notify-website.yml`](../.github/workflows/notify-website.yml) dispatches the tag to the website using `WEBSITE_DISPATCH_TOKEN`. Drafts/prereleases do not trigger it. HTTP 204 means the website update was queued, not deployed or publicly verified.
-
-The separately configured [Discord public progress feed](discord-progress.md) listens for public merged-main PRs and published releases (including labeled prereleases). It does not publish releases or change this pipeline; see its owner-only setup, human-publication trigger caveat, and rerun/duplicate limitations before rollout.

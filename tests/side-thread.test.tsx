@@ -43,10 +43,10 @@ describe("floating/docked raw side conversation", () => {
 	it("treats only the reply still streaming as unfinished: its open diagram fence waits", () => {
 		const partial = "Sketch:\n\n```mermaid\ngraph TD\nA-->B";
 		const streaming = render({ ...state, answering: true, streamText: partial });
-		assert.equal(streaming.querySelector('[data-testid="side-streaming-answer"] [data-testid="md-mermaid"]')!.getAttribute("aria-busy"), "true");
+		assert.equal(streaming.querySelector('[data-testid="side-streaming-answer"] [data-testid="md-mermaid"] [data-testid="figure-drawing"]')!.getAttribute("aria-busy"), "true");
 		const stopped = render({ ...state, messages: [...state.messages, { id: "stopped", role: "assistant", text: partial, stopped: true, at: "" }] });
 		const saved = [...stopped.querySelectorAll('[data-testid="side-helper-message"]')].at(-1)!.querySelector('[data-testid="md-mermaid"]')!;
-		assert.equal(saved.getAttribute("aria-busy"), null, "a finished (even stopped) reply renders its fence");
+		assert.equal(saved.querySelector('[data-testid="figure-drawing"]'), null, "a finished (even stopped) reply renders its fence");
 	});
 	it("can return a docked conversation to its floating window", () => {
 		const doc = render({ ...state, mode: "panel" });

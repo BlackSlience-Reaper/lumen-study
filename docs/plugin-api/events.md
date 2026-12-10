@@ -80,6 +80,7 @@ export interface ServerEvents {
     "memory-changed": Record<string, never>;
     "projects-changed": Record<string, never>;
     "plugins-changed": Record<string, never>;
+    "profile-changed": Record<string, never>;
     "plugin-message": {
         pluginId: string;
         topic: string;
@@ -120,6 +121,7 @@ export interface ServerEvents {
 - ["memory-changed"](#serverevents-memory-changed)
 - ["projects-changed"](#serverevents-projects-changed)
 - ["plugins-changed"](#serverevents-plugins-changed)
+- ["profile-changed"](#serverevents-profile-changed)
 - ["plugin-message"](#serverevents-plugin-message)
 - ["plugin-message".pluginId](#serverevents-plugin-messagepluginid)
 - ["plugin-message".topic](#serverevents-plugin-messagetopic)
@@ -377,6 +379,15 @@ Plugin availability/lifecycle changed; refetch installed packages.
 
 ```ts
 "plugins-changed": Record<string, never>;
+```
+
+### ServerEvents "profile-changed"
+
+The learner's name or avatar changed (identity check, Settings).
+Refetch GET /api/settings for profile.
+
+```ts
+"profile-changed": Record<string, never>;
 ```
 
 ### ServerEvents "plugin-message"

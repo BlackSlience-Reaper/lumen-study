@@ -4,6 +4,9 @@ import type { AgentTool } from "@earendil-works/pi-agent-core";
 import type { PiEngine } from "../models.ts";
 import { runSubmitAgent } from "./submit-agent.ts";
 import { readTool } from "../tools/read.ts";
+import { batchTool } from "../tools/batch.ts";
+import { healToolRecord } from "../tools/heal.ts";
+import { BATCH_TOOL } from "../../core/batch.ts";
 import { lsTool } from "../tools/ls.ts";
 import { findTool } from "../tools/find.ts";
 import { grepTool } from "../tools/grep.ts";
@@ -42,7 +45,7 @@ Give every finding a severity, judged by what it does to the learner right now:
 Rules:
 - Report only what you can point to, and quote the exact text. If you are not sure something is wrong, leave it out: a false alarm costs the learner more than a missed detail.
 - Do not report style, wording, teaching approach, level of detail, or anything you would simply have done differently.
-- For content checks, use the file tools to open the source material the conversation names (a textbook, notes, a PDF) when a formula, symbol, page or figure reference needs checking. Read only what you need. If you cannot open the source, check against the conversation alone.
+- For content checks, use the file tools to open the source material the conversation names (a textbook, notes, a PDF) when a formula, symbol, page or figure reference needs checking. Read only what you need. When you need two or more lookups whose inputs you already know (several files, several pages), send them as one batch call instead of one call each; a lookup that depends on another's result waits for the next call. If you cannot open the source, check against the conversation alone.
 - The teacher's tool results are shown to you for reference; the learner does not see them, so a problem there is not a finding.
 - Write each finding in the language the learner uses.
 
@@ -68,7 +71,8 @@ const submitReviewInput = Type.Object({
 /** The source-reading tools: the teacher's learner-file set, and text-only
  *  PDF reading. All read-only; File access settings apply to every one. */
 export function teachingAssistantTools(): Record<string, AgentTool<any>> {
-	return { read: readTool, ls: lsTool, find: findTool, grep: grepTool, ...createPdfTextTools() };
+	const lookups = healToolRecord({ read: readTool, ls: lsTool, find: findTool, grep: grepTool, ...createPdfTextTools() });
+	return { ...lookups, [BATCH_TOOL]: batchTool(Object.values(lookups)) };
 }
 
 function fillFindings(input: { findings?: unknown }): AssistantFinding[] {

@@ -1,15 +1,18 @@
-name: Question
-description: Ask about using LearnHarness.
+name: 使用问题 · Question
+description: 询问 Lumen Study 的用法。Ask about using Lumen Study.
 labels: [question]
 body:
   - type: markdown
     attributes:
       value: |
-        **This report is public.** Do not include credentials or private information.
+        提问前可以先看看[文档](https://github.com/BlackSlience-Reaper/lumen-study/blob/main/docs/README.md)。中文或英文都可以。
+        The [documentation](https://github.com/BlackSlience-Reaper/lumen-study/blob/main/docs/README.md) may already answer it.
+
+        **这份报告是公开的。** 不要包含凭据或私人信息。**This report is public.** Do not include credentials or private information.
   - type: textarea
     id: question
     attributes:
-      label: What is your question?
-      description: Include any relevant context. Version, OS, provider or model details can help when they relate to your question.
+      label: 你的问题是什么？ · What is your question?
+      description: 附上相关背景。和问题有关时，版本、系统、模型提供方或模型的信息会有帮助。Include any relevant context; version, OS, provider or model details help when they relate to your question.
     validations:
       required: true

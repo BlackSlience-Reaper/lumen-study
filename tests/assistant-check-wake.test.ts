@@ -58,7 +58,7 @@ afterEach(() => {
 describe("an assistant-check note on the wake pipeline", () => {
 	it("is delivered to an idle session as the input of one wake turn", async () => {
 		const chatId = session();
-		const note = buildAssistantCheckSteer(chatId, "ac_wake_1", "Teaching assistant check: fix the figure.");
+		const note = buildAssistantCheckSteer(chatId, "ac_wake_1", "steer_wake_1", "Teaching assistant check: fix the figure.");
 		let seen: { chatId: string; steers: LhMessage[] } | undefined;
 		setTurnRunner(async (cid, input) => {
 			seen = { chatId: cid, steers: (input as SteerInput).steers };
@@ -74,7 +74,7 @@ describe("an assistant-check note on the wake pipeline", () => {
 
 	it("is not dropped when the wake is refused: it stays owed and rides the learner's next run", async () => {
 		const chatId = session();
-		const note = buildAssistantCheckSteer(chatId, "ac_wake_2", "Teaching assistant check: fix the figure.");
+		const note = buildAssistantCheckSteer(chatId, "ac_wake_2", "steer_wake_2", "Teaching assistant check: fix the figure.");
 		let wakes = 0;
 		setTurnRunner(async () => { wakes++; return 503; }); // no model configured for the conversation
 		let delivered = false, rejected = false;

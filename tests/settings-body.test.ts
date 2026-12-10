@@ -304,9 +304,11 @@ describe("SETTINGS_SECTIONS (the route's section map)", () => {
 		// endpoint is NOT a section: it is one more provider in the Keys list,
 		// connected through POST /api/custom-provider.
 		// profile joined (owner 2026-12-06): Settings → General → Profile name.
+		// antigravity sits beside claudeCode: the app-wide opt-in for the
+		// Antigravity CLI subscription provider.
 		assert.deepEqual(
 			Object.keys(SETTINGS_SECTIONS),
-			["general", "profile", "chat", "agent", "appearance", "graph", "compaction", "memory", "models", "dictation", "claudeCode", "modelShortlist"],
+			["general", "profile", "chat", "agent", "appearance", "graph", "compaction", "memory", "models", "dictation", "claudeCode", "antigravity", "modelShortlist"],
 		);
 	});
 });

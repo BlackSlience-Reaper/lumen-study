@@ -266,6 +266,11 @@ export interface QuestionSetStep {
 	last: boolean;
 	/** Submit all waits until every other question is answered or skipped. */
 	othersReady: boolean;
+	/** Submit all waits for the posing message to be saved: the set's
+	 *  numeric answers can only be checked then. */
+	waiting?: boolean;
+	/** Submit all is checking the set's numeric answers. */
+	checking?: boolean;
 	/** He left without an answer to keep (an empty form, or a numeric
 	 *  answer or challenge left unchecked): only his draft is kept. */
 	onLeaveUnheld: () => void;
@@ -554,7 +559,11 @@ function QuestionDockForm({
 	});
 	const blankValuesRef = useRef(blankValues);
 	const templateFillRef = useRef<TemplateFillHandle>(null);
-	const ladder = useAnswerAssist({ mode: assistMode(toolName, input, phase), assist: answerAssist, toolCallId, typed: qd.mode === "text" });
+	// In a set a numeric answer is kept unchecked: Submit all checks the
+	// set's numeric answers together (owner, 2026-12-08). A challenge keeps
+	// its check on Next — a miss earns a hint and another try.
+	const ownMode = assistMode(toolName, input, phase);
+	const ladder = useAnswerAssist({ mode: setStep && ownMode === "grade" ? "none" : ownMode, assist: answerAssist, toolCallId, typed: qd.mode === "text" });
 	const checking = ladder.state.status === "checking";
 
 	// The selection state machine lives in question-core (pure, tested):
@@ -820,7 +829,7 @@ function QuestionDockForm({
 	const primary = () => {
 		if (!setStep) { submit(); return; }
 		if (setStep.last) {
-			if (setStep.othersReady) submit();
+			if (setStep.othersReady && !setStep.waiting && !setStep.checking) submit();
 			return;
 		}
 		leave(true);
@@ -1619,10 +1628,10 @@ function QuestionDockForm({
 						<Button
 							type="submit"
 							data-lh-primary=""
-							disabled={(setStep && !setStep.last ? false : !canSubmit || (setStep?.last === true && !setStep.othersReady)) || compactionRunning || preparing || assistHeld}
+							disabled={(setStep && !setStep.last ? false : !canSubmit || (setStep?.last === true && (!setStep.othersReady || !!setStep.waiting))) || !!setStep?.checking || compactionRunning || preparing || assistHeld}
 							className={cn(ladder.mode !== "ladder" && "ml-auto", "h-9 rounded-[6px] px-3.5 text-sm font-medium")}
 						>
-							{checking ? "Checking…" : setStep ? (setStep.last ? "Submit all" : "Next") : "Submit answer"}
+							{checking || setStep?.checking ? "Checking…" : setStep ? (setStep.last ? "Submit all" : "Next") : "Submit answer"}
 						</Button>
 					</div>
 				</div>

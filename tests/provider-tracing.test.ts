@@ -48,6 +48,11 @@ describe("standalone JavaScript tracing exclusions and native workaround policy"
 			"src/agent/prompts/side-chat/*.md",
 			"src/agent/prompts/question-assist/*.md",
 			"src/agent/image-processing/*.mjs",
+			// The calculate tool's unbundled worker and mathjs's runtime closure.
+			"src/agent/tools/calculate-worker.mjs",
+			"node_modules/mathjs/**/*",
+			"node_modules/{complex.js,decimal.js,escape-latex,fraction.js,javascript-natural-sort,seedrandom,tiny-emitter,typed-function}/**/*",
+			"node_modules/@babel/runtime/**/*",
 			"src/agent/image-processing/LICENSE",
 			"node_modules/@silvia-odwyer/photon-node/**/*",
 			"node_modules/@resvg/resvg-js-*/**/*",

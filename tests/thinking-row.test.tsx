@@ -11,8 +11,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { DEFAULT_THEME } from "../src/core/index.ts";
 import { AppearanceProvider } from "../components/settings/appearance.tsx";
 import { applyExpandByDefault } from "../components/disclosure-store.ts";
-import { Reasoning, ReasoningContent, ReasoningTrigger } from "../components/ai-elements/reasoning.tsx";
-import { InToolRunGroupContext, thinkingPreview } from "../components/thinking-preview.ts";
+import { Reasoning, ReasoningContent } from "../components/ai-elements/reasoning.tsx";
+import { thinkingPreview } from "../components/thinking-preview.ts";
 import { ToolRunGroup } from "../components/tool-run-group.tsx";
 
 (globalThis as Record<string, unknown>).React = React;
@@ -46,15 +46,15 @@ describe("thinkingPreview", () => {
 });
 
 const block = (text: string, isStreaming = false) => (
-	<Reasoning isStreaming={isStreaming}><ReasoningTrigger /><ReasoningContent>{text}</ReasoningContent></Reasoning>
+	<Reasoning isStreaming={isStreaming}><ReasoningContent>{text}</ReasoningContent></Reasoning>
 );
 const inGroup = (node: React.ReactNode, agentThinking = false) => renderToStaticMarkup(
 	<AppearanceProvider initialAppearance={{ expandByDefault: { agentThinking } }} initialTheme={DEFAULT_THEME}>
-		<InToolRunGroupContext.Provider value={true}>{node}</InToolRunGroupContext.Provider>
+		{node}
 	</AppearanceProvider>,
 );
 
-describe("the thinking row inside a group", () => {
+describe("the thinking row", () => {
 	it("folded: one line with the thought's start, no Agent's thinking label", () => {
 		const html = inGroup(block("**First** I check the bridge.\n\nThen the capacitor."));
 		assert.ok(html.includes('data-testid="thinking-row"'));
@@ -71,15 +71,13 @@ describe("the thinking row inside a group", () => {
 		assert.ok(html.includes("Second line."));
 		assert.ok(html.includes('aria-label="Fold thinking"'));
 	});
-	it("a recap keeps its own row", () => {
-		const html = inGroup(<Reasoning startCollapsed><ReasoningTrigger /><ReasoningContent>Recap text.</ReasoningContent></Reasoning>);
-		assert.ok(!html.includes('data-testid="thinking-row"'));
-		assert.ok(html.includes("Agent’s thinking"));
-	});
-	it("outside a group nothing changes", () => {
-		const html = renderToStaticMarkup(<AppearanceProvider initialAppearance={undefined} initialTheme={DEFAULT_THEME}>{block("Plain.")}</AppearanceProvider>);
-		assert.ok(!html.includes('data-testid="thinking-row"'));
-		assert.ok(html.includes("Agent’s thinking"));
+	it("a thought with no text is a plain line: nothing to unfold, even when the setting opens thinking", () => {
+		for (const html of [inGroup(block("", true), true), inGroup(block(""), true), inGroup(block("   "), false)]) {
+			assert.ok(html.includes('data-testid="thinking-row"'));
+			assert.ok(!html.includes("<button"));
+			assert.ok(!html.includes("aria-expanded"));
+			assert.ok(!html.includes('aria-label="Fold thinking"'));
+		}
 	});
 
 	it("a click unfolds it in place and the chevron folds it back", async () => {

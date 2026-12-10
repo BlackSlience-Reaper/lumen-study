@@ -85,7 +85,7 @@ describe("the draft strip and the send gates", () => {
 	it("the plan card: an image is a revision (Revise on, Start teaching off)", () => {
 		const card = (pasted: readonly DraftImage[]) => renderToStaticMarkup(
 			<PlanApprovalCard value="" revision={0} onChange={() => {}} comments={[]} onOpenPlan={() => {}} onOpenComment={() => {}} onRemoveComment={() => {}}
-				onStart={() => {}} onRevise={() => {}} sendAllowed images={pasted} onPasteImages={() => {}} onRemoveImage={() => {}} />,
+				onStart={() => {}} onRevise={() => {}} onCancel={() => {}} sendAllowed images={pasted} onPasteImages={() => {}} onRemoveImage={() => {}} />,
 		);
 		const empty = card([]), filled = card(drafts(1));
 		assert.equal(disabled(empty, "plan-approval-revise"), true);

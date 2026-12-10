@@ -9,8 +9,7 @@ import { JobsContext } from "@/components/jobs-context";
 import { usePlugins } from "@/components/plugins";
 import { reservedToolRendererNames } from "@/components/plugin-renderers";
 import type { LhViewPart } from "@/src/core";
-import { InToolRunGroupContext } from "@/components/thinking-preview";
-import { displayOrder, formatElapsed, groupToolRuns, isRunningGroup, liveActionText, pluginCallDispatched, runDurationMs, runRoles, runSummary, stepsSuffix, type RunCheck, type RunContext, type RunSummary, type Verdict } from "@/components/tool-run-groups";
+import { displayOrder, formatElapsed, groupToolRuns, isRunningGroup, liveActionText, pluginCallDispatched, runDurationMs, runRoles, runSummary, stepsSuffix, VERDICT_COLORS, type RunCheck, type RunContext, type RunSummary } from "@/components/tool-run-groups";
 
 /** The time since `since` (ms), ticking each second. */
 function Elapsed({ since }: { since: number }) {
@@ -21,14 +20,6 @@ function Elapsed({ since }: { since: number }) {
 	}, []);
 	return <span data-testid="tool-run-elapsed" className="shrink-0 tabular-nums">{formatElapsed(now - since)}</span>;
 }
-
-/** Results in color (owner, 2026-12-06): correct green, incorrect red,
- *  didn't know yellow; the rest stay muted. */
-const VERDICT_COLORS: Partial<Record<Verdict, string>> = {
-	correct: "var(--lh-success)",
-	incorrect: "var(--lh-error)",
-	"didn't know": "var(--lh-warning)",
-};
 
 /** "Thought, asked (1 correct, 1 incorrect) +1 in 5 steps", results colored;
  *  "in N steps" only for two or more tool calls (stepsSuffix). */
@@ -106,7 +97,7 @@ export function ToolRunGroup({ summary, live, liveText: action, startedAt, durat
 			    hairline for it (only a shown row after a shown row gets one). */}
 			{open && (
 				<div data-testid="tool-run-rows" className="lh-run-group-panel mt-2 overflow-hidden rounded-xl border [&>:not(:empty)~:not(:empty)]:border-t">
-					<InToolRunGroupContext.Provider value={true}>{children}</InToolRunGroupContext.Provider>
+					{children}
 				</div>
 			)}
 		</div>
