@@ -12,8 +12,8 @@ import path from "node:path";
  * then prints raw escape codes into tracebacks). */
 const COLOR_FORCING = new Set(["FORCE_COLOR", "CLICOLOR_FORCE", "PYTHON_COLORS"]);
 function baseEnv(): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = {};
-  for (const [key, value] of Object.entries(process.env)) if (!COLOR_FORCING.has(key.toUpperCase())) env[key] = value;
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) if (COLOR_FORCING.has(key.toUpperCase())) delete env[key];
   env.NO_COLOR = "1";
   return env;
 }
