@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type RefObject } from "react";
+import { Maximize2Icon } from "lucide-react";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import { JobsContext } from "@/components/jobs-context";
 import { useSessionMermaid } from "@/components/session-overlay";
@@ -200,6 +201,17 @@ function Caption({ caption, note }: { caption?: string; note?: string }) {
 	);
 }
 
+/** The figure opens large on a click; this corner mark says so (finals-week
+ *  plan #11: a figure held small beside a half-screen question). */
+function ExpandMark() {
+	return (
+		<span aria-hidden="true" data-testid="question-attachment-expand"
+			className="pointer-events-none absolute right-1.5 top-1.5 flex size-6 items-center justify-center rounded-md bg-black/45 text-white opacity-70 transition-opacity group-hover:opacity-100">
+			<Maximize2Icon className="size-3.5" />
+		</span>
+	);
+}
+
 function Placeholder({ text }: { text: string }) {
 	return <div className="rounded-lg border border-dashed px-3 py-6 text-center text-xs text-muted-foreground" role="status">{text}</div>;
 }
@@ -221,9 +233,10 @@ function SnapshotAttachment({ resolved, caption, note, figureClass }: { resolved
 		<figure data-testid="question-attachment-image">
 			<button
 				type="button"
-				className="block w-fit max-w-full cursor-zoom-in overflow-hidden rounded-lg bg-white"
+				className="group relative block w-fit max-w-full cursor-zoom-in overflow-hidden rounded-lg bg-white"
 				onClick={() => overlay?.openFigure(imageSvgDocument(image), false)}
 				aria-label={t.openLarge}
+				title={t.openLarge}
 			>
 				{/* eslint-disable-next-line @next/next/no-img-element */}
 				<img
@@ -234,6 +247,7 @@ function SnapshotAttachment({ resolved, caption, note, figureClass }: { resolved
 					draggable={false}
 					className={`block h-auto w-auto max-w-full ${figureClass}`}
 				/>
+				<ExpandMark />
 			</button>
 			<Caption caption={caption} note={note} />
 		</figure>
@@ -258,11 +272,13 @@ function VisualAttachment({ jobId, caption, figureClass }: { jobId: string; capt
 		<figure data-testid="question-attachment-visual">
 			<button
 				type="button"
-				className="block w-fit max-w-full cursor-zoom-in overflow-hidden rounded-lg bg-white"
+				className="group relative block w-fit max-w-full cursor-zoom-in overflow-hidden rounded-lg bg-white"
 				onClick={() => overlay?.openFigure(svg, false)}
 				aria-label={t.openLarge}
+				title={t.openLarge}
 			>
 				<SvgImage svg={svg} className={`block h-auto w-auto max-w-full ${figureClass}`} />
+				<ExpandMark />
 			</button>
 			<Caption caption={caption} />
 		</figure>

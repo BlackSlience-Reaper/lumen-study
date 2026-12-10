@@ -129,6 +129,8 @@ import { CitationActionsContext, type CitationActions } from "@/components/citat
 import { CitationCommentPopover } from "@/components/citation-comment-popover";
 import { revealCitationSource } from "@/components/citation-source";
 import { SideThreadBody, SideThreadPanel, SideThreadPopover } from "@/components/side-thread";
+import { SessionOutlineButton, SessionOutlineDrawer, revealOutlineTarget } from "@/components/session-outline";
+import { outlineKeyOfPart, sessionOutline, type OutlineSideEntry, type OutlineTarget } from "@/components/session-outline-model";
 import { FigureWindowContext, diagramLanguages, useFigureWindowState } from "@/components/figure-window-context";
 import { FigureWindow } from "@/components/figure-window";
 import { useSideThread, type SideThreadOpenArgs } from "@/components/use-side-thread";
@@ -1779,6 +1781,39 @@ export function Chat({
 	// (invisible, clickable) button in the bottom-right whenever a question
 	// was pending with no plan yet (owner report, UI round 2026-10-01).
 	const hasPlan = useMemo(() => planExists(messages), [messages]);
+	/* THE SESSION INDEX AND THE HALF-SCREEN LAYOUT (finals-week plan #11):
+	 * the session area's width decides both. Under 960px (a window split
+	 * 50/50 beside the course PDF) the top bar's chips drop their words, the
+	 * index floats over the transcript instead of docking, and a docked side
+	 * thread floats too — a 22rem dock would squeeze the lesson unreadable.
+	 * The dock choice itself is kept: widen the window and it docks again. */
+	const [sessionWidth, setSessionWidth] = useState<number | null>(null);
+	useEffect(() => {
+		const area = sessionFindScopeRef.current;
+		if (!area || typeof ResizeObserver === "undefined") return;
+		const measure = () => setSessionWidth(area.getBoundingClientRect().width);
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(area);
+		return () => observer.disconnect();
+	}, []);
+	const narrowSession = sessionWidth !== null && sessionWidth < 960;
+	const [outlineOpen, setOutlineOpen] = useState(false);
+	const toggleOutline = useCallback(() => setOutlineOpen((open) => !open), []);
+	useEffect(() => { setOutlineOpen(false); }, [chatId]);
+	const outline = useMemo(() => outlineOpen ? sessionOutline(messages, sideThread.threads) : null, [outlineOpen, messages, sideThread.threads]);
+	const jumpToOutline = useCallback((target: OutlineTarget): HTMLElement | null => {
+		const context = scrollContextRef.current;
+		const scroller = context?.scrollRef.current;
+		const found = scroller ? revealOutlineTarget(target, scroller, context, revealTranscript) : null;
+		if (found && narrowSession) setOutlineOpen(false);
+		return found;
+	}, [narrowSession, revealTranscript]);
+	const openOutlineSide = useCallback((entry: OutlineSideEntry) => {
+		jumpToOutline(entry.target);
+		const button = scrollContextRef.current?.scrollRef.current?.querySelector<HTMLElement>(`[data-testid="side-conversation-button"][data-side-segment-id="${entry.segmentId.replace(/["\\]/g, "\\$&")}"]`);
+		void openSideThread({ sourceMessageId: entry.segmentId, anchor: button ? { kind: "element", element: button } : { kind: "composer" } });
+	}, [jumpToOutline, openSideThread]);
 	/* THE PLAN APPROVAL CARD (owner, 2026-12-02): the presented plan waits
 	 * for his go-ahead — the card takes the composer's slot until he sends
 	 * anything. Node comments live here (memory only) until a send is
@@ -2387,7 +2422,7 @@ ${draft}` : item.text);
 							{titleText}
 							</button>
 						</Hint>
-							{projectId !== undefined && <SessionProjectChip chatId={chatId} projectId={projectId} />}
+							{projectId !== undefined && <SessionProjectChip chatId={chatId} projectId={projectId} compact={narrowSession} />}
 							{/* flex-1 spacer: keeps the chips at the right edge AND stays a
 							    drag surface (no carve-out) — the freed bar is grippable. */}
 							<div className="min-w-4 flex-1" aria-hidden="true" />
@@ -2396,6 +2431,7 @@ ${draft}` : item.text);
 					{/* The plan chip (owner, plan-placement round): session-level
 					    structure beside the phase chip — access to the full-DAG popup
 					    at every width; the marginalia is the wide-screen glance view. */}
+					<SessionOutlineButton open={outlineOpen} onToggle={toggleOutline} />
 					{/* hasPlan, not the latest tree: plan_cancel leaves an empty one. */}
 					{hasPlan && (
 						<Hint label={planOpen ? str.closePlan : str.openFullPlan} side="bottom">
@@ -2403,6 +2439,7 @@ ${draft}` : item.text);
 								type="button"
 								data-testid="plan-chip"
 								aria-expanded={planOpen}
+								aria-label={narrowSession ? str.planChip : undefined}
 								onClick={(e) => {
 									blurAfterPointerClick(e);
 									setPlanOpen((open) => !open);
@@ -2415,7 +2452,7 @@ ${draft}` : item.text);
 								)}
 							>
 								<WaypointsIcon className="size-3.5 text-primary" aria-hidden />
-								{str.planChip}
+								{!narrowSession && str.planChip}
 							</button>
 						</Hint>
 					)}
@@ -2437,7 +2474,7 @@ ${draft}` : item.text);
 							className="pointer-events-none flex shrink-0 select-none items-center gap-1 text-xs font-medium uppercase tracking-wide text-muted-foreground"
 						>
 							<DumbbellIcon className="size-3" />
-							{str.kindTag.practice}
+							{!narrowSession && str.kindTag.practice}
 						</span>
 					) : kind === "intake" ? (
 						// Intake sessions: no phase arc either — the same quiet tag.
@@ -2448,7 +2485,7 @@ ${draft}` : item.text);
 							className="pointer-events-none flex shrink-0 select-none items-center gap-1 text-xs font-medium uppercase tracking-wide text-muted-foreground"
 						>
 							<BookUserIcon className="size-3" />
-							{str.kindTag.intake}
+							{!narrowSession && str.kindTag.intake}
 						</span>
 					) : sessionKind === "auto" && autoMode === null ? (
 						// An auto session before any mode loads: the same quiet tag.
@@ -2459,7 +2496,7 @@ ${draft}` : item.text);
 							className="pointer-events-none flex shrink-0 select-none items-center gap-1 text-xs font-medium uppercase tracking-wide text-muted-foreground"
 						>
 							<SparklesIcon className="size-3" />
-							{str.kindTag.auto}
+							{!narrowSession && str.kindTag.auto}
 						</span>
 					) : kind === "ask" ? (
 						// Ask sessions: no phase arc either — the same quiet tag.
@@ -2470,12 +2507,12 @@ ${draft}` : item.text);
 							className="pointer-events-none flex shrink-0 select-none items-center gap-1 text-xs font-medium uppercase tracking-wide text-muted-foreground"
 						>
 							<MessageCircleQuestionIcon className="size-3" />
-							{str.kindTag.ask}
+							{!narrowSession && str.kindTag.ask}
 						</span>
 					) : (
 						<PhaseChip phase={phases.at(-1) ?? "probe"} />
 					)}
-					<ReadingWidthToggle />
+					<span className={narrowSession ? "hidden" : "contents"}><ReadingWidthToggle /></span>
 					<PluginSessionTopBarActions readContext={actionContext} captureContext={captureActionContext} refreshRef={refreshPluginActions} />
 				</TopBar>
 
@@ -2605,7 +2642,7 @@ ${draft}` : item.text);
 												<SubmittedImages images={m.parts.filter((part) => part.type === "image").map(part => ({ type: "image" as const, data: part.data as string, mimeType: part.mimeType as string }))} />
 											</div>
 									) : (
-									<Message from="assistant" className="max-w-full" data-older-transcript-row={mi < newestTurnFrom ? "" : undefined}>
+									<Message from="assistant" className="max-w-full" data-outline-message={m.id} data-older-transcript-row={mi < newestTurnFrom ? "" : undefined}>
 									<MessageContent className="w-full">
 											{/* Turn groups (owner, 2026-12-05): runs of working rows (tools,
 											    thinking, retries, the plan, the assessment, answered questions,
@@ -2703,7 +2740,9 @@ ${draft}` : item.text);
 															const answeredSet = answeredQuestionSet(m.parts, part);
 															if (answeredSet) return answeredSet.first ? <AnsweredQuestionSet key={pi} members={answeredSet.members} /> : null;
 															return (
-																<AnsweredCard key={pi} answer={part.output as QuestionAnswerData} input={part.input} toolCallId={part.toolCallId} sourceMessageId={part.sourceMessageId} />
+																<div key={pi} data-outline-key={outlineKeyOfPart(part)}>
+																	<AnsweredCard answer={part.output as QuestionAnswerData} input={part.input} toolCallId={part.toolCallId} sourceMessageId={part.sourceMessageId} />
+																</div>
 															);
 														}
 														return null;
@@ -2948,7 +2987,7 @@ ${draft}` : item.text);
 					}}
 				/>
 				</Conversation>
-				{sideThread.state?.mode === "panel" && (
+				{sideThread.state?.mode === "panel" && !narrowSession && (
 					<SideThreadPanel>
 						<SideThreadBody
 							key={sideThread.state.threadId}
@@ -2967,9 +3006,21 @@ ${draft}` : item.text);
 					</SideThreadPanel>
 				)}
 
-				{sideThread.state?.mode === "popover" && (
+				{outline && (
+					<SessionOutlineDrawer
+						outline={outline}
+						floating={narrowSession}
+						onClose={() => setOutlineOpen(false)}
+						onJump={jumpToOutline}
+						onOpenSide={openOutlineSide}
+						onOpenPlan={hasPlan ? () => { setPlanOpen(true); if (narrowSession) setOutlineOpen(false); } : undefined}
+					/>
+				)}
+
+				{(sideThread.state?.mode === "popover" || (sideThread.state && narrowSession)) && (
 					<SideThreadPopover
 						state={sideThread.state}
+						dockable={!narrowSession}
 						chatId={chatId}
 						draft={sideThread.draftFor(sideThread.state.threadId)}
 						readDraft={sideThread.draftFor.bind(null, sideThread.state.threadId)}

@@ -8,8 +8,9 @@ export type SessionScrollContext = Pick<StickToBottomContext, "scrollRef" | "sto
 
 /** Scroll only the session's own containers (including tall question/code
  * areas), never sidebar/chrome. Inner containers move first, then the main
- * transcript. stopScroll releases the sticky-bottom animation BEFORE jumping. */
-export function scrollSessionTarget(target: Range | HTMLElement, scope: HTMLElement, context: SessionScrollContext | null): void {
+ * transcript. stopScroll releases the sticky-bottom animation BEFORE jumping.
+ * `behavior` "smooth": the session index's glide (finals-week plan #11). */
+export function scrollSessionTarget(target: Range | HTMLElement, scope: HTMLElement, context: SessionScrollContext | null, behavior: ScrollBehavior = "instant"): void {
 	const node = "startContainer" in target ? target.startContainer : target;
 	const main = context?.scrollRef.current;
 	if (main?.contains(node)) context!.stopScroll();
@@ -19,7 +20,7 @@ export function scrollSessionTarget(target: Range | HTMLElement, scope: HTMLElem
 		if (element !== main && (!style || !/(auto|scroll)/.test(style.overflowY) || element.scrollHeight <= element.clientHeight)) continue;
 		const rect = target.getBoundingClientRect();
 		const container = element.getBoundingClientRect();
-		element.scrollTo({ top: element.scrollTop + rect.top - container.top - 16, behavior: "instant" });
+		element.scrollTo({ top: element.scrollTop + rect.top - container.top - 16, behavior });
 	}
 }
 

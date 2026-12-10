@@ -31,6 +31,9 @@ export interface SideThreadHandlers {
 	onExpand: () => void;
 	onFloat: () => void;
 	onClose: () => void;
+	/** False while the session is too narrow to dock (finals-week plan #11):
+	 *  the thread floats and the pin is hidden. */
+	dockable?: boolean;
 }
 function Passage({ text, chatId, sourceMessageId, selector, citation: savedCitation }: { text: string; chatId?: string; sourceMessageId?: string; selector?: Omit<TextSelector, "text">; citation?: TutorCitation }) {
 	const actions = useContext(CitationActionsContext);
@@ -59,7 +62,7 @@ function SideInputMeter({ levelRef }: { levelRef?: { current: number } }) {
 
 /** #451's companion body, rendering the durable raw messages supplied by
  * #487's service. There is no sharing toggle, generated note, or deletion. */
-export function SideThreadBody({ state, chatId, draft, readDraft, dictation, onDraftChange, onAsk, onStop, onExpand, onFloat, onClose, onDragStart }: {
+export function SideThreadBody({ state, chatId, draft, readDraft, dictation, onDraftChange, onAsk, onStop, onExpand, onFloat, onClose, onDragStart, dockable = true }: {
 	state: SideThreadState; chatId?: string; onDragStart?: (event: React.PointerEvent<HTMLElement>) => void;
 } & SideThreadHandlers) {
 	const controller = useOptionalInteractionLayers();
@@ -111,10 +114,10 @@ export function SideThreadBody({ state, chatId, draft, readDraft, dictation, onD
 				{onDragStart && <GripVertical aria-hidden="true" className="-ml-1 size-3.5 text-muted-foreground" />}
 				<MessageCircleQuestion aria-hidden="true" className="size-3.5 text-muted-foreground" />
 				<span className="flex-1 font-ui text-xs text-muted-foreground">{t.sideQuestion}</span>
-				<Button type="button" size="icon-xs" variant="ghost" aria-label={state.mode === "popover" ? t.dock : t.float}
+				{dockable && <Button type="button" size="icon-xs" variant="ghost" aria-label={state.mode === "popover" ? t.dock : t.float}
 					title={state.mode === "popover" ? t.pinToSide : t.unpinToFloat} onClick={state.mode === "popover" ? onExpand : onFloat}>
 					{state.mode === "popover" ? <Pin aria-hidden="true" /> : <PinOff aria-hidden="true" />}
-				</Button>
+				</Button>}
 				<Button type="button" size="icon-xs" variant="ghost" aria-label={t.closeConversation} title={t.close} onClick={onClose}><X aria-hidden="true" /></Button>
 			</div>
 			<div ref={scrollRef} data-side-scroll="" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto font-prose">

@@ -42,7 +42,9 @@ export function SessionProjectMenuBody({ projects, sessionProjectId, onMove }: {
 	);
 }
 
-export function SessionProjectChip({ chatId, projectId }: { chatId: string; projectId: string }) {
+/** `compact`: a half-screen top bar (finals-week plan #11) — the chip gives
+ *  way to the session title first. */
+export function SessionProjectChip({ chatId, projectId, compact = false }: { chatId: string; projectId: string; compact?: boolean }) {
 	const { projects, current, switchProject } = useProject();
 	const t = useProjectStrings();
 	const interactions = useInteractionLayers();
@@ -98,7 +100,7 @@ export function SessionProjectChip({ chatId, projectId }: { chatId: string; proj
 		<>
 			<button ref={anchorRef} type="button" data-testid="session-project-chip" aria-haspopup="menu" aria-expanded={open} title={t.moveToAnotherProject}
 				onClick={() => setOpen((o) => !o)}
-				className="lh-no-drag flex min-w-0 max-w-40 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-border/80 px-2 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:border-border hover:text-foreground">
+				className={`lh-no-drag flex min-w-0 ${compact ? "max-w-24 shrink" : "max-w-40 shrink-0"} cursor-pointer items-center gap-1 rounded-full border border-border/80 px-2 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:border-border hover:text-foreground`}>
 				<span className="sr-only">{t.projectPrefix}</span>
 				<span className="min-w-0 truncate">{project.name}</span>
 				<ChevronDownIcon aria-hidden="true" className="size-3 shrink-0" />

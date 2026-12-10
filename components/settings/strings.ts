@@ -894,6 +894,7 @@ const zh: SettingsStrings = {
 		"toggle-agent-thinking": "展开或收起所有导师的思考",
 		"toggle-question-thread": "题目 · 向导师提问",
 		"toggle-reading-width": "阅读宽度 ↔ 全宽",
+		"toggle-session-outline": "本节索引",
 		find: "查找",
 		"cheat-sheet": "快捷键一览",
 		"question-focus": "题目 · 在思考框和选项间切换",

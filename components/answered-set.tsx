@@ -6,6 +6,7 @@ import { AnsweredCard } from "@/components/answered-card";
 import { isAnswerFresh, retireFreshAnswer } from "@/components/fresh-answers";
 import type { AnsweredSetMember } from "@/components/question-set";
 import { SOURCE_ATTRIBUTE } from "@/components/selection-text";
+import { outlineKeyOfPart } from "@/components/session-outline-model";
 import { answerVerdict, VERDICT_COLORS, VERDICTS, type Verdict } from "@/components/tool-run-groups";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ToolContentResponse } from "@/components/ai-elements/message";
@@ -65,7 +66,7 @@ function SetRow({ member }: { member: AnsweredSetMember }) {
 	}, [fresh, part.toolCallId]);
 	const source = part.sourceMessageId ? { [SOURCE_ATTRIBUTE]: part.sourceMessageId } : {};
 	return (
-		<li data-testid="answered-set-row" data-verdict={verdict ?? undefined}>
+		<li data-testid="answered-set-row" data-verdict={verdict ?? undefined} data-outline-key={outlineKeyOfPart(part)}>
 			<button
 				type="button"
 				aria-expanded={open}
