@@ -42,6 +42,7 @@ test("real-font plan measurement follows geometry, font and visibility changes, 
 	const root = createRoot(rootEl as unknown as Element);
 	let measures = 0;
 	let paintWidth = 6;
+	let regularPaintWidth: number | null = null; // null = same as the medium weight
 	let visible = false;
 	function Harness({ data }: { data: typeof plan }) {
 		const { layout, probe } = usePlanLayout(data);
@@ -61,6 +62,10 @@ test("real-font plan measurement follows geometry, font and visibility changes, 
 				<text ref={element => {
 					probe.measurer.current = element;
 					if (element) element.getComputedTextLength = () => (element.textContent?.length ?? 0) * paintWidth;
+				}} />
+				<text ref={element => {
+					probe.measurerRegular.current = element;
+					if (element) element.getComputedTextLength = () => (element.textContent?.length ?? 0) * (regularPaintWidth ?? paintWidth);
 				}} />
 			</svg>
 			<div ref={probe.breaker} />
@@ -99,6 +104,13 @@ test("real-font plan measurement follows geometry, font and visibility changes, 
 		await act(async () => { fonts.dispatchEvent(new Event("loadingdone")); });
 		assert.equal(measures, beforeFont + 1);
 		assert.ok(Number(rootEl.firstElementChild!.getAttribute("data-width")) > width);
+		// Heavier is not always wider: a fallback font can draw the regular
+		// weight wider than font-medium, and the box must fit the wider one.
+		const mediumWidth = Number(rootEl.firstElementChild!.getAttribute("data-width"));
+		regularPaintWidth = 10;
+		faces.push({ status: "loaded" });
+		await act(async () => { fonts.dispatchEvent(new Event("loadingdone")); });
+		assert.ok(Number(rootEl.firstElementChild!.getAttribute("data-width")) > mediumWidth, "the box fits the wider regular weight");
 		const beforeEdge = measures;
 		await render({ ...restamped, edges: [{ from: "b", to: "a" }] });
 		assert.ok(measures > beforeEdge, "a changed edge invalidates geometry even when titles are unchanged");

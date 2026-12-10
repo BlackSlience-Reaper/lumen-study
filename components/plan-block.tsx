@@ -53,9 +53,12 @@ import { PlanCommentEditor } from "./plan-approval-card";
 
 /** The label type every plan view draws its titles in. Width-relevant
  *  classes only (size + weight) — the probe measures with exactly these.
- *  font-medium is the HEAVIEST weight any status draws (the current node,
- *  TEXT.current below), so every box fits its text at any status and the
- *  layout never shifts when the current step moves (owner, #671 design). */
+ *  Labels draw in two weights: regular, and font-medium for the current
+ *  node (TEXT.current below). Every box fits its text at any status and the
+ *  layout never shifts when the current step moves (owner, #671 design), so
+ *  widths are measured in BOTH weights and the wider counts: heavier is not
+ *  always wider (Hangul and Arabic fall back from Inter to system fonts that
+ *  draw regular wider than medium). Line breaks use PROBE_TYPE. */
 const LABEL_TYPE = "text-xs";
 const PROBE_TYPE = `${LABEL_TYPE} font-medium`;
 /** A fixed sample for size/visibility changes. It cannot represent every
@@ -67,12 +70,14 @@ const SENTINEL_TEXT = "Hamburgefonstiv 0123 漢字";
  *  inherits the same reading font (including subtree --font-prose overrides)
  *  without inheriting the diagram's changing viewBox scale:
  *  - sentinel: fixed text the ResizeObserver watches;
- *  - measurer: SVG <text> whose width answers `width(line)`;
+ *  - measurer, measurerRegular: SVG <text> in each label weight; the wider
+ *    answers `width(line)`;
  *  - breaker: HTML block where the browser's own line breaker lays out each
  *    title, answering `lines(title)`. */
 interface PlanProbe {
 	sentinel: RefObject<SVGTextElement | null>;
 	measurer: RefObject<SVGTextElement | null>;
+	measurerRegular: RefObject<SVGTextElement | null>;
 	breaker: RefObject<HTMLDivElement | null>;
 }
 
@@ -86,6 +91,7 @@ export function PlanLayoutProbe({ probe }: { probe: PlanProbe }) {
 		>
 			<text ref={probe.sentinel} className={PROBE_TYPE}>{SENTINEL_TEXT}</text>
 			<text ref={probe.measurer} className={PROBE_TYPE} />
+			<text ref={probe.measurerRegular} className={LABEL_TYPE} />
 			<foreignObject width={1} height={1} overflow="visible">
 				<div
 					ref={probe.breaker}
@@ -169,10 +175,10 @@ function fontKey(el: SVGTextElement, box: HTMLDivElement): string {
 	return [type(getComputedStyle(el)), type(getComputedStyle(box)), lang, loaded, document.fonts?.size ?? 0].join("|");
 }
 
-/** The real-font measure: the breaker answers line breaks, the SVG
- *  measurer answers widths (PROBE_TYPE on both). Answers are shared per
- *  font key, so a changed font gets fresh answers. */
-function probeMeasure(el: SVGTextElement, box: HTMLDivElement): { measure: LabelMeasure; answers: FontAnswers } {
+/** The real-font measure: the breaker answers line breaks (PROBE_TYPE), the
+ *  SVG measurers answer widths (the wider of the two label weights). Answers
+ *  are shared per font key, so a changed font gets fresh answers. */
+function probeMeasure(el: SVGTextElement, regular: SVGTextElement, box: HTMLDivElement): { measure: LabelMeasure; answers: FontAnswers } {
 	const key = fontKey(el, box);
 	let answers = fontAnswers.get(key);
 	if (!answers) {
@@ -186,7 +192,8 @@ function probeMeasure(el: SVGTextElement, box: HTMLDivElement): { measure: Label
 			let w = widths.get(text);
 			if (w === undefined) {
 				el.textContent = text;
-				w = el.getComputedTextLength();
+				regular.textContent = text;
+				w = Math.max(el.getComputedTextLength(), regular.getComputedTextLength());
 				remember(widths, text, w, ANSWER_LIMIT);
 			}
 			return w;
@@ -243,18 +250,20 @@ export function usePlanLayout(plan: { nodes: readonly LayoutNode[]; edges: Reado
 	), [geometryKey]);
 	const sentinel = useRef<SVGTextElement>(null);
 	const measurer = useRef<SVGTextElement>(null);
+	const measurerRegular = useRef<SVGTextElement>(null);
 	const breaker = useRef<HTMLDivElement>(null);
 	const chart = useMemo(() => blockLayout(nodes, edges, chartMeasure), [nodes, edges]);
 	const [measured, setMeasured] = useState<{ nodes: typeof nodes; edges: typeof edges; layout: PlanLayout } | null>(null);
 	useLayoutEffect(() => {
 		const watch = sentinel.current;
 		const el = measurer.current;
+		const regular = measurerRegular.current;
 		const box = breaker.current;
-		if (nodes.length === 0 || !watch || !el || !box || typeof el.getComputedTextLength !== "function") return;
+		if (nodes.length === 0 || !watch || !el || !regular || !box || typeof el.getComputedTextLength !== "function") return;
 		const measure = () => {
 			// Font answers are shared: a plan already laid out in this font
 			// (another block, an earlier visit) costs no layout at all.
-			const { measure: real, answers } = probeMeasure(el, box);
+			const { measure: real, answers } = probeMeasure(el, regular, box);
 			let layout = answers.layouts.get(geometryKey);
 			if (!layout) {
 				if (watch.getComputedTextLength() === 0) return; // not rendered yet
@@ -294,7 +303,7 @@ export function usePlanLayout(plan: { nodes: readonly LayoutNode[]; edges: Reado
 		};
 	}, [geometryKey, nodes, edges]);
 	const layout = measured && measured.nodes === nodes && measured.edges === edges ? measured.layout : chart;
-	const probe: PlanProbe = { sentinel, measurer, breaker };
+	const probe: PlanProbe = { sentinel, measurer, measurerRegular, breaker };
 	return { layout, probe };
 }
 
@@ -336,8 +345,8 @@ const BOX: Record<PlanNodeStatus, string> = {
 	// The grayed-out not-yet-visited look stays as-is (owner).
 	upcoming: "fill-card stroke-border",
 };
-// Every label's size + weight must stay within PROBE_TYPE (the probe
-// measures the heaviest of them), or boxes stop fitting their text.
+// Every label must draw at LABEL_TYPE's size in regular or font-medium (the
+// probe measures both weights), or boxes stop fitting their text.
 const TEXT: Record<PlanNodeStatus, string> = {
 	visited: `fill-line-strong ${LABEL_TYPE}`,
 	current: `fill-line-strong ${LABEL_TYPE} font-medium`,
