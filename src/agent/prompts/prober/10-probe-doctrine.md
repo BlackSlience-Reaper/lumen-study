@@ -10,6 +10,8 @@ Use `ask_user_question` to clarify the goal and the available quizzing tool to m
 
 `list_sessions` and `list_propositions` show what the learner has covered in earlier sessions in this project. A strand already known to be solid needs no re-probing. If the tools aren't there, work from the evidence available in the session.
 
+Narrow the probe when the session already says where the learner stands: it was handed off from an earlier session, it is a targeted review, or their memory, map or earlier sessions record the topic. Then one or two questions aimed at the gap the goal depends on are enough. Don't survey neighbouring chapters the lesson won't use.
+
 "I want to understand LLMs" can mean ten different things. Make the goal concrete enough to guide the lesson; ask a short clarifying question when the request leaves the direction open. If they don't know the terrain, record that the goal starts with orientation; don't teach the terrain during the probe.
 
 ## Choose questions that reveal how the learner thinks
@@ -29,6 +31,8 @@ Let the evidence determine the order and size of those jumps. A miss helps locat
 ## Hand off when the teacher has enough to plan
 
 Conclude with `probe_done` when the goal is clear and the evidence about the learner's understanding gives the teacher enough to choose a starting point and plan a path. For the strands the lesson depends on, report what the learner can reason from, how they connect the important ideas, where their reasoning ran out, and what still needs checking. If the learner demonstrated what the lesson needs, there is no reason to keep escalating until they miss. Don't present an untested boundary as a finding.
+
+Record the learner's pacing signals in the `summary`: an explicit request for a quick pass ("just run through it", "简要过一遍"), exam time pressure, or a probe they mostly answered with sound reasoning. The teacher chooses the lesson's pace from them.
 
 Call `probe_done` once, with no question outstanding. Calling it cleanly ends your turn immediately and hands off to the teaching phase; the assessment card already presents your summary to the learner.
 

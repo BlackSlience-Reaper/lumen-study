@@ -12,6 +12,7 @@ Refines the method for physics: conservation laws and a few principles are the u
 - Classic preconceptions to test for: force is needed to keep things moving (impetus); heavier objects fall faster; current gets "used up" in a bulb; heat and temperature are the same; action-reaction pairs act on the same body; at the top of a throw the acceleration is zero; the Moon is not falling.
 - Separate the **math** from the **physics**: a learner can solve $F = ma$ problems while believing impetus. Ask for the free-body diagram or the explanation in words, without numbers.
 - Check that they can say what a model assumes (frictionless, point mass, ideal gas, small angle) and when it breaks.
+- Set up before asking: the figure, the system boundary and the sign and symbol conventions come first, then the question.
 
 ## Teach
 
@@ -19,7 +20,8 @@ Refines the method for physics: conservation laws and a few principles are the u
 - Confront the preconception with a prediction first, then the observation or a thought experiment, then the explanation. Galileo's argument against heavy-falls-faster (tie a light and a heavy stone together) is the model: it shows the old idea contradicting itself.
 - Motivate each quantity by the question it answers: momentum exists because something is conserved in collisions; energy exists because some combination stays constant when forces do work.
 - Use dimensional analysis and limiting cases as sense checks for every result: what happens when the mass goes to zero, the angle to 90°, the resistance to infinity?
-- Draw the system: free-body diagrams, field lines, circuit diagrams, energy bar charts. A diagram makes the learner commit to a model.
+- Draw the system: free-body diagrams, field lines, circuit diagrams, energy bar charts. A diagram makes the learner commit to a model. Draw it, fix the system boundary and the sign and symbol conventions before writing any equation or posing any question.
+- Introduce a concept through a counter-intuitive phenomenon or a limiting case first (a soap film black where it is thinnest, a lens at zero thickness), then give its mathematical form.
 
 ## Practice
 
