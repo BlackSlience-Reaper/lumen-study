@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { DEFAULT_PROJECT_ID, DEFAULT_PROJECT_NAME } from "@/src/core";
+import { DEFAULT_PROJECT_ID, DEFAULT_PROJECT_NAME, isExamDate } from "@/src/core";
 import { useServerEvent, useServerResync } from "@/components/server-events";
 import { projectToAdopt } from "@/components/project-navigation";
 
@@ -10,6 +10,10 @@ export interface ProjectSummary {
 	id: string;
 	name: string;
 	instructions: string;
+	/** The exam date, "YYYY-MM-DD" (finals-week plan #9); absent when none. */
+	examDate?: string;
+	/** What the learner aims for; absent when none. */
+	goal?: string;
 	sessionCount: number;
 }
 
@@ -47,6 +51,8 @@ export function parseProjectsSnapshot(body: unknown): ProjectsSnapshot | null {
 			id: p.id,
 			name: p.name,
 			instructions: typeof p.instructions === "string" ? p.instructions : "",
+			...(isExamDate(p.examDate) ? { examDate: p.examDate } : {}),
+			...(typeof p.goal === "string" && p.goal ? { goal: p.goal } : {}),
 			sessionCount: typeof p.sessionCount === "number" ? p.sessionCount : 0,
 		});
 	}

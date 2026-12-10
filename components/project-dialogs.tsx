@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "
 import { HostDialog } from "@/components/host-dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { DEFAULT_PROJECT_ID, type AppLanguage } from "@/src/core";
+import { DEFAULT_PROJECT_ID, PROJECT_GOAL_MAX, type AppLanguage } from "@/src/core";
 import { useProject, type ProjectSummary } from "@/components/project-context";
 import { useAppLocale } from "@/components/app-locale";
 import { projectStrings } from "@/components/i18n/projects";
@@ -46,18 +46,33 @@ export function projectDeleteConfirmation(name: string, preview: Pick<ProjectDel
 	return projectStrings(locale).deleteConfirmation(name, preview.importedNotes, preview.memoryTopics);
 }
 
-/** The POST /api/projects body for the New project form, or why it can't be sent. */
-export function newProjectRequest(name: string, instructions: string, locale: AppLanguage = "en"): { ok: true; body: { name: string; instructions: string } } | { ok: false; error: string } {
-	if (name.trim() === "") return { ok: false, error: projectStrings(locale).nameMissing };
-	return { ok: true, body: { name: name.trim(), instructions } };
+/** The exam date ("YYYY-MM-DD", "" for none) and goal as the forms hold
+ *  them (finals-week plan #9). */
+export interface ExamFields {
+	examDate: string;
+	goal: string;
 }
 
-/** The PATCH body for the settings form: only what changed; null when nothing did. */
-export function projectSettingsRequest(project: Pick<ProjectSummary, "name" | "instructions">, name: string, instructions: string, locale: AppLanguage = "en"): { ok: true; body: { name?: string; instructions?: string } | null } | { ok: false; error: string } {
+/** The POST /api/projects body for the New project form, or why it can't be sent. */
+export function newProjectRequest(name: string, instructions: string, locale: AppLanguage = "en", exam?: ExamFields): { ok: true; body: { name: string; instructions: string; examDate?: string; goal?: string } } | { ok: false; error: string } {
+	if (name.trim() === "") return { ok: false, error: projectStrings(locale).nameMissing };
+	return { ok: true, body: {
+		name: name.trim(),
+		instructions,
+		...(exam?.examDate ? { examDate: exam.examDate } : {}),
+		...(exam?.goal.trim() ? { goal: exam.goal.trim() } : {}),
+	} };
+}
+
+/** The PATCH body for the settings form: only what changed; null when nothing
+ *  did. A cleared exam date goes as null, a cleared goal as "". */
+export function projectSettingsRequest(project: Pick<ProjectSummary, "name" | "instructions" | "examDate" | "goal">, name: string, instructions: string, locale: AppLanguage = "en", exam?: ExamFields): { ok: true; body: { name?: string; instructions?: string; examDate?: string | null; goal?: string } | null } | { ok: false; error: string } {
 	if (name.trim() === "") return { ok: false, error: projectStrings(locale).nameEmpty };
-	const body: { name?: string; instructions?: string } = {};
+	const body: { name?: string; instructions?: string; examDate?: string | null; goal?: string } = {};
 	if (name.trim() !== project.name) body.name = name.trim();
 	if (instructions !== project.instructions) body.instructions = instructions;
+	if (exam && exam.examDate !== (project.examDate ?? "")) body.examDate = exam.examDate || null;
+	if (exam && exam.goal.trim() !== (project.goal ?? "")) body.goal = exam.goal.trim();
 	return { ok: true, body: Object.keys(body).length === 0 ? null : body };
 }
 
@@ -88,11 +103,39 @@ const QUIET_BUTTON = "rounded-sm px-3 py-1.5 text-xs text-muted-foreground trans
 const PRIMARY_BUTTON = "rounded-sm border border-border bg-accent px-3 py-1.5 text-xs text-foreground transition-colors hover:bg-accent/70 disabled:opacity-40";
 const DANGER_BUTTON = "rounded-sm border border-destructive/50 bg-destructive/10 px-3 py-1.5 text-xs text-destructive transition-colors hover:bg-destructive/20 disabled:opacity-40";
 
+/** The exam date and goal fields (finals-week plan #9), shared by both forms. */
+export interface ExamInputs extends ExamFields {
+	onExamDate: (next: string) => void;
+	onGoal: (next: string) => void;
+}
+
+function ExamFieldset({ exam, busy, testIdPrefix }: { exam: ExamInputs; busy: boolean; testIdPrefix: string }) {
+	const t = projectStrings(useAppLocale());
+	return (
+		<div className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+			<label className="block">
+				<span className={LABEL_CLASS}>{t.examDateOptional}</span>
+				<span className="flex items-center gap-1">
+					<Input type="date" data-testid={`${testIdPrefix}-exam-date`} value={exam.examDate} onChange={(e) => exam.onExamDate(e.target.value)} disabled={busy} className="h-8 w-40 text-sm" />
+					{exam.examDate && <button type="button" data-testid={`${testIdPrefix}-exam-date-clear`} onClick={() => exam.onExamDate("")} disabled={busy} className={QUIET_BUTTON}>{t.clearExamDate}</button>}
+				</span>
+			</label>
+			<label className="block min-w-0">
+				<span className={LABEL_CLASS}>{t.goalOptional}</span>
+				<Input data-testid={`${testIdPrefix}-goal`} value={exam.goal} onChange={(e) => exam.onGoal(e.target.value)} disabled={busy} maxLength={PROJECT_GOAL_MAX} placeholder={t.goalPlaceholder} className="h-8 text-sm" />
+			</label>
+			<span className="col-span-2 block text-xs text-muted-foreground">{t.examDateHint}</span>
+		</div>
+	);
+}
+
 // ── New project ─────────────────────────────────────────────────────────────
 
-export function NewProjectBody({ name, instructions, busy, failure, onName, onInstructions, onCancel, onCreate, nameRef, renderFrame }: {
+export function NewProjectBody({ name, instructions, exam, busy, failure, onName, onInstructions, onCancel, onCreate, nameRef, renderFrame }: {
 	name: string;
 	instructions: string;
+	/** The exam date and goal fields; absent, the form has none. */
+	exam?: ExamInputs;
 	busy: boolean;
 	failure: string | null;
 	onName: (next: string) => void;
@@ -104,7 +147,7 @@ export function NewProjectBody({ name, instructions, busy, failure, onName, onIn
 }) {
 	const locale = useAppLocale();
 	const t = projectStrings(locale);
-	const request = newProjectRequest(name, instructions, locale);
+	const request = newProjectRequest(name, instructions, locale, exam);
 	const frame = (
 		<form role="dialog" aria-modal="true" aria-label={t.newProject} data-testid="new-project-dialog" className={DIALOG_CLASS}
 			onClick={(e) => e.stopPropagation()}
@@ -122,6 +165,7 @@ export function NewProjectBody({ name, instructions, busy, failure, onName, onIn
 					className="min-h-24 text-sm" />
 				<span className="mt-1 block text-xs text-muted-foreground">{t.instructionsHint}</span>
 			</label>
+			{exam && <ExamFieldset exam={exam} busy={busy} testIdPrefix="new-project" />}
 			{failure && <div role="alert" data-testid="new-project-failure" className="mt-3 rounded-sm border border-border/60 px-3 py-2 text-xs text-foreground">{failure}</div>}
 			<div className="mt-4 flex justify-end gap-2">
 				<button type="button" data-testid="new-project-cancel" onClick={onCancel} disabled={busy} className={QUIET_BUTTON}>{t.cancel}</button>
@@ -147,11 +191,13 @@ function NewProjectForm({ onClose, onCreated }: { onClose: () => void; onCreated
 	const t = projectStrings(useAppLocale());
 	const [name, setName] = useState("");
 	const [instructions, setInstructions] = useState("");
+	const [examDate, setExamDate] = useState("");
+	const [goal, setGoal] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [failure, setFailure] = useState<string | null>(null);
 	const nameRef = useRef<HTMLInputElement>(null);
 	const create = async () => {
-		const request = newProjectRequest(name, instructions);
+		const request = newProjectRequest(name, instructions, "en", { examDate, goal });
 		if (!request.ok || busy) return;
 		setBusy(true);
 		setFailure(null);
@@ -168,7 +214,7 @@ function NewProjectForm({ onClose, onCreated }: { onClose: () => void; onCreated
 		}
 	};
 	return (
-		<NewProjectBody name={name} instructions={instructions} busy={busy} failure={failure}
+		<NewProjectBody name={name} instructions={instructions} exam={{ examDate, goal, onExamDate: setExamDate, onGoal: setGoal }} busy={busy} failure={failure}
 			onName={setName} onInstructions={setInstructions} onCancel={onClose} onCreate={() => void create()} nameRef={nameRef}
 			renderFrame={(frame) => framed(frame, onClose, busy, nameRef)} />
 	);
@@ -178,11 +224,13 @@ function NewProjectForm({ onClose, onCreated }: { onClose: () => void; onCreated
 
 export type SettingsStep = "edit" | "confirm-delete";
 
-export function ProjectSettingsBody({ project, step, name, instructions, preview, busy, failure, onName, onInstructions, onCancel, onSave, onAskDelete, onBack, onDelete, nameRef, renderFrame }: {
+export function ProjectSettingsBody({ project, step, name, instructions, exam, preview, busy, failure, onName, onInstructions, onCancel, onSave, onAskDelete, onBack, onDelete, nameRef, renderFrame }: {
 	project: ProjectSummary;
 	step: SettingsStep;
 	name: string;
 	instructions: string;
+	/** The exam date and goal fields; absent, the form has none. */
+	exam?: ExamInputs;
 	/** Null until read. */
 	preview: ProjectDeletionPreview | null;
 	busy: boolean;
@@ -199,7 +247,7 @@ export function ProjectSettingsBody({ project, step, name, instructions, preview
 }) {
 	const locale = useAppLocale();
 	const t = projectStrings(locale);
-	const change = projectSettingsRequest(project, name, instructions, locale);
+	const change = projectSettingsRequest(project, name, instructions, locale, exam);
 	const block = projectDeleteBlock(project.id, preview, locale);
 	const frame = step === "confirm-delete" && preview ? (
 		<div role="dialog" aria-modal="true" aria-label={t.deleteProject} data-testid="delete-project-dialog" className={DIALOG_CLASS} onClick={(e) => e.stopPropagation()}>
@@ -225,6 +273,7 @@ export function ProjectSettingsBody({ project, step, name, instructions, preview
 				<Textarea data-testid="project-settings-instructions" value={instructions} onChange={(e) => onInstructions(e.target.value)} disabled={busy} rows={4} className="min-h-24 text-sm" />
 				<span data-testid="project-settings-instructions-hint" className="mt-1 block text-xs text-muted-foreground">{t.instructionsChangeHint}</span>
 			</label>
+			{exam && <ExamFieldset exam={exam} busy={busy} testIdPrefix="project-settings" />}
 			{!change.ok && <div role="alert" data-testid="project-settings-invalid" className="mt-3 text-xs text-error">{change.error}</div>}
 			{failure && <div role="alert" data-testid="project-settings-failure" className="mt-3 rounded-sm border border-border/60 px-3 py-2 text-xs text-foreground">{failure}</div>}
 			<div className="mt-4 flex items-start justify-between gap-3 border-t border-border/60 pt-4">
@@ -260,6 +309,8 @@ function ProjectSettingsForm({ project, onClose }: { project: ProjectSummary; on
 	const projectId = project.id;
 	const [name, setName] = useState(project.name);
 	const [instructions, setInstructions] = useState(project.instructions);
+	const [examDate, setExamDate] = useState(project.examDate ?? "");
+	const [goal, setGoal] = useState(project.goal ?? "");
 	const [step, setStep] = useState<SettingsStep>("edit");
 	const [preview, setPreview] = useState<ProjectDeletionPreview | null>(null);
 	const [busy, setBusy] = useState(false);
@@ -280,7 +331,7 @@ function ProjectSettingsForm({ project, onClose }: { project: ProjectSummary; on
 	}, [projectId]);
 
 	const save = async () => {
-		const change = projectSettingsRequest(project, name, instructions);
+		const change = projectSettingsRequest(project, name, instructions, "en", { examDate, goal });
 		if (!change.ok || !change.body || busy) return;
 		setBusy(true);
 		setFailure(null);
@@ -309,7 +360,7 @@ function ProjectSettingsForm({ project, onClose }: { project: ProjectSummary; on
 		}
 	};
 	return (
-		<ProjectSettingsBody project={project} step={step} name={name} instructions={instructions} preview={preview} busy={busy} failure={failure}
+		<ProjectSettingsBody project={project} step={step} name={name} instructions={instructions} exam={{ examDate, goal, onExamDate: setExamDate, onGoal: setGoal }} preview={preview} busy={busy} failure={failure}
 			onName={setName} onInstructions={setInstructions} onCancel={onClose} onSave={() => void save()}
 			onAskDelete={() => { setFailure(null); setStep("confirm-delete"); }} onBack={() => { setFailure(null); setStep("edit"); }} onDelete={() => void remove()}
 			nameRef={nameRef} renderFrame={(frame) => framed(frame, onClose, busy, nameRef)} />

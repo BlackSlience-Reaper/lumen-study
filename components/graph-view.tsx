@@ -91,6 +91,7 @@ import { ChainTableOverlay } from "@/components/chain-table.tsx";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import { Hint } from "@/components/ui/hint";
 import { useGraphStrings, type GraphStrings } from "@/components/i18n/graph";
+import { ExamStatusStrip } from "@/components/exam-overview";
 import { GraphMasteryControl, GraphNodeActions, masteryNodeColors, masteryVisibleIds, useGraphMastery, useMasteryColorsPref } from "@/components/graph-mastery";
 import type { MasteryFilter } from "@/src/core";
 import {
@@ -1725,6 +1726,10 @@ export function GraphView({
 					filter={masteryFilter} onFilter={setMasteryFilter}
 					noMatch={snapshot !== null && masteryFilter !== "all" && visibleIds.size === 0} />
 			)}
+			{/* The exam overview strip (finals-week plan #9): the countdown
+			    pill, opening into due cards, mistakes, weak points and the
+			    last session. */}
+			{!isEmpty && <ExamStatusStrip projectId={projectId} />}
 			<NotesImportErrors errors={notesImport.errors} />
 			<NotesImportNotices notices={notesImport.notices} />
 			{/* Top-right tail (owner, 2026-09-20): the pipeline cost number —

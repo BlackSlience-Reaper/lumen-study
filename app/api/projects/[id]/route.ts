@@ -21,8 +21,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 	}
 }
 
-/** PATCH /api/projects/[id] {name?, instructions?} — rename or edit the
- *  instructions (new sessions only): {project}. */
+/** PATCH /api/projects/[id] {name?, instructions?, examDate?, goal?} — rename, edit the
+ *  instructions (new sessions only), set the exam date and goal: {project}. */
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
 	const { id } = await params;
 	let body: unknown;

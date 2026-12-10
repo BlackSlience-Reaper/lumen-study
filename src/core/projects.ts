@@ -11,7 +11,9 @@
 import {
 	DEFAULT_PROJECT_ID,
 	DEFAULT_PROJECT_NAME,
+	isExamDate,
 	isProjectId,
+	PROJECT_GOAL_MAX,
 	type ProjectInstructionsSnapshot,
 	type ProjectRecord,
 	type ProjectsState,
@@ -67,7 +69,14 @@ export function parseProjects(raw: unknown): ProjectsState {
 		}
 		if (seen.has(entry.id)) throw new Error(`The projects file lists project ${entry.id} twice.`);
 		seen.add(entry.id);
-		projects.push({ ...entry } as unknown as ProjectRecord);
+		// The exam date and goal (finals-week plan #9) are optional: a bad one
+		// is dropped rather than making the whole registry unreadable.
+		const { examDate, goal, ...rest } = entry;
+		projects.push({
+			...rest,
+			...(isExamDate(examDate) ? { examDate } : {}),
+			...(typeof goal === "string" && goal.trim() ? { goal: goal.trim().slice(0, PROJECT_GOAL_MAX) } : {}),
+		} as unknown as ProjectRecord);
 	}
 	const defaultIndex = projects.findIndex((p) => p.id === DEFAULT_PROJECT_ID);
 	if (defaultIndex === -1) projects.unshift(defaultProjectRecord());

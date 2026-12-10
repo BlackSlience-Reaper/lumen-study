@@ -29,6 +29,7 @@ import { useAppearance } from "@/components/settings/appearance";
 import { projectFetch } from "@/components/project-fetch";
 import { useAppLocale } from "@/components/app-locale";
 import { graphStrings, useGraphStrings } from "@/components/i18n/graph";
+import { ExamDashboard } from "@/components/exam-overview";
 import type { AppLanguage, ChatSummary, GraphCostSummary, GraphSnapshot } from "@/src/core";
 
 /** The quiet centered summary — a pure body (props in, markup out) so
@@ -149,8 +150,11 @@ export function MinimalHome({
 
 	return (
 		<div className="relative h-full">
-			{/* The quiet summary — centered, biased up off the composer. */}
-			<div className="pointer-events-none flex h-full items-center justify-center pb-40">
+			{/* The quiet summary — centered, biased up off the composer —
+			    under the exam overview (finals-week plan #9), whose actions
+			    take clicks while the summary lets them through. */}
+			<div className="pointer-events-none flex h-full flex-col items-center justify-center gap-8 pb-40">
+				<div className="pointer-events-auto"><ExamDashboard projectId={projectId} /></div>
 				<KnowledgeSummary
 					propositions={snapshot?.propositions.length ?? 0}
 					chains={snapshot?.chains.length ?? 0}

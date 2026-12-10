@@ -98,9 +98,7 @@ export interface MasteryView {
 	mastery: Record<string, NodeMastery>;
 }
 
-/** How well each of the project's propositions is known (finals-week plan #5). */
-export function masteryView(projectId: string): MasteryView {
-	const { entries, nodeIds, mastered } = projectEvidence(projectId);
+function masteryOfEvidence({ entries, nodeIds, mastered }: Evidence): Record<string, NodeMastery> {
 	const evidence: MasteryEvidence[] = entries
 		.filter((e) => e.nodes.length > 0)
 		.map(({ item, nodes }) => ({
@@ -109,5 +107,29 @@ export function masteryView(projectId: string): MasteryView {
 			...(item.kind !== "pass" && mastered[item.id] ? { conquered: true } : {}),
 			at: item.answeredAt,
 		}));
-	return { projectId, mastery: masteryByNode(nodeIds, evidence) };
+	return masteryByNode(nodeIds, evidence);
+}
+
+/** How well each of the project's propositions is known (finals-week plan #5). */
+export function masteryView(projectId: string): MasteryView {
+	return { projectId, mastery: masteryOfEvidence(projectEvidence(projectId)) };
+}
+
+export interface LearningSummary {
+	/** Mistakes not yet conquered, the blind spots among them, and the conquered. */
+	mistakes: { open: number; blindSpots: number; conquered: number };
+	mastery: Record<string, NodeMastery>;
+}
+
+/** The mistakes counts and the mastery in one read (the exam overview, plan #9). */
+export function learningSummary(projectId: string): LearningSummary {
+	const evidence = projectEvidence(projectId);
+	const mistakes = { open: 0, blindSpots: 0, conquered: 0 };
+	for (const { item } of evidence.entries) {
+		if (!isMistake(item)) continue;
+		if (evidence.mastered[item.id]) { mistakes.conquered++; continue; }
+		mistakes.open++;
+		if (item.kind === "blind-spot") mistakes.blindSpots++;
+	}
+	return { mistakes, mastery: masteryOfEvidence(evidence) };
 }

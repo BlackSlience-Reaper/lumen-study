@@ -16,6 +16,7 @@ export * from "./source-deletion.ts";
 export * from "./projects.ts";
 export * from "./project-move.ts";
 export { masteryView, mistakesView, setMistakeMastered, type MasteryView } from "./mistakes.ts";
+export { projectOverview } from "./project-overview.ts";
 export { NotesImportError } from "../agent/subagents/extraction.ts";
 export { convertPdf } from "../agent/subagents/pdf-ops.ts";
 export { joinPages } from "../agent/subagents/pdf-markdown.ts";
