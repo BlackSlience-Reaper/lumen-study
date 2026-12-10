@@ -121,6 +121,8 @@ export * from "./coverage.ts";
 // mistakes.ts (finals-week plan #6): the mistakes book read out of the
 // transcripts, its order and filters. Pure, browser-safe.
 export * from "./mistakes.ts";
+// mastery.ts (finals-week plan #5): how well each proposition is known. Pure.
+export * from "./mastery.ts";
 // session-markdown.ts (2026-09-27 engine; first consumer 2026-10-06): the
 // ONE session→markdown formatter — the extractor's view and the user-facing
 // export share it. Pure, browser-safe.

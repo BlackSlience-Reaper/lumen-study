@@ -91,6 +91,8 @@ import { ChainTableOverlay } from "@/components/chain-table.tsx";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import { Hint } from "@/components/ui/hint";
 import { useGraphStrings, type GraphStrings } from "@/components/i18n/graph";
+import { GraphMasteryControl, GraphNodeActions, masteryNodeColors, masteryVisibleIds, useGraphMastery, useMasteryColorsPref } from "@/components/graph-mastery";
+import type { MasteryFilter } from "@/src/core";
 import {
 	ARROW_LENGTH_LADDER,
 	CHARGE_RANGE,
@@ -1121,15 +1123,26 @@ export function GraphView({
 		nodeSources: snapshot.nodeSessions,
 		impLinks: snapshot.impLinks,
 	}), [organization, snapshot, folderSelection, listedFolders]);
-	const filtering = query.trim() !== "" || folderVisibleIds !== null;
-	// The id set that survives the current search AND folder filter —
-	// consumed by the visibility feed and the "no matches" hint.
-	const visibleIds = useMemo(() => snapshot ? graphVisibleIds(snapshot, query, folderVisibleIds) : new Set<string>(),
-		[snapshot, query, folderVisibleIds]);
-
 	// Fetch the derived graph. Re-runs when a background pipeline run
 	// finishes (refreshTick) — its merges just landed in the ledger.
 	const [refreshTick, setRefreshTick] = useState(0);
+	// MASTERY (finals-week plan #5): node colors by how well each idea is
+	// known, and a status filter that joins the folder filter.
+	const mastery = useGraphMastery(projectId, refreshTick);
+	const [masteryColorsOn, setMasteryColorsOn] = useMasteryColorsPref();
+	const [masteryFilter, setMasteryFilter] = useState<MasteryFilter>("all");
+	const masteryVisible = useMemo(() => !snapshot || masteryFilter === "all" ? null : masteryVisibleIds(snapshot.propositions.map((node) => node.id), snapshot.impLinks, mastery, masteryFilter),
+		[snapshot, mastery, masteryFilter]);
+	const filterVisibleIds = useMemo(() => {
+		if (folderVisibleIds === null) return masteryVisible;
+		if (masteryVisible === null) return folderVisibleIds;
+		return new Set([...folderVisibleIds].filter((id) => masteryVisible.has(id)));
+	}, [folderVisibleIds, masteryVisible]);
+	const filtering = query.trim() !== "" || filterVisibleIds !== null;
+	// The id set that survives the current search, folder AND mastery filter —
+	// consumed by the visibility feed and the "no matches" hint.
+	const visibleIds = useMemo(() => snapshot ? graphVisibleIds(snapshot, query, filterVisibleIds) : new Set<string>(),
+		[snapshot, query, filterVisibleIds]);
 	// The chain table overlay (chains-overlay plan, 2026-09-29) —
 	// component-local: a browsing surface, not graph state.
 	const [chainsOpen, setChainsOpen] = useState(false);
@@ -1524,6 +1537,16 @@ export function GraphView({
 		);
 	}, [isEmpty, resolvedMode, colors]);
 
+	// Feed #1c — mastery colors (finals-week plan #5): one fill per status,
+	// the theme's tokens; off, every node takes the uniform accent again.
+	useEffect(() => {
+		const renderer = rendererRef.current;
+		if (!renderer || isEmpty || !snapshot) return;
+		renderer.setNodeColors(masteryColorsOn && mastery
+			? masteryNodeColors(snapshot.propositions.map((node) => node.id), mastery, tokenHex)
+			: null);
+	}, [snapshot, mastery, masteryColorsOn, isEmpty, resolvedMode, colors]);
+
 	// Feed #2 — settings: just marks the frame dirty. No rebuild, no
 	// re-layout, no camera touch (the whole point of the new renderer).
 	const deferredSettings = useDeferredValue(settings);
@@ -1697,6 +1720,11 @@ export function GraphView({
 				/>
 			</div>
 
+			{!isEmpty && (
+				<GraphMasteryControl mastery={mastery} colorsOn={masteryColorsOn} onColors={setMasteryColorsOn}
+					filter={masteryFilter} onFilter={setMasteryFilter}
+					noMatch={snapshot !== null && masteryFilter !== "all" && visibleIds.size === 0} />
+			)}
 			<NotesImportErrors errors={notesImport.errors} />
 			<NotesImportNotices notices={notesImport.notices} />
 			{/* Top-right tail (owner, 2026-09-20): the pipeline cost number —
@@ -1764,6 +1792,9 @@ export function GraphView({
 						</div>
 					) : (
 						<div className="mt-3 text-xs text-muted-foreground">{t.noSessions}</div>
+					)}
+					{snapshot?.propositions.some((node) => node.id === selected.node.id) && (
+						<GraphNodeActions node={selected.node} projectId={projectId} mastery={mastery?.[selected.node.id]} />
 					)}
 				</div>
 			)}
