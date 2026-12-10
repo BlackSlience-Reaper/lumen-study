@@ -13,6 +13,12 @@ import { piModels } from "../src/agent/models.ts";
 import { formatUsd } from "../components/usage-format.ts";
 import { ModelMenuList } from "../components/settings/model-menu.tsx";
 import { StatsBar } from "../components/stats-bar.tsx";
+import { AppearanceProvider } from "../components/settings/appearance.tsx";
+import { DEFAULT_THEME } from "../src/core/themes.ts";
+
+// The usage numbers show only with Settings → Appearance → usage metrics on
+// (finals-week plan #10: off by default).
+const Telemetry = ({ children }: { children: React.ReactNode }) => <AppearanceProvider initialAppearance={{ showTelemetry: true }} initialTheme={DEFAULT_THEME}>{children}</AppearanceProvider>;
 
 const step = { inputTokens: 1000, outputTokens: 100, cacheReadTokens: 50, cacheWriteTokens: 0, reasoningTokens: undefined };
 for (const model of CLAUDE_CODE_MODELS) test(`${model.id}: a Claude Code call is priced at the Anthropic API's rates for the same model, not free or subscription use`, () => {
@@ -28,7 +34,7 @@ for (const model of CLAUDE_CODE_MODELS) test(`${model.id}: a Claude Code call is
 	assert.deepEqual(sumSteps(turn.steps), { ...step, cacheWrite1hTokens: undefined, reasoningTokens: undefined });
 	assert.equal(jobCost({ usage: accumulateJobUsage(undefined, id, step) }), jobCost({ usage: accumulateJobUsage(undefined, `anthropic:${model.id}`, step) }));
 	assert.notEqual(jobCost({ usage: accumulateJobUsage(undefined, id, step) }), null);
-	const html = renderToStaticMarkup(<StatsBar turns={[turn]} pricing={pricing} />);
+	const html = renderToStaticMarkup(<Telemetry><StatsBar turns={[turn]} pricing={pricing} /></Telemetry>);
 	assert(html.includes(`data-testid="stats-cost">${formatUsd(dollars)}</span>`));
 	assert(!html.includes("CLI"));
 	const summary = graphCostSummary({ chats: [{ title: "CLI fixture", extractions: [{ startedAt: 1, at: turn.at, durationMs: 1,
@@ -52,10 +58,10 @@ test("mixed session totals show dollars only, with no CLI or plan label", () => 
 	const cli: TurnUsage = { id: "cli", messageId: "cli", at: "2026-10-28T00:00:00Z", model: "claude-code:sonnet", steps: [step] };
 	const api = { ...cli, id: "api", messageId: "api", model: "openai:fixture" };
 	const pricing = { cost: 0.15, unpriced: 0, turnCosts: { cli: 0.03, api: 0.12 }, modelCosts: [{ model: "openai:fixture", cost: 0.12 }, { model: "anthropic:claude-sonnet-5-5", cost: 0.03 }] };
-	const html = renderToStaticMarkup(<StatsBar turns={[api, cli]} pricing={pricing} />);
+	const html = renderToStaticMarkup(<Telemetry><StatsBar turns={[api, cli]} pricing={pricing} /></Telemetry>);
 	assert.match(html, /data-testid="stats-cost">\$0\.1500<\/span>/);
 	const subscription = { ...cli, id: "plan", messageId: "plan", model: "chatgpt:fixture" };
-	const mixed = renderToStaticMarkup(<StatsBar turns={[api, cli, subscription]} pricing={{ ...pricing, cost: 0.2, turnCosts: { ...pricing.turnCosts, plan: 0.05 } }} />);
+	const mixed = renderToStaticMarkup(<Telemetry><StatsBar turns={[api, cli, subscription]} pricing={{ ...pricing, cost: 0.2, turnCosts: { ...pricing.turnCosts, plan: 0.05 } }} /></Telemetry>);
 	assert.match(mixed, /data-testid="stats-cost">\$0\.2000<\/span>/);
 	assert(!mixed.includes("+ ChatGPT"));
 });
