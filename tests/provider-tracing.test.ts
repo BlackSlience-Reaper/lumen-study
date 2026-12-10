@@ -47,6 +47,7 @@ describe("standalone JavaScript tracing exclusions and native workaround policy"
 			"node_modules/@napi-rs/canvas-*/**/*",
 			"src/agent/prompts/side-chat/*.md",
 			"src/agent/prompts/question-assist/*.md",
+			"src/agent/prompts/skills/*.md",
 			"src/agent/image-processing/*.mjs",
 			// The calculate tool's unbundled worker and mathjs's runtime closure.
 			"src/agent/tools/calculate-worker.mjs",

@@ -422,15 +422,15 @@ describe("sectionedSegments — actual per-agent prompt membership", () => {
 		],
 	};
 
-	it("the approved order: Teacher, Prober, Practice, Intake, Ask, Shared — Shared last", () => {
+	it("the approved order: Teacher, Prober, Practice, Intake, Ask, Auto, Shared — Shared last", () => {
 		const ids = sectionedSegments(view).map((s) => s.id);
-		assert.deepEqual(ids, ["teacher", "prober", "practice", "intake", "ask", "shared"]);
+		assert.deepEqual(ids, ["teacher", "prober", "practice", "intake", "ask", "auto", "shared"]);
 	});
 
 	it("a response from before the intake and ask agents existed still renders, with empty Intake and Ask sections", () => {
 		const { intake: _intake, ask: _ask, ...older } = view;
 		const sections = sectionedSegments(older);
-		assert.deepEqual(sections.map((s) => s.id), ["teacher", "prober", "practice", "intake", "ask", "shared"]);
+		assert.deepEqual(sections.map((s) => s.id), ["teacher", "prober", "practice", "intake", "ask", "auto", "shared"]);
 		assert.deepEqual(sections[3]!.segments, []);
 		assert.deepEqual(sections[4]!.segments, []);
 		// Only the ask agent missing: Intake keeps its own chunk.
@@ -449,8 +449,9 @@ describe("sectionedSegments — actual per-agent prompt membership", () => {
 	});
 
 	it("the Shared section holds the shared chunks in assembly order; the agents' sections hold their own", () => {
-		const [teacher, prober, practice, intake, ask, shared] = sectionedSegments(view);
-		assert.ok(teacher && prober && practice && intake && ask && shared, "all six sections present");
+		const [teacher, prober, practice, intake, ask, auto, shared] = sectionedSegments(view);
+		assert.ok(teacher && prober && practice && intake && ask && auto && shared, "all seven sections present");
+		assert.deepEqual(auto.segments, [], "a response without the auto agent renders an empty Auto section");
 		assert.deepEqual(intake.segments.map((s) => s.path), ["intake/00-base.md"]);
 		assert.deepEqual(ask.segments.map((s) => s.path), ["ask/00-base.md"]);
 		assert.deepEqual(teacher.segments.map((s) => s.path), ["teacher/05-method.md", "teacher/10-planning.md"]);
