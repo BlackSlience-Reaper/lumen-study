@@ -11,9 +11,10 @@ import type { ImageContent } from "@earendil-works/pi-ai";
 import { composingQuestionKey, pluginQuestionKeySuppressed } from "./plugin-question-keys";
 import { useOptionalInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
+import { askReasonText, useQuestionDockStrings } from "@/components/i18n/question-dock";
 
+/** The box's placeholder in English (components/i18n/question-dock.ts has both languages). */
 export const ASK_BOX_PLACEHOLDER = "Ask the teacher about this question…";
-const ASK_BOX_IDLE_HINT = "↵ ask · ⇧↵ newline";
 
 /**
  * THE QUESTION'S ASK BOX: the learner's way to talk to the teacher without
@@ -76,6 +77,7 @@ export function QuestionAskBox({
 	onRemoveImage?: (id: string) => void;
 }) {
 	const controller = useOptionalInteractionLayers();
+	const t = useQuestionDockStrings();
 	const [draft, setDraft] = useState(value);
 	// Dictation finals can arrive back to back before React commits.
 	const draftRef = useRef(value);
@@ -135,13 +137,13 @@ export function QuestionAskBox({
 							if (canAsk) onAsk();
 						}
 					}}
-					aria-label="Ask the teacher about this question"
-					placeholder={ASK_BOX_PLACEHOLDER}
+					aria-label={t.askBox.ariaLabel}
+					placeholder={t.askBox.placeholder}
 					className="field-sizing-content lh-input max-h-32 min-h-9 w-full resize-none bg-transparent px-2.5 py-2 outline-none placeholder:text-muted-foreground/70"
 				/>
 				<div className="flex items-center justify-between gap-2 p-1">
 					<span aria-hidden={askDisabledReason === null} className="pl-1.5 text-xs text-muted-foreground">
-						{askDisabledReason ?? ASK_BOX_IDLE_HINT}
+						{askDisabledReason !== null ? askReasonText(askDisabledReason, t) : t.askBox.idleHint}
 					</span>
 					<div className="flex items-center gap-1.5">
 						{canHint && (
@@ -156,7 +158,7 @@ export function QuestionAskBox({
 								onClick={onHint}
 							>
 								<LightbulbIcon aria-hidden className="size-3.5" />
-								Hint
+								{t.askBox.hint}
 							</Button>
 						)}
 						<Button
@@ -170,7 +172,7 @@ export function QuestionAskBox({
 							onClick={onAsk}
 						>
 							<MessageCircleQuestionIcon aria-hidden className="size-3.5" />
-							Ask teacher
+							{t.askBox.askTeacher}
 						</Button>
 					</div>
 				</div>

@@ -11,9 +11,10 @@
  */
 
 import { QUESTION_TOOLS } from "@/src/core";
-import { hasToolRowWords, toolRowWords } from "@/components/tool-row-words";
+import { hasToolRowWords } from "@/components/tool-row-words";
 import { thinkingPreview } from "@/components/thinking-preview";
-import type { LhViewPart } from "@/src/core";
+import { toolRunStrings, type Tense } from "@/components/i18n/tool-runs";
+import type { AppLanguage, LhViewPart } from "@/src/core";
 
 /** Built-in tools whose transcript row is the plain one-line tool card. */
 export const QUIET_TOOLS: ReadonlySet<string> = new Set([
@@ -265,52 +266,38 @@ export interface RunItem {
 	checks?: readonly RunCheck[];
 }
 
-/** [past, present] verbs for rows whose tool has no row words (owner,
- *  2026-12-06): card tools only show here while being written. */
-const CARD_VERBS: Readonly<Record<string, readonly [string, string]>> = {
-	plan_init: ["planned", "planning"],
-	probe: ["asked", "asking"], quiz: ["asked", "asking"], recall: ["asked", "asking"], explain: ["asked", "asking"], ask_user_question: ["asked", "asking"],
-	problem: ["asked", "asking"],
-	probe_done: ["assessed", "assessing"],
-	research: ["dispatched research", "researching"],
-	pdf: ["read PDF", "reading PDF"],
-	visual: ["drew", "drawing"],
-	demo: ["built demo", "building demo"],
-	memory_commit: ["wrote memory", "writing memory"],
-	conclude: ["graded", "grading"],
-	offer_practice: ["offered practice", "offering practice"],
-	start_session: ["offered a new session", "offering a new session"],
-};
-
-const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
-const pick = (verbs: readonly [string, string], running: boolean) => verbs[running ? 1 : 0];
+const pick = (verbs: Tense, running: boolean) => verbs[running ? 1 : 0];
 
 /** The verb one row adds to the summary, lower case; null for a row that
- *  is not a step (glue, the plan_init call behind a plan diagram). */
-export function runVerb({ role, part }: RunItem, running: boolean): string | null {
+ *  is not a step (glue, the plan_init call behind a plan diagram). The
+ *  words (components/i18n/tool-runs.ts) are in `locale`, English by default;
+ *  rows whose tool has no row words use the card verbs (owner, 2026-12-06):
+ *  card tools only show here while being written. */
+export function runVerb({ role, part }: RunItem, running: boolean, locale: AppLanguage = "en"): string | null {
+	const w = toolRunStrings(locale);
 	const tool = part?.type.startsWith("tool-") ? part.type.slice("tool-".length) : "";
 	switch (role) {
-		case "thinking": return pick(["thought", "thinking"], running);
-		case "retry": return pick(["retried", "retrying"], running);
+		case "thinking": return pick(w.roles.thinking, running);
+		case "retry": return pick(w.roles.retry, running);
 		case "plan":
 			// The diagram is the plan; its finished plan_init call says nothing more.
 			if (part?.type !== "data-plan-block" && part?.state === "output-available") return null;
-			return pick(["planned", "planning"], running);
-		case "assessment": return pick(["assessed", "assessing"], running);
+			return pick(w.roles.plan, running);
+		case "assessment": return pick(w.roles.assessment, running);
 		// A question still waiting for its answer is being asked (owner,
 		// 2026-12-06): never "asked" until the learner has answered.
-		case "asking": return "asking";
-		case "question": return pick(["asked", "asking"], running);
+		case "asking": return w.asking;
+		case "question": return pick(w.roles.question, running);
 		case "dispatch": {
-			const verbs = CARD_VERBS[tool];
-			return verbs && tool in DISPATCH_LABELS ? pick(verbs, running) : pick([`dispatched ${tool}`, `dispatching ${tool}`], running);
+			const verbs = w.cardVerbs[tool];
+			return verbs && tool in DISPATCH_LABELS ? pick(verbs, running) : pick(w.pluginDispatch(tool), running);
 		}
-		case "check": return pick(["checked", "checking"], running);
+		case "check": return pick(w.roles.check, running);
 		case "tool": {
-			if (!hasToolRowWords(tool) && CARD_VERBS[tool]) return pick(CARD_VERBS[tool]!, running);
+			if (!hasToolRowWords(tool) && w.cardVerbs[tool]) return pick(w.cardVerbs[tool]!, running);
 			// The row reads "Ran 3 lookups"; the verb alone would say nothing.
-			if (tool === "batch") return pick(["ran lookups", "running lookups"], running);
-			return lowerFirst(toolRowWords(tool, part?.input, running).verb);
+			if (tool === "batch") return pick(w.batch, running);
+			return w.toolVerb(tool, part?.input, running);
 		}
 		default: return null;
 	}
@@ -337,20 +324,20 @@ export interface RunSummary {
 }
 
 /** The " in N steps" suffix: only for two or more tool calls. */
-export function stepsSuffix({ toolCalls }: RunSummary): string {
-	return toolCalls >= 2 ? ` in ${toolCalls} steps` : "";
+export function stepsSuffix({ toolCalls }: RunSummary, locale: AppLanguage = "en"): string {
+	return toolCalls >= 2 ? toolRunStrings(locale).inSteps(toolCalls) : "";
 }
 
 /** The distinct verbs in order of first use; past the third, "+N" (N = the
  *  hidden verbs). The question verb always shows, with its results.
  *  `running`: present participles ("Thinking, reading"). */
-export function runSummary(items: readonly RunItem[], running = false): RunSummary {
+export function runSummary(items: readonly RunItem[], running = false, locale: AppLanguage = "en"): RunSummary {
 	const entries: Array<{ verb: string; question: boolean }> = [];
 	const verdicts = new Map<Verdict, number>();
 	let steps = 0;
 	let toolCalls = 0;
 	for (const item of items) {
-		const verb = runVerb(item, running);
+		const verb = runVerb(item, running, locale);
 		if (verb === null) continue;
 		steps++;
 		if (item.part?.type.startsWith("tool-")) toolCalls++;
@@ -372,11 +359,13 @@ export function runSummary(items: readonly RunItem[], running = false): RunSumma
 }
 
 /** The summary as plain text; empty when no row is a step. */
-export function runSummaryText(summary: RunSummary): string {
+export function runSummaryText(summary: RunSummary, locale: AppLanguage = "en"): string {
+	const w = toolRunStrings(locale);
 	const { verbs, more, steps } = summary;
 	if (steps === 0) return "";
-	const text = verbs.map(({ verb, verdicts }) => verdicts?.length ? `${verb} (${verdicts.map((v) => `${v.count} ${v.verdict}`).join(", ")})` : verb).join(", ");
-	const full = `${text}${more > 0 ? ` +${more}` : ""}${stepsSuffix(summary)}`;
+	const results = (verdicts: NonNullable<RunVerb["verdicts"]>) => verdicts.map((v) => `${v.count}${w.verdictJoin}${w.verdictWord(v.verdict)}`).join(w.verdictSeparator);
+	const text = verbs.map(({ verb, verdicts }) => verdicts?.length ? `${verb}${w.verdictsOpen}${results(verdicts)}${w.verdictsClose}` : verb).join(w.verbSeparator);
+	const full = `${text}${more > 0 ? w.more(more) : ""}${stepsSuffix(summary, locale)}`;
 	return full.charAt(0).toUpperCase() + full.slice(1);
 }
 
@@ -384,20 +373,18 @@ export function runSummaryText(summary: RunSummary): string {
  *  action in the present tense — "Reading notes.md", "Drawing" — or, for a
  *  thought, its first line.
  *  Empty when no row is a step yet. */
-export function liveActionText(items: ReadonlyArray<RunItem & { index: number }>): string {
+export function liveActionText(items: ReadonlyArray<RunItem & { index: number }>, locale: AppLanguage = "en"): string {
+	const w = toolRunStrings(locale);
 	let newest: (RunItem & { index: number }) | undefined;
 	for (const item of items) {
-		if (runVerb(item, true) !== null && (!newest || item.index > newest.index)) newest = item;
+		if (runVerb(item, true, locale) !== null && (!newest || item.index > newest.index)) newest = item;
 	}
 	if (!newest) return "";
 	const tool = newest.part?.type.startsWith("tool-") ? newest.part.type.slice("tool-".length) : "";
-	if (newest.role === "tool" && hasToolRowWords(tool)) {
-		const { verb, target } = toolRowWords(tool, newest.part?.input, true);
-		return target ? `${verb} ${target}` : verb;
-	}
+	if (newest.role === "tool" && hasToolRowWords(tool)) return w.liveTool(tool, newest.part?.input);
 	// Thinking shows the thought's first line (owner, 2026-12-06), "Thinking" until it has words.
-	if (newest.role === "thinking") return thinkingPreview(newest.part?.text ?? "") || "Thinking";
-	const verb = runVerb(newest, true)!;
+	if (newest.role === "thinking") return thinkingPreview(newest.part?.text ?? "") || w.thinking;
+	const verb = runVerb(newest, true, locale)!;
 	return verb.charAt(0).toUpperCase() + verb.slice(1);
 }
 
@@ -461,13 +448,14 @@ export function runDurationMs(parts: readonly LhViewPart[], indices: readonly nu
 	return total;
 }
 
-/** A timer or duration: 18s, 2m 34s, 1h 3m. */
-export function formatElapsed(ms: number): string {
+/** A timer or duration: 18s, 2m 34s, 1h 3m (in Chinese 18秒, 2分34秒, 1小时3分). */
+export function formatElapsed(ms: number, locale: AppLanguage = "en"): string {
+	const w = toolRunStrings(locale);
 	const seconds = Math.max(0, Math.floor(ms / 1000));
-	if (seconds < 60) return `${seconds}s`;
+	if (seconds < 60) return w.seconds(seconds);
 	const minutes = Math.floor(seconds / 60);
-	if (minutes < 60) return `${minutes}m ${seconds % 60}s`;
-	return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+	if (minutes < 60) return w.minutesSeconds(minutes, seconds % 60);
+	return w.hoursMinutes(Math.floor(minutes / 60), minutes % 60);
 }
 
 /** PluginToolRenderer's dispatch rule: an accepted background call shows

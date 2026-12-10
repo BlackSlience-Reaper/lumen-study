@@ -46,6 +46,7 @@ import { useModelSetup } from "@/components/setup-cta";
 import { useInteractionLayer, useOptionalInteractionLayers } from "@/components/interaction-layers";
 import { verifyHref } from "@/components/verify/verify-paths";
 import { useSystemLocale, verifyStrings } from "@/components/verify/i18n";
+import { useHomeStrings } from "@/components/i18n/home";
 import type { IntakeLockState } from "@/src/core";
 
 export const INTAKE_LOCK_ENDPOINT = "/api/memory/intake-lock";
@@ -275,6 +276,7 @@ export function SetupLockScreen({ providerConnected, modelsChosen, onOpenSetup }
 	onOpenSetup: () => void;
 }) {
 	const controller = useOptionalInteractionLayers();
+	const t = useHomeStrings();
 	const rootRef = useRef<HTMLDivElement>(null);
 	const connectRef = useRef<HTMLButtonElement>(null);
 	const chooseRef = useRef<HTMLButtonElement>(null);
@@ -311,29 +313,29 @@ export function SetupLockScreen({ providerConnected, modelsChosen, onOpenSetup }
 				<div className="mx-auto mb-4 flex size-11 items-center justify-center rounded-full border border-border bg-background">
 					<SparklesIcon aria-hidden="true" className="size-5 text-muted-foreground" />
 				</div>
-				<h2 id={titleId} className="font-title text-2xl tracking-tight">Welcome to Lumen Study</h2>
+				<h2 id={titleId} className="font-title text-2xl tracking-tight">{t.welcome}</h2>
 				<p id={bodyId} className="mt-2 text-sm text-muted-foreground">
-					Two quick steps and you&apos;re ready to learn.
+					{t.twoSteps}
 				</p>
-				<ol aria-label="Steps" className="mt-6 flex flex-col gap-2 text-left">
+				<ol aria-label={t.steps} className="mt-6 flex flex-col gap-2 text-left">
 					<SetupStep
 						step={1}
-						label="Connect a model provider"
-						detail="An API key or a subscription"
+						label={t.connectProvider}
+						detail={t.connectProviderDetail}
 						done={providerConnected}
 						current={!providerConnected}
-						action="Connect"
+						action={t.connect}
 						buttonRef={connectRef}
 						testid="setup-lock-connect"
 						onAction={onOpenSetup}
 					/>
 					<SetupStep
 						step={2}
-						label="Choose your models"
-						detail="The models your tutor uses"
+						label={t.chooseModels}
+						detail={t.chooseModelsDetail}
 						done={providerConnected && modelsChosen}
 						current={providerConnected && !modelsChosen}
-						action="Choose"
+						action={t.choose}
 						disabled={!providerConnected}
 						buttonRef={chooseRef}
 						testid="setup-lock-choose"
@@ -341,7 +343,7 @@ export function SetupLockScreen({ providerConnected, modelsChosen, onOpenSetup }
 					/>
 				</ol>
 				<p className="mt-5 text-[11px] text-muted-foreground/80">
-					You can change these any time in Settings.
+					{t.changeLater}
 				</p>
 			</section>
 		</div>
@@ -361,6 +363,7 @@ function SetupStep({ step, label, detail, done, current, action, disabled = fals
 	testid: string;
 	onAction: () => void;
 }) {
+	const t = useHomeStrings();
 	return (
 		<li
 			data-done={done || undefined}
@@ -378,7 +381,7 @@ function SetupStep({ step, label, detail, done, current, action, disabled = fals
 			<span className="min-w-0 flex-1">
 				<span className={`block text-sm ${done ? "text-muted-foreground" : "text-foreground"}`}>
 					{label}
-					<span className="sr-only">{done ? " (done)" : " (to do)"}</span>
+					<span className="sr-only">{done ? t.stepDone : t.stepToDo}</span>
 				</span>
 				<span className="block text-xs text-muted-foreground">{detail}</span>
 			</span>

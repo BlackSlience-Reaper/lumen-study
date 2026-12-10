@@ -5,6 +5,7 @@ import { CITATION_MAX_COMMENT_LENGTH } from "@/src/core";
 import { Button } from "./ui/button";
 import { useOptionalInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
+import { citationStrings, useCitationStrings } from "@/components/i18n/citations";
 
 /**
  * THE CITATION COMMENT EDITOR (2026-10-31; behaviour follows T3 Code's
@@ -46,16 +47,11 @@ export interface CommentEditorCopy {
 	shorten: string;
 }
 
-export const CITATION_COMMENT_COPY: CommentEditorCopy = {
-	label: "Comment on selected text",
-	description: "Enter to save the citation comment; Command/Ctrl+Enter to save and send; Shift+Enter for a new line.",
-	placeholder: "Add an optional comment...",
-	save: "Save",
-	tooLong: "Comments can contain up to 8,000 characters.",
-	shorten: "Shorten comment",
-};
+/** The English default; the editor shows it in the app's language
+ *  (components/i18n/citations.ts). */
+export const CITATION_COMMENT_COPY: CommentEditorCopy = citationStrings("en").commentCopy;
 
-export function CitationCommentEditor({ initial, onDraftChange, onSave, onCancel, copy = CITATION_COMMENT_COPY, requireText = false, blocked = null }: {
+export function CitationCommentEditor({ initial, onDraftChange, onSave, onCancel, copy: givenCopy, requireText = false, blocked = null }: {
 	initial: string | undefined;
 	/** Every keystroke, so the dismissal policy can commit what was typed. */
 	onDraftChange: (draft: string) => void;
@@ -67,6 +63,8 @@ export function CitationCommentEditor({ initial, onDraftChange, onSave, onCancel
 	/** Why saving is off right now, shown under the field; null = it is not. */
 	blocked?: string | null;
 }) {
+	const t = useCitationStrings();
+	const copy = givenCopy ?? t.commentCopy;
 	const controller = useOptionalInteractionLayers();
 	const [draft, setDraft] = useState(initial ?? "");
 	const areaRef = useRef<HTMLTextAreaElement>(null);
@@ -100,7 +98,7 @@ export function CitationCommentEditor({ initial, onDraftChange, onSave, onCancel
 				<p role="status" data-testid="comment-editor-blocked" className="text-xs text-muted-foreground">{blocked}</p>
 			) : null}
 			<div className="flex justify-end gap-2">
-				<Button type="button" size="xs" variant="outline" onPointerDown={(event) => event.preventDefault()} onClick={onCancel}>Cancel</Button>
+				<Button type="button" size="xs" variant="outline" onPointerDown={(event) => event.preventDefault()} onClick={onCancel}>{t.cancel}</Button>
 				<Button type="button" size="xs" data-testid="comment-editor-save" disabled={!saveable} onPointerDown={(event) => event.preventDefault()} onClick={() => onSave(draft, false)}>
 					{tooLong ? copy.shorten : copy.save}
 				</Button>

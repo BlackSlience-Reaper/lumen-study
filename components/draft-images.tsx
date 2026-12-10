@@ -6,6 +6,7 @@ import { XIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { draftImage, type DraftImage } from "@/components/pasted-images";
 import { useSessionMermaid } from "./session-overlay";
+import { useFigureStrings } from "@/components/i18n/figures";
 
 const NO_IMAGES: readonly DraftImage[] = [];
 
@@ -56,22 +57,23 @@ export function DraftImageStrip({ images, onRemove, className }: {
 	className?: string;
 }) {
 	const viewer = useSessionMermaid();
+	const t = useFigureStrings();
 	if (images.length === 0) return null;
 	return (
-		<ul aria-label="Images to send" data-testid="draft-images" className={cn("flex flex-wrap gap-1.5", className)}>
+		<ul aria-label={t.imagesToSend} data-testid="draft-images" className={cn("flex flex-wrap gap-1.5", className)}>
 			{images.map((entry, index) => {
 				const src = `data:${entry.image.mimeType};base64,${entry.image.data}`;
 				const thumbnail = (
 					// Pasted bytes as they are: no remote optimization or re-encoding.
 					// eslint-disable-next-line @next/next/no-img-element
-					<img src={src} alt={`Pasted image ${index + 1}`} draggable={false} className="size-full object-cover" />
+					<img src={src} alt={t.pastedImage(index + 1)} draggable={false} className="size-full object-cover" />
 				);
 				return (
 					<li key={entry.id} data-testid="draft-image" className="relative size-14 shrink-0 overflow-hidden rounded-lg border border-border/70 bg-background/60">
 						{viewer?.openImage ? (
 							<button
 								type="button"
-								aria-label={`Open pasted image ${index + 1} fullscreen`}
+								aria-label={t.openPastedImage(index + 1)}
 								className="block size-full cursor-zoom-in"
 								onClick={(event) => {
 									const element = event.currentTarget.querySelector("img");
@@ -83,7 +85,7 @@ export function DraftImageStrip({ images, onRemove, className }: {
 						) : thumbnail}
 						<button
 							type="button"
-							aria-label={`Remove pasted image ${index + 1}`}
+							aria-label={t.removePastedImage(index + 1)}
 							data-testid="draft-image-remove"
 							onClick={() => onRemove(entry.id)}
 							className="absolute right-0.5 top-0.5 flex size-4 items-center justify-center rounded-full bg-background/90 text-muted-foreground shadow-sm transition-colors hover:text-foreground"

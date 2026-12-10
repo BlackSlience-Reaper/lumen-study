@@ -90,6 +90,7 @@ import { DeleteNodeDialog } from "@/components/delete-node-dialog.tsx";
 import { ChainTableOverlay } from "@/components/chain-table.tsx";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import { Hint } from "@/components/ui/hint";
+import { useGraphStrings, type GraphStrings } from "@/components/i18n/graph";
 import {
 	ARROW_LENGTH_LADDER,
 	CHARGE_RANGE,
@@ -266,13 +267,13 @@ function fmtTokens(n: number | undefined): string {
 }
 
 /** Relative time for run rows: "now", "12m", "3h", "2d". */
-function timeAgo(startedAt: number): string {
+function timeAgo(startedAt: number, ago: GraphStrings["ago"]): string {
 	const mins = Math.round((Date.now() - startedAt) / 60_000);
-	if (mins < 1) return "now";
-	if (mins < 60) return `${mins}m`;
+	if (mins < 1) return ago.now;
+	if (mins < 60) return ago.minutes(mins);
 	const hours = Math.round(mins / 60);
-	if (hours < 24) return `${hours}h`;
-	return `${Math.round(hours / 24)}d`;
+	if (hours < 24) return ago.hours(hours);
+	return ago.days(Math.round(hours / 24));
 }
 
 /** Run/stage cost at 3 decimals (pipeline pennies are real money at this
@@ -318,6 +319,7 @@ export function displayCostTotals(costs: Pick<GraphCostSummary, "stages">): {
 /** Exported for the chains home (graph rendering off, owner
  * 2026-10-06): the same bare cumulative-dollars pill + panel. */
 export function GraphCostControl({ costs }: { costs: GraphCostSummary }) {
+	const t = useGraphStrings();
 	const [open, setOpen] = useState(false);
 	// Click anywhere outside (or Escape) closes the panel — the root
 	// wraps button + panel, so the toggle itself keeps working.
@@ -328,7 +330,7 @@ export function GraphCostControl({ costs }: { costs: GraphCostSummary }) {
 		<div ref={rootRef} className="relative">
 			<Hint
 				// Trimmed (owner, subtlety round 2026-09-25).
-				label="Graph costs — click for details"
+				label={t.costsHint}
 				side="bottom"
 			>
 				<button
@@ -362,9 +364,10 @@ export function GraphCostControl({ costs }: { costs: GraphCostSummary }) {
  * naming-kind runs never reach the list.
  */
 function GraphCostPanel({ costs }: { costs: GraphCostSummary }) {
+	const t = useGraphStrings();
 	const stageRows: [string, GraphCostSummary["stages"]["extraction"]][] = [
-		["Extraction", costs.stages.extraction],
-		["Audit", costs.stages.audit],
+		[t.extraction, costs.stages.extraction],
+		[t.audit, costs.stages.audit],
 	];
 	// The displayed figures come from displayCostTotals (naming excluded —
 	// the pill and this panel must agree).
@@ -373,12 +376,12 @@ function GraphCostPanel({ costs }: { costs: GraphCostSummary }) {
 		<div className="w-80 max-w-[calc(100vw-1.5rem)] rounded-xl border bg-card/95 p-3 text-xs shadow-lg backdrop-blur">
 			<div className="mb-2 flex items-baseline justify-between">
 				<span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-					Graph pipeline costs
+					{t.pipelineCosts}
 				</span>
 				<span className="text-foreground tabular-nums">
 					{graphUsageLabel(costs)}
 					{unpricedRuns > 0 && (
-						<span className="text-muted-foreground"> · {unpricedRuns} unpriced</span>
+						<span className="text-muted-foreground">{t.unpricedTotal(unpricedRuns)}</span>
 					)}
 				</span>
 			</div>
@@ -389,11 +392,11 @@ function GraphCostPanel({ costs }: { costs: GraphCostSummary }) {
 						<span className="min-w-0 text-right tabular-nums">
 							{fmtRunCost(stage.runs - stage.unpricedRuns <= 0 ? null : stage.dollars)}
 							{stage.unpricedRuns > 0 && stage.runs - stage.unpricedRuns > 0 && (
-								<span className="text-muted-foreground"> +{stage.unpricedRuns} unpriced</span>
+								<span className="text-muted-foreground">{t.unpricedStage(stage.unpricedRuns)}</span>
 							)}
 							<span className="text-muted-foreground">
 								{" "}
-								· {fmtTokens(stage.tokens.inputTokens)} in / {fmtTokens(stage.tokens.outputTokens)} out
+								{t.tokensInOut(fmtTokens(stage.tokens.inputTokens), fmtTokens(stage.tokens.outputTokens))}
 							</span>
 						</span>
 					</div>
@@ -403,12 +406,12 @@ function GraphCostPanel({ costs }: { costs: GraphCostSummary }) {
 				{costs.runs.map((run) => (
 						<div key={run.startedAt} className="flex items-baseline justify-between gap-2 text-[11px]">
 							<span className="min-w-0 flex-1 truncate text-muted-foreground">
-								<span className="text-foreground/70">{timeAgo(run.startedAt)}</span>{" "}
+								<span className="text-foreground/70">{timeAgo(run.startedAt, t.ago)}</span>{" "}
 								{run.title}
 								{run.merged && (
 									<span className="text-muted-foreground">
 										{" "}
-										+{run.merged.nodes}n
+										{t.mergedNodes(run.merged.nodes)}
 									</span>
 								)}
 							</span>
@@ -433,6 +436,7 @@ function GraphSettingsControl({
 	settings: GraphRenderSettings;
 	changeSettings: (update: (cur: RenderSettings) => RenderSettings) => void;
 }) {
+	const t = useGraphStrings();
 	const [open, setOpen] = useState(false);
 	const [advancedOpen, setAdvancedOpen] = useState(false);
 	// Click anywhere outside (or Escape) closes the panel (2026-09-17) —
@@ -446,7 +450,7 @@ function GraphSettingsControl({
 		<div ref={rootRef} className="relative">
 			<Hint
 				// User language (tooltip wave) — "rendering" is internal.
-				label="Graph display settings"
+				label={t.settingsHint}
 				side="bottom"
 			>
 				<button
@@ -479,7 +483,7 @@ function GraphSettingsControl({
 							    number — src/core/render-settings.ts). Physics keeps the
 							    fine-grained log sliders (step 5). */}
 							<SettingSlider
-								label="Node size"
+								label={t.nodeSize}
 								min={0}
 								max={100}
 								step={10}
@@ -489,7 +493,7 @@ function GraphSettingsControl({
 									changeSettings((cur) => ({ ...cur, nodeSize: fromLadderPosition(p, NODE_SIZE_LADDER) }))}
 							/>
 							<SettingSlider
-								label="Label size"
+								label={t.labelSize}
 								min={0}
 								max={100}
 								step={10}
@@ -500,7 +504,7 @@ function GraphSettingsControl({
 							/>
 							{/* Display is absolute (ratio / 0.5): "1×" is the default, dead-center (owner, 2026-10-07). */}
 							<SettingSlider
-								label="Labels until zoom"
+								label={t.labelsUntilZoom}
 								min={0}
 								max={100}
 								step={10}
@@ -515,7 +519,7 @@ function GraphSettingsControl({
 							    tints. Size is screen px (constant at any zoom,
 							    unlike node labels). */}
 							<label className="flex cursor-pointer items-center justify-between text-[11px] text-muted-foreground">
-								<span>Cluster labels</span>
+								<span>{t.clusterLabels}</span>
 								<input
 									type="checkbox"
 									checked={settings.clusterLabels}
@@ -524,7 +528,7 @@ function GraphSettingsControl({
 								/>
 							</label>
 							<SettingSlider
-								label="Cluster label size"
+								label={t.clusterLabelSize}
 								disabled={!settings.clusterLabels}
 								min={0}
 								max={100}
@@ -548,13 +552,13 @@ function GraphSettingsControl({
 								onClick={() => setAdvancedOpen((o) => !o)}
 								className="mt-1.5 flex items-center justify-between border-t pt-1.5 text-left text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
 							>
-								<span>Advanced tuning</span>
+								<span>{t.advancedTuning}</span>
 								<ChevronDownIcon className={`size-3.5 transition-transform ${advancedOpen ? "rotate-180" : ""}`} aria-hidden />
 							</button>
 							{advancedOpen && (
 							<>
 							<SettingSlider
-								label="Edge width"
+								label={t.edgeWidth}
 								min={0}
 								max={100}
 								step={10}
@@ -564,7 +568,7 @@ function GraphSettingsControl({
 									changeSettings((cur) => ({ ...cur, edgeWidth: fromLadderPosition(p, EDGE_WIDTH_LADDER) }))}
 							/>
 							<SettingSlider
-								label="Arrowhead size"
+								label={t.arrowheadSize}
 								min={0}
 								max={100}
 								step={10}
@@ -582,10 +586,10 @@ function GraphSettingsControl({
 						    the paint. */}
 						<div className="mt-1.5 flex flex-col gap-1.5 border-t pt-1.5">
 							<span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-								Regions
+								{t.regions}
 							</span>
 							<label className="flex cursor-pointer items-center justify-between text-[11px] text-muted-foreground">
-								<span>Background colors</span>
+								<span>{t.backgroundColors}</span>
 								<input
 									type="checkbox"
 									checked={settings.regions.enabled}
@@ -598,7 +602,7 @@ function GraphSettingsControl({
 								/>
 							</label>
 							<SettingSlider
-								label="Dilation"
+								label={t.dilation}
 								disabled={!regionTuning.enabled}
 								min={0}
 								max={100}
@@ -612,7 +616,7 @@ function GraphSettingsControl({
 									}))}
 							/>
 							<SettingSlider
-								label="Blur"
+								label={t.blur}
 								disabled={!regionTuning.enabled}
 								min={0}
 								max={100}
@@ -627,7 +631,7 @@ function GraphSettingsControl({
 								}
 							/>
 							<SettingSlider
-								label="Edge alpha"
+								label={t.edgeAlpha}
 								disabled={!regionTuning.enabled}
 								min={0}
 								max={100}
@@ -643,7 +647,7 @@ function GraphSettingsControl({
 							<label
 								className={`flex items-center justify-between gap-2 text-[11px] text-muted-foreground${!regionTuning.enabled ? " opacity-40" : ""}`}
 							>
-								<span>Bitmap resolution</span>
+								<span>{t.bitmapResolution}</span>
 								<select
 									disabled={!regionTuning.enabled}
 									className="rounded-md border bg-background px-1.5 py-0.5 text-xs tabular-nums text-foreground"
@@ -675,10 +679,10 @@ function GraphSettingsControl({
 						    anchor + its gray-out-able controls last. */}
 						<div className="mt-1.5 flex flex-col gap-1.5 border-t pt-1.5">
 							<span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-								Physics
+								{t.physics}
 							</span>
 							<SettingSlider
-								label="Node repulsion"
+								label={t.nodeRepulsion}
 								min={0}
 								max={100}
 								step={5}
@@ -691,7 +695,7 @@ function GraphSettingsControl({
 									}))}
 							/>
 							<SettingSlider
-								label="Edge attraction"
+								label={t.edgeAttraction}
 								min={0}
 								max={100}
 								step={5}
@@ -704,7 +708,7 @@ function GraphSettingsControl({
 									}))}
 							/>
 							<SettingSlider
-								label="Edge length"
+								label={t.edgeLength}
 								min={0}
 								max={100}
 								step={5}
@@ -717,7 +721,7 @@ function GraphSettingsControl({
 									}))}
 							/>
 							<SettingSlider
-								label="Central pull"
+								label={t.centralPull}
 								min={0}
 								max={100}
 								step={5}
@@ -730,12 +734,12 @@ function GraphSettingsControl({
 									}))}
 							/>
 							<SettingSlider
-								label="Cluster pull"
+								label={t.clusterPull}
 								min={0}
 								max={100}
 								step={5}
 								value={toOffSliderPosition(physicsTuning.clusterPull, CLUSTER_PULL_RANGE.min, CLUSTER_PULL_RANGE.max)}
-								display={physicsTuning.clusterPull <= 0 ? "off" : sizeDisplay(physicsTuning.clusterPull)}
+								display={physicsTuning.clusterPull <= 0 ? t.clusterPullOff : sizeDisplay(physicsTuning.clusterPull)}
 								onChange={(p) =>
 									changeSettings((cur) => ({
 										...cur,
@@ -743,7 +747,7 @@ function GraphSettingsControl({
 									}))}
 							/>
 							<SettingSlider
-								label="Friction"
+								label={t.friction}
 								min={0}
 								max={100}
 								step={5}
@@ -760,7 +764,7 @@ function GraphSettingsControl({
 							    controls at the very bottom — the grayed group reads
 							    as a self-contained sub-section. */}
 							<label className="flex items-center justify-between gap-2 text-xs">
-								Depth anchor
+								{t.depthAnchor}
 								<select
 									className="rounded border bg-background px-1 py-0.5 text-xs"
 									value={physicsTuning.depthMode}
@@ -771,13 +775,13 @@ function GraphSettingsControl({
 										}))
 									}
 								>
-									<option value="off">Off</option>
-									<option value="vertical">Vertical (up)</option>
-									<option value="radial">Radial (outward)</option>
+									<option value="off">{t.depthOff}</option>
+									<option value="vertical">{t.depthVertical}</option>
+									<option value="radial">{t.depthRadial}</option>
 								</select>
 							</label>
 							<SettingSlider
-								label="Depth strength"
+								label={t.depthStrength}
 								disabled={physicsTuning.depthMode === "off"}
 								min={0}
 								max={100}
@@ -791,7 +795,7 @@ function GraphSettingsControl({
 									}))}
 							/>
 							<SettingSlider
-								label="Depth spacing"
+								label={t.depthSpacing}
 								disabled={physicsTuning.depthMode === "off"}
 								min={0}
 								max={100}
@@ -805,7 +809,7 @@ function GraphSettingsControl({
 									}))}
 							/>
 							<SettingSlider
-								label="Base ring radius"
+								label={t.baseRingRadius}
 								disabled={physicsTuning.depthMode !== "radial"}
 								min={0}
 								max={100}
@@ -863,13 +867,14 @@ export function GraphChromeRow({
 	 *  2026-09-29). */
 	onOpenChains: () => void;
 }) {
+	const t = useGraphStrings();
 	return (
 		<>
 			{!isEmpty && (
 				<div className="graph-chrome-fade-in w-56 min-w-0 shrink rounded-xl bg-background px-1 py-[3px]">
 					<Hint
 						// ⌘F focuses node search (surface-scoped registry action).
-						label="Search nodes"
+						label={t.searchNodes}
 						action="find"
 						side="bottom"
 					>
@@ -879,22 +884,22 @@ export function GraphChromeRow({
 							ref={searchInputRef}
 							value={query}
 							onChange={(e) => onQuery(e.target.value)}
-							placeholder="Search nodes…"
-							aria-label="Search nodes"
+							placeholder={t.searchNodesPlaceholder}
+							aria-label={t.searchNodes}
 							spellCheck={false}
 							className="h-7 w-full rounded-lg border bg-background pl-8 text-xs outline-none placeholder:text-muted-foreground focus:border-ring"
 						/>
 					</div>
 					</Hint>
 					{noMatch && (
-						<div className="px-1.5 pt-1 text-[11px] text-muted-foreground">No matching nodes.</div>
+						<div className="px-1.5 pt-1 text-[11px] text-muted-foreground">{t.noMatchingNodes}</div>
 					)}
 				</div>
 			)}
 			{/* The chain table (chains overlay, owner plan 2026-09-29). Own
 			    container (36px band), between the search and Import. */}
 			<div className="graph-chrome-fade-in shrink-0 rounded-xl bg-background px-1 py-[3px]">
-					<Hint label="Every reasoning chain" side="bottom">
+					<Hint label={t.everyChain} side="bottom">
 						<button
 							type="button"
 							onClick={onOpenChains}
@@ -902,7 +907,7 @@ export function GraphChromeRow({
 							className="flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 						>
 							<ListTreeIcon className="size-3.5" />
-							Chains
+							{t.chains}
 						</button>
 					</Hint>
 				</div>
@@ -1002,6 +1007,7 @@ export function GraphView({
 	const canvasRef = useRef<HTMLCanvasElement | null>(null);
 	const cardRef = useRef<HTMLDivElement | null>(null);
 	const { resolvedMode, colors, appearance: { showTelemetry } } = useAppearance();
+	const t = useGraphStrings();
 	// One project's graph: home remounts this view (key) when the project
 	// changes, so every read and write below names the project it was born in.
 	const { current: projectId } = useProject();
@@ -1565,10 +1571,10 @@ export function GraphView({
 				<div className="flex h-full w-full items-center justify-center px-4">
 					<div className="flex flex-col items-center gap-3 text-center text-muted-foreground">
 						<WaypointsIcon className="size-10 opacity-40" strokeWidth={1.25} />
-						<div className="text-lg font-medium text-foreground">Knowledge graph</div>
+						<div className="text-lg font-medium text-foreground">{t.knowledgeGraph}</div>
 						<div className="max-w-sm text-sm">
-							<p>Start a session to begin learning.</p>
-							<p className="mt-1 text-xs">Attach your material with the paperclip or drag and drop.</p>
+							<p>{t.startToLearn}</p>
+							<p className="mt-1 text-xs">{t.attachMaterial}</p>
 						</div>
 					</div>
 				</div>
@@ -1610,7 +1616,7 @@ export function GraphView({
 						}}
 						className="flex items-center rounded-lg px-2.5 py-1.5 text-left text-muted-foreground/80 transition-colors hover:bg-accent hover:text-foreground"
 					>
-						Delete
+						{t.delete}
 					</button>
 				</MenuShell>
 			)}
@@ -1707,9 +1713,9 @@ export function GraphView({
 					className="flex items-center gap-2 rounded-full border bg-card/85 px-3 py-1.5 text-xs text-muted-foreground shadow-lg backdrop-blur"
 				>
 					<Loader2Icon className="size-3.5 shrink-0 animate-spin" />
-					<span className="capitalize">{run.phase}</span>
+					<span className="capitalize">{t.phase[run.phase] ?? run.phase}</span>
 					<span className="max-w-48 truncate text-foreground">{run.title}</span>
-					<span className="tabular-nums">{Math.max(0, Math.round((Date.now() - run.startedAt) / 1000))}s</span>
+					<span className="tabular-nums">{t.seconds(Math.max(0, Math.round((Date.now() - run.startedAt) / 1000)))}</span>
 				</div>
 			))}
 			</div>
@@ -1728,7 +1734,7 @@ export function GraphView({
 					<NodeCardText name={selected.node.name} statement={selected.node.statement} />
 					{selected.sourceIds.length > 0 ? (
 						<div className="mt-3 flex flex-col gap-1">
-							<div className="text-xs text-muted-foreground">Sessions</div>
+							<div className="text-xs text-muted-foreground">{t.sessions}</div>
 							{selected.sourceIds.map((sourceId) => {
 								// An imported-notes file: a STATIC entry — the path,
 								// plain text, never a link (no session to open).
@@ -1757,7 +1763,7 @@ export function GraphView({
 							})}
 						</div>
 					) : (
-						<div className="mt-3 text-xs text-muted-foreground">No sessions recorded.</div>
+						<div className="mt-3 text-xs text-muted-foreground">{t.noSessions}</div>
 					)}
 				</div>
 			)}

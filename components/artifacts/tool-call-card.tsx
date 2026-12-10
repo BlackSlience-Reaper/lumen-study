@@ -3,6 +3,8 @@
 import { ChevronRight } from "lucide-react";
 import type { ArtifactPartProps } from "@/src/core";
 import { toolRowWords } from "@/components/tool-row-words";
+import { useAppLocale } from "@/components/app-locale";
+import { toolRunStrings } from "@/components/i18n/tool-runs";
 
 /**
  * The generic tool-call card (sources v1, 2026-09-19): a quiet, collapsed
@@ -49,7 +51,12 @@ export function ToolCallCard({ part }: ArtifactPartProps) {
 	const out = outputText(p.output);
 	const failed = p.state === "output-error" || typeof p.errorText === "string";
 	// "Verb  target", like Claude (owner, 2026-12-05): present tense while it runs.
-	const { verb, target } = toolRowWords(tool, p.input, !failed && p.state !== "output-available");
+	const running = !failed && p.state !== "output-available";
+	const words = toolRowWords(tool, p.input, running);
+	// Chinese verbs come from the work-group table (i18n/tool-runs.ts).
+	const locale = useAppLocale();
+	const verb = locale === "zh" ? toolRunStrings("zh").toolVerb(tool, p.input, running) : words.verb;
+	const { target } = words;
 	return (
 		<details
 			data-testid="tool-call-card"

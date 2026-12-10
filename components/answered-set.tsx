@@ -11,9 +11,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import { cn } from "@/lib/utils";
 import type { QuestionAnswerData } from "@/src/core";
-
-/** The card badge's words: a dismissed question reads "skipped". */
-const verdictWord = (verdict: Verdict) => verdict === "dismissed" ? "skipped" : verdict;
+import { useAnswerCardStrings } from "@/components/i18n/answer-cards";
 
 /**
  * A QUESTION SET in the transcript (owner, 2026-12-08: "应该算在一起展示…
@@ -22,6 +20,7 @@ const verdictWord = (verdict: Verdict) => verdict === "dismissed" ? "skipped" : 
  * each opening its full answered card underneath. Every line starts closed.
  */
 export function AnsweredQuestionSet({ members }: { members: readonly AnsweredSetMember[] }) {
+	const t = useAnswerCardStrings();
 	const total = members[0]?.position.total ?? members.length;
 	const verdicts = new Map<Verdict, number>();
 	for (const { part } of members) {
@@ -32,13 +31,13 @@ export function AnsweredQuestionSet({ members }: { members: readonly AnsweredSet
 	return (
 		<div className="lh-answered-card rounded-xl border px-2 py-2 sm:px-2.5" data-testid="answered-set">
 			<div className="flex items-center gap-2 px-2 pb-1.5 pt-1 text-[13px] font-semibold uppercase tracking-wide text-foreground/75">
-				Question set
+				{t.questionSet}
 				<span data-testid="answered-set-summary" className="font-ui font-medium normal-case tracking-normal text-foreground/70">
-					· {total} questions
+					· {t.questionCount(total)}
 					{results.length > 0 && <> · {results.map((verdict, i) => (
 						<Fragment key={verdict}>
-							{i > 0 && ", "}
-							<span style={VERDICT_COLORS[verdict] ? { color: VERDICT_COLORS[verdict] } : undefined}>{verdicts.get(verdict)} {verdictWord(verdict)}</span>
+							{i > 0 && t.listSeparator}
+							<span style={VERDICT_COLORS[verdict] ? { color: VERDICT_COLORS[verdict] } : undefined}>{t.verdictCount(verdicts.get(verdict)!, t.verdict[verdict])}</span>
 						</Fragment>
 					))}</>}
 				</span>
@@ -52,6 +51,7 @@ export function AnsweredQuestionSet({ members }: { members: readonly AnsweredSet
 
 /** One question's line; a click opens its full card underneath. */
 function SetRow({ member }: { member: AnsweredSetMember }) {
+	const t = useAnswerCardStrings();
 	const { part, position } = member;
 	const answer = part.output as QuestionAnswerData;
 	const verdict = answerVerdict(part.output);
@@ -69,7 +69,7 @@ function SetRow({ member }: { member: AnsweredSetMember }) {
 			<button
 				type="button"
 				aria-expanded={open}
-				aria-label={`Question ${position.index}${verdict ? `: ${verdictWord(verdict)}` : ""}`}
+				aria-label={t.setRow(position.index, verdict ? t.verdict[verdict] : null)}
 				onClick={() => setOpen((v) => !v)}
 				className="lh-disclosure-toggle flex w-full cursor-pointer select-none items-center gap-2.5 rounded-lg px-2 py-1.5 text-left"
 			>
@@ -77,7 +77,7 @@ function SetRow({ member }: { member: AnsweredSetMember }) {
 				<span className="w-4 shrink-0 text-center font-ui text-[13px] font-semibold tabular-nums text-foreground/65">{position.index}</span>
 				{verdict && (
 					<StatusBadge
-						text={verdictWord(verdict)}
+						text={t.verdict[verdict]}
 						color={VERDICT_COLORS[verdict]}
 						className={cn("shrink-0", fresh && "lh-badge-pop")}
 					/>

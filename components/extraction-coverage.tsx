@@ -9,6 +9,8 @@ import { formatTokens } from "@/components/usage-format";
 import { Hint } from "@/components/ui/hint";
 import { timeAgo } from "@/components/sidebar";
 import { resolveSettings } from "@/src/core";
+import { useCoverageStrings } from "@/components/i18n/coverage";
+import { useAppLocale } from "@/components/app-locale";
 
 /**
  * The extraction-coverage surfaces (extraction-UX redesign, owner-locked
@@ -135,9 +137,6 @@ async function extractAndRead(
 	return { coverage, refused };
 }
 
-/** The refused-run line, shared by both surfaces (owner, 2026-12-02). */
-const EXTRACTION_REFUSED_TEXT = "Extraction couldn't start";
-
 // ─── The sidebar context menu's coverage block ──────────────────────────────
 
 /**
@@ -227,6 +226,7 @@ export function CoverageMenuBody({
 	refused?: boolean;
 	onExtract: () => void;
 }) {
+	const t = useCoverageStrings();
 	const busy = coverage.running || extracting;
 	const complete = fullyCovered(coverage);
 	return (
@@ -234,23 +234,23 @@ export function CoverageMenuBody({
 			{busy ? (
 				<span className="flex items-center gap-1.5 text-muted-foreground" data-testid="ctx-coverage-running">
 					<span className="size-1.5 animate-pulse rounded-full bg-foreground/70" aria-hidden />
-					extracting…
+					{t.extracting}
 				</span>
 			) : complete ? (
-				<span className="text-muted-foreground">fully extracted</span>
+				<span className="text-muted-foreground">{t.fullyExtracted}</span>
 			) : (
 				<span className="flex flex-col">
 					<span className="tabular-nums text-foreground">
-						{formatTokens(coverage.uncoveredTokens)} tok uncovered
+						{t.tokUncovered(formatTokens(coverage.uncoveredTokens))}
 					</span>
 					<span className="tabular-nums text-muted-foreground">
-						{coverage.uncoveredCount} message{coverage.uncoveredCount === 1 ? "" : "s"} unextracted
+						{t.messagesUnextracted(coverage.uncoveredCount)}
 					</span>
 				</span>
 			)}
 			{refused && !busy && !complete && (
 				<span role="alert" data-testid="ctx-coverage-refused" className="text-destructive">
-					{EXTRACTION_REFUSED_TEXT}
+					{t.refused}
 				</span>
 			)}
 			<button
@@ -260,7 +260,7 @@ export function CoverageMenuBody({
 				disabled={busy || complete}
 				className="flex items-center justify-center rounded-lg border px-2 py-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40 disabled:hover:bg-transparent"
 			>
-				{busy ? "Running" : "Extract"}
+				{busy ? t.running : t.extract}
 			</button>
 		</div>
 	);
@@ -293,6 +293,7 @@ export function ringFill(uncoveredTokens: number, chunkTokens: number): number {
  * opens.
  */
 export function CoverageRing({ chatId, refreshKey = 0 }: { chatId: string; refreshKey?: number }) {
+	const t = useCoverageStrings();
 	const refreshActivity = useActivity().refresh;
 	const [graph, setGraph] = useState<GraphRead | null>(null);
 	const [coverage, setCoverage] = useState<SessionCoverage | null>(null);
@@ -395,7 +396,7 @@ export function CoverageRing({ chatId, refreshKey = 0 }: { chatId: string; refre
 		<div ref={rootRef} className="lh-no-drag relative shrink-0">
 			<Hint
 				// Trimmed (owner, subtlety round 2026-09-25).
-				label="How much of this session isn't mapped yet"
+				label={t.ringHint}
 				side="bottom"
 			>
 				<button
@@ -477,54 +478,56 @@ export function CoverageRingDetail({
 	refused?: boolean;
 	onExtract: () => void;
 }) {
+	const t = useCoverageStrings();
+	const locale = useAppLocale();
 	const busy = coverage.running || extracting;
 	const complete = fullyCovered(coverage);
 	return (
 		<>
 			<div className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-				Extraction coverage
+				{t.title}
 			</div>
 			<div className="flex flex-col gap-1 text-muted-foreground">
 				<div className="flex justify-between gap-2">
-					<span>Uncovered</span>
+					<span>{t.uncovered}</span>
 					<span className="tabular-nums text-card-foreground">
-						{formatTokens(coverage.uncoveredTokens)} tokens
+						{t.tokens(formatTokens(coverage.uncoveredTokens))}
 					</span>
 				</div>
 				<div className="flex justify-between gap-2">
-					<span>Covered</span>
+					<span>{t.covered}</span>
 					<span className="tabular-nums text-card-foreground">
-						{formatTokens(coverage.coveredTokens)} tokens
+						{t.tokens(formatTokens(coverage.coveredTokens))}
 					</span>
 				</div>
 				<div className="flex justify-between gap-2">
-					<span>Messages</span>
+					<span>{t.messages}</span>
 					<span className="tabular-nums text-card-foreground">
 						{coverage.coveredCount} / {coverage.totalMessages}
 					</span>
 				</div>
 				<div className="flex justify-between gap-2">
-					<span>Chunk threshold</span>
+					<span>{t.chunkThreshold}</span>
 					<span className="tabular-nums text-card-foreground">
-						{formatTokens(chunkTokens)} tokens
+						{t.tokens(formatTokens(chunkTokens))}
 					</span>
 				</div>
 				<div className="flex justify-between gap-2">
-					<span>Last extraction</span>
+					<span>{t.lastExtraction}</span>
 					<span className="tabular-nums text-card-foreground">
-						{coverage.lastFoldedAt ? timeAgo(coverage.lastFoldedAt) : "—"}
+						{coverage.lastFoldedAt ? timeAgo(coverage.lastFoldedAt, undefined, locale) : "—"}
 					</span>
 				</div>
 				{busy && (
 					<div className="flex justify-between gap-2" data-testid="coverage-ring-running">
-						<span>Status</span>
-						<span className="text-card-foreground">extracting…</span>
+						<span>{t.status}</span>
+						<span className="text-card-foreground">{t.extracting}</span>
 					</div>
 				)}
 			</div>
 			{refused && !busy && !complete && (
 				<p role="alert" data-testid="coverage-ring-refused" className="mt-2 text-destructive">
-					{EXTRACTION_REFUSED_TEXT}
+					{t.refused}
 				</p>
 			)}
 			<button
@@ -534,7 +537,7 @@ export function CoverageRingDetail({
 				disabled={busy || complete}
 				className="mt-3 flex w-full items-center justify-center rounded-lg border px-2 py-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40 disabled:hover:bg-transparent"
 			>
-				{busy ? "Running" : "Extract now"}
+				{busy ? t.running : t.extractNow}
 			</button>
 		</>
 	);

@@ -7,6 +7,7 @@ import { CornerDownLeftIcon } from "lucide-react";
 import { DEFAULT_SESSION_MODE, type SessionMode } from "@/components/session-modes";
 import { ModeMenu } from "@/components/mode-menu";
 import { useModeStrings } from "@/components/i18n/modes";
+import { useHomeStrings } from "@/components/i18n/home";
 import { GraphView } from "@/components/graph-view";
 import { MinimalHome } from "@/components/minimal-home";
 import { SetupDialog } from "@/components/setup-dialog";
@@ -19,7 +20,6 @@ import { useOptionalInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
 import { SidebarToggle } from "@/components/sidebar";
 import { StatsBar } from "@/components/stats-bar";
-import { OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
 import { PathInput } from "@/components/path-input";
 import { AttachFilesButton } from "@/components/attach-files-button";
 import { DraftImageStrip, useDraftImages } from "@/components/draft-images";
@@ -122,6 +122,7 @@ export function Home({
 	 *  Not enforcing any input format — the picks are a convenience. */
 	const [mode, setMode] = useState<SessionMode>(DEFAULT_SESSION_MODE);
 	const modeT = useModeStrings();
+	const t = useHomeStrings();
 	const [practiceProps, setPracticeProps] = useState<{ id: string; name: string; statement: string }[]>([]);
 	const [chainSelectOpen, setChainSelectOpen] = useState(false);
 	// Picks are propositions of ONE project's graph: another project starts
@@ -281,12 +282,12 @@ export function Home({
 									onClick={() => setSetupOpen(true)}
 									className="rounded-sm border border-border bg-card px-3 py-1.5 font-ui text-xs text-foreground transition-colors hover:border-muted-foreground/50 hover:bg-accent cursor-pointer"
 								>
-									Set up your models
+									{t.setUpModels}
 								</button>
 							)
 						)}
 					/>
-					{startError && <p role="alert" className="mb-2 text-sm text-destructive">{OPENING_PROMPT_FAILURE}</p>}
+					{startError && <p role="alert" className="mb-2 text-sm text-destructive">{t.openingFailure}</p>}
 					{/* The composer lock: after the quick check was closed, the
 					    input and the row beneath it (mode switch, model picker)
 					    become one "Verification Required" button. */}
@@ -336,7 +337,7 @@ export function Home({
 					    affordance (owner, subtlety round 2026-09-25). */}
 					<button
 						type="submit"
-						aria-label="Start session"
+						aria-label={t.startSession}
 						data-lh-primary=""
 						disabled={(!topic.trim() && !dictation.active && topicImages.images.length === 0) || busy}
 						className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-primary text-primary-foreground transition-colors hover:opacity-90 disabled:opacity-40"

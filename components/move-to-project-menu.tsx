@@ -3,13 +3,14 @@
 import { ChevronRightIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { moveTargets } from "@/components/move-session";
+import { useSidebarStrings } from "@/components/i18n/sidebar";
 
 /**
  * The session context menu's "Move to project" item: it expands in place to
  * the OTHER projects. With no other project there is nothing to list, so no
  * item. Sits above Delete (the destructive action stays last).
  */
-export function MoveToProjectItems({ projects, sessionProjectId, expanded, onToggle, onMove, label = "Move to project" }: {
+export function MoveToProjectItems({ projects, sessionProjectId, expanded, onToggle, onMove, label: labelProp }: {
 	projects: readonly { id: string; name: string }[];
 	sessionProjectId: string;
 	expanded: boolean;
@@ -18,6 +19,8 @@ export function MoveToProjectItems({ projects, sessionProjectId, expanded, onTog
 	/** The item's text; a batch says how many sessions move. */
 	label?: string;
 }) {
+	const s = useSidebarStrings();
+	const label = labelProp ?? s.moveToProject;
 	const targets = moveTargets(projects, sessionProjectId);
 	if (targets.length === 0) return null;
 	return (

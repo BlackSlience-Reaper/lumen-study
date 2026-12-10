@@ -2,9 +2,19 @@
 export type Language = "en" | "zh";
 
 let current: Language = "en";
+const listeners = new Set<() => void>();
 
 export function setLanguage(language: unknown): void {
-  current = language === "zh" ? "zh" : "en";
+  const next = language === "zh" ? "zh" : "en";
+  if (next === current) return;
+  current = next;
+  for (const listener of [...listeners]) listener();
+}
+
+/** Called after the language changes; returns unsubscribe. */
+export function onLanguage(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
 }
 
 export function language(): Language {
@@ -21,6 +31,8 @@ const STRINGS = {
     testsFailed: "Tests failed",
     testsError: "Could not run tests",
     testOutput: "Test output",
+    savedResultUnavailable: "Saved test result is unavailable.",
+    syntaxProblem: "Syntax problem.",
     modelSolution: "Model solution",
     hide: (label: string) => `Hide ${label.toLowerCase()}`,
     truncated: (stream: string) => `${stream} truncated at 64 KiB.`,
@@ -43,6 +55,12 @@ const STRINGS = {
     runtimeBatch: "a script shim, run through a shell",
     runtimeUnusable: (items: string) => `Not usable: ${items}`,
     storePlaceholder: "Microsoft Store placeholder",
+    reasonUnrecognized: "unrecognized version output",
+    reasonTimeout: "did not answer within 20 seconds",
+    reasonAborted: "aborted",
+    reasonExit: (code: string, detail: string) => `exited with code ${code}${detail ? `: ${detail}` : ""}`,
+    reasonNoTypeScript: (version: string) => `${version} cannot run TypeScript`,
+    tooLong: "Too long",
     groupQuestions: "Questions",
     defaultLanguage: "Default language",
     defaultLanguageHint: "Used when the topic does not fix a language (algorithms, data structures).",
@@ -93,6 +111,8 @@ const STRINGS = {
     testsFailed: "测试未通过",
     testsError: "测试没能运行",
     testOutput: "测试输出",
+    savedResultUnavailable: "保存的测试结果不可用。",
+    syntaxProblem: "语法有误。",
     modelSolution: "参考答案",
     hide: (label: string) => `收起${label}`,
     truncated: (stream: string) => `${stream} 已截断（上限 64 KiB）。`,
@@ -114,6 +134,12 @@ const STRINGS = {
     runtimeBatch: "脚本包装，需经 shell 启动",
     runtimeUnusable: (items: string) => `不可用：${items}`,
     storePlaceholder: "微软商店占位程序",
+    reasonUnrecognized: "无法识别版本输出",
+    reasonTimeout: "20 秒内没有响应",
+    reasonAborted: "已中止",
+    reasonExit: (code: string, detail: string) => `退出码 ${code}${detail ? `：${detail}` : ""}`,
+    reasonNoTypeScript: (version: string) => `${version} 无法直接运行 TypeScript`,
+    tooLong: "太长了",
     groupQuestions: "出题",
     defaultLanguage: "默认语言",
     defaultLanguageHint: "课题本身没指定语言时（如算法、数据结构）用它出题。",

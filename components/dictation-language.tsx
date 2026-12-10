@@ -10,6 +10,7 @@ import { SearchMenuList } from "@/components/settings/search-menu-list";
 import { useSettingsStrings } from "@/components/settings/strings";
 import { useDictationActive } from "@/components/dictation-state";
 import { useDictationLanguage } from "@/components/dictation-preference";
+import { useDictationStrings } from "@/components/i18n/dictation";
 
 type LanguagePreference = ReturnType<typeof useDictationLanguage>;
 
@@ -27,6 +28,8 @@ function DictationLanguagePicker({ preference, disabled }: {
 	disabled: boolean;
 }) {
 	const { language, saving, error, load, save } = preference;
+	const t = useDictationStrings();
+	const errorText = error ? t.error(error) : error;
 	const [open, setOpen] = useState(false);
 	const triggerRef = useRef<HTMLButtonElement>(null);
 	const interactions = useInteractionLayers();
@@ -54,12 +57,12 @@ function DictationLanguagePicker({ preference, disabled }: {
 	};
 
 	return <>
-		<Hint label={error ?? `Dictation language: ${label}`} side="top">
+		<Hint label={errorText ?? t.language(label)} side="top">
 			<SettingsMenuTrigger
 				ref={triggerRef}
 				value={label}
 				data-testid="dictation-language"
-				aria-label={`Dictation language: ${label}`}
+				aria-label={t.language(label)}
 				aria-expanded={open && !disabled}
 				disabled={disabled || saving}
 				onClick={() => {
@@ -84,7 +87,7 @@ function DictationLanguagePicker({ preference, disabled }: {
 					event.stopPropagation();
 				}
 			}}>
-				{error && <div role="alert" className="mb-1.5 text-destructive">{error}</div>}
+				{error && <div role="alert" className="mb-1.5 text-destructive">{errorText}</div>}
 				<SearchMenuList
 					items={DICTATION_LANGUAGES}
 					itemKey={(item) => item.code}
@@ -95,9 +98,9 @@ function DictationLanguagePicker({ preference, disabled }: {
 					searchTestid="dictation-language-search"
 					listTestid="dictation-language-list"
 					optionTestid={(item) => `dictation-language-${item.code}`}
-					ariaLabel="Search dictation languages"
-					placeholder="Search languages…"
-					empty="No languages match."
+					ariaLabel={t.searchLanguages}
+					placeholder={t.searchPlaceholder}
+					empty={t.noLanguages}
 					renderItem={(item) => <span className="text-card-foreground">{item.label}</span>}
 				/>
 			</div>

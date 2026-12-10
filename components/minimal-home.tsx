@@ -27,7 +27,9 @@ import { Hint } from "@/components/ui/hint";
 import { useProject } from "@/components/project-context";
 import { useAppearance } from "@/components/settings/appearance";
 import { projectFetch } from "@/components/project-fetch";
-import type { ChatSummary, GraphCostSummary, GraphSnapshot } from "@/src/core";
+import { useAppLocale } from "@/components/app-locale";
+import { graphStrings, useGraphStrings } from "@/components/i18n/graph";
+import type { AppLanguage, ChatSummary, GraphCostSummary, GraphSnapshot } from "@/src/core";
 
 /** The quiet centered summary — a pure body (props in, markup out) so
  * the render suite can pin it statically. Very quiet by owner ruling:
@@ -38,13 +40,18 @@ export function KnowledgeSummary({
 	teachSessions,
 	practiceSessions,
 	importedNotes,
+	locale,
 }: {
 	propositions: number;
 	chains: number;
 	teachSessions: number;
 	practiceSessions: number;
 	importedNotes: number;
+	/** The text's language; the app's when absent. */
+	locale?: AppLanguage;
 }) {
+	const appLocale = useAppLocale();
+	const t = graphStrings(locale ?? appLocale);
 	const empty =
 		propositions === 0 && chains === 0 && teachSessions === 0 && practiceSessions === 0 && importedNotes === 0;
 	return (
@@ -55,29 +62,29 @@ export function KnowledgeSummary({
 			    list) rides after the same parting. */}
 			<div className="flex flex-col gap-1">
 				<p className="font-ui text-sm text-muted-foreground">
-					{propositions} {propositions === 1 ? "proposition" : "propositions"}
+					{t.propositions(propositions)}
 				</p>
 				<p className="font-ui text-sm text-muted-foreground">
-					{chains} {chains === 1 ? "chain" : "chains"}
+					{t.chainCount(chains)}
 				</p>
 			</div>
 			<div className="h-4" aria-hidden="true" />
 			<div className="flex flex-col gap-1">
 				<p className="font-ui text-sm text-muted-foreground">
-					{teachSessions} {teachSessions === 1 ? "teaching session" : "teaching sessions"}
+					{t.teachingSessions(teachSessions)}
 				</p>
 				<p className="font-ui text-sm text-muted-foreground">
-					{practiceSessions} {practiceSessions === 1 ? "practice session" : "practice sessions"}
+					{t.practiceSessions(practiceSessions)}
 				</p>
 			</div>
 			<div className="h-4" aria-hidden="true" />
 			<p className="font-ui text-sm text-muted-foreground">
-				{importedNotes} {importedNotes === 1 ? "imported note" : "imported notes"}
+				{t.importedNotes(importedNotes)}
 			</p>
 			{empty && (
 				<div className="pt-2 font-ui text-xs text-muted-foreground/70">
-					<p>Start a session to begin learning.</p>
-					<p className="mt-1">Attach your material with the paperclip or drag and drop.</p>
+					<p>{t.startToLearn}</p>
+					<p className="mt-1">{t.attachMaterial}</p>
 				</div>
 			)}
 		</div>
@@ -101,6 +108,7 @@ export function MinimalHome({
 	const { current: projectId } = useProject();
 	// The cost pill shows only with Show usage and debug figures (finals-week plan #10).
 	const { showTelemetry } = useAppearance().appearance;
+	const t = useGraphStrings();
 	const [snapshot, setSnapshot] = useState<GraphSnapshot | null>(null);
 	const [costs, setCosts] = useState<GraphCostSummary | null>(null);
 	const [chats, setChats] = useState<ChatSummary[]>([]);
@@ -164,7 +172,7 @@ export function MinimalHome({
 			<div className="lh-no-drag lh-wco-floating absolute right-2 top-2 z-10 flex max-w-[calc(100%-5.5rem)] flex-col items-end gap-2">
 				<div className="flex min-w-0 items-start gap-2">
 					<div className="graph-chrome-fade-in shrink-0 rounded-xl bg-background px-1 py-[3px]">
-						<Hint label="Every reasoning chain" side="bottom">
+						<Hint label={t.everyChain} side="bottom">
 							<button
 								type="button"
 								onClick={() => setChainsOpen(true)}
@@ -172,7 +180,7 @@ export function MinimalHome({
 								className="flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 							>
 								<ListTreeIcon className="size-3.5" />
-								Chains
+								{t.chains}
 							</button>
 						</Hint>
 					</div>

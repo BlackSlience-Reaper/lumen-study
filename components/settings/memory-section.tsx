@@ -608,7 +608,7 @@ function TopicRow({
 					{summary.description}
 					{summary.entryCount > 0 ? ` · ${summary.entryCount}` : ""}
 				</span>
-				<span className="shrink-0 text-xs text-muted-foreground/70">{s.memoryUpdated(timeAgo(summary.updatedAt))}</span>
+				<span className="shrink-0 text-xs text-muted-foreground/70">{s.memoryUpdated(timeAgo(summary.updatedAt, undefined, s.locale))}</span>
 			</button>
 			{open && (
 				<div data-testid={`memory-topic-body-${summary.id}`} className="mb-3 ml-7 mr-4 mt-1 flex flex-col gap-2.5 border-l border-border/60 pl-3.5">
@@ -649,7 +649,7 @@ function TopicRow({
 												<span>
 													{entry.userEdited && entry.source.actor !== "user" ? s.memoryEditedByYou : s.memorySource[entry.source.actor]}
 													{" · "}
-													{timeAgo(entry.updatedAt)}
+													{timeAgo(entry.updatedAt, undefined, s.locale)}
 												</span>
 												{entry.source.chatId && (
 													<Link href={`/chat/${entry.source.chatId}`} data-testid="memory-entry-session" onClick={onNavigate} className={textButton}>{s.memorySession}</Link>

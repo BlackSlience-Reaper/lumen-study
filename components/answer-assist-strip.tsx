@@ -5,12 +5,14 @@ import { ToolContentResponse } from "@/components/ai-elements/message";
 import { MathPathText } from "@/components/math-field";
 import type { ChallengeAttempt, QuestionAssistAnswer } from "@/src/core";
 import { SOURCE_ATTRIBUTE } from "@/components/selection-text";
+import { useQuestionDockStrings } from "@/components/i18n/question-dock";
 
 /** One earlier answer, as short as it can be said: the option letters he
  *  saw (labels when the options carry no letters), "I don't know", or his
  *  typed words. */
 function AttemptAnswer({ answer, letterOf }: { answer: QuestionAssistAnswer; letterOf?: (index: number) => string | undefined }) {
-	if (answer.dontKnow) return <span>“I don't know”</span>;
+	const t = useQuestionDockStrings();
+	if (answer.dontKnow) return <span>{t.attempts.dontKnow}</span>;
 	if (answer.answers?.length) {
 		const letters = answer.answers.map((a) => letterOf?.(a.index));
 		if (letters.every(Boolean)) return <span data-testid="challenge-attempt-letters">{letters.join(", ")}</span>;
@@ -52,6 +54,7 @@ export function AnswerAssistStrip({ attempts, letterOf, children, className, sou
 	 *  citable text of this tutor message (his own attempts do not). */
 	sourceMessageId?: string;
 }) {
+	const t = useQuestionDockStrings();
 	if (attempts.length === 0 && !children) return null;
 	const source = sourceMessageId ? { [SOURCE_ATTRIBUTE]: sourceMessageId } : {};
 	return (
@@ -61,15 +64,15 @@ export function AnswerAssistStrip({ attempts, letterOf, children, className, sou
 					{attempts.map((attempt, i) => (
 						<li key={`${attempt.at}-${i}`} data-testid="challenge-attempt">
 							<div className="flex flex-wrap items-baseline gap-x-1.5 text-[14.5px]">
-								<span className="text-[12.5px] font-semibold uppercase tracking-wide text-foreground/72">Attempt {i + 1}</span>
+								<span className="text-[12.5px] font-semibold uppercase tracking-wide text-foreground/72">{t.attempts.attempt(i + 1)}</span>
 								<span className="text-foreground/50">·</span>
 								<AttemptAnswer answer={attempt.answer} letterOf={letterOf} />
-								<span className="text-[13px] font-medium text-error">— not correct</span>
+								<span className="text-[13px] font-medium text-error">{t.attempts.notCorrect}</span>
 							</div>
 							{attempt.feedback && <div data-testid="challenge-attempt-feedback" className="mt-1 text-[14px] leading-relaxed text-foreground/85" {...source}><GraderFeedback>{attempt.feedback}</GraderFeedback></div>}
 							{attempt.hint && (
 								<div data-testid="challenge-attempt-hint" className="mt-1 text-[14.5px] leading-relaxed text-foreground/90">
-									<span className="mr-1 font-semibold text-foreground/80">Hint:</span>
+									<span className="mr-1 font-semibold text-foreground/80">{t.attempts.hint}</span>
 									<span {...source}><ToolContentResponse className="inline [font-size:inherit]! [line-height:inherit]! [&>p:first-child]:inline [&>p:first-child]:m-0">{attempt.hint}</ToolContentResponse></span>
 								</div>
 							)}

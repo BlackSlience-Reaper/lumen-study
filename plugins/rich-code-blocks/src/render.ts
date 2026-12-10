@@ -1,5 +1,5 @@
 import type { PluginCodeBlockProps } from "lumen-study-plugin-api";
-import { CACHE_BYTES, CACHE_ENTRIES, LABELS, checkSource, checkSvgSize, type Language } from "./contract.ts";
+import { CACHE_BYTES, CACHE_ENTRIES, LABELS, checkSource, checkSvgSize, type Family, type Language } from "./contract.ts";
 import { NearViewport, whenNear } from "./near-viewport.ts";
 import { sanitizeSvg } from "./svg.ts";
 import { TexRunner } from "./tex-runner.ts";
@@ -71,6 +71,9 @@ export class RenderService {
   private readonly viewport = new NearViewport();
   private disposed = false;
   private readonly lifetimes = new Set<() => void>();
+  /** The rendered figure's accessible name, in the interface language. */
+  private readonly labelFor: (family: Family) => string;
+  constructor(labelFor: (family: Family) => string = family => LABELS[family]) { this.labelFor = labelFor; }
   stopTex(): void { this.tex?.dispose(); this.tex = undefined; }
   clearCache(): void { this.cache.clear(); }
 
@@ -114,7 +117,7 @@ export class RenderService {
       }
       if (this.disposed || controller.signal.aborted) { dispose(); return dispose; }
       checkSvgSize(output);
-      const label = language === "smiles" ? LABELS.chemicalStructures : language === "abc" ? LABELS.musicalNotation : LABELS.technicalDiagrams;
+      const label = this.labelFor(language === "smiles" ? "chemicalStructures" : language === "abc" ? "musicalNotation" : "technicalDiagrams");
       const safe = sanitizeSvg(output, label, language);
       this.cache.set(key, output);
       root.classList.add("rich-code-blocks--rendered");

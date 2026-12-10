@@ -16,6 +16,7 @@ import {
 	type ResolvedQuestionAttachment,
 	type VisualResult,
 } from "@/src/core";
+import { useQuestionDockStrings } from "@/components/i18n/question-dock";
 
 /**
  * Question attachments on the client (owner design 2026-12-02): the items
@@ -171,6 +172,7 @@ export function QuestionAttachmentList({
 }
 
 function AttachmentItem({ item, resolved, figureClass }: { item: QuestionAttachment; resolved?: ResolvedQuestionAttachment; figureClass: string }) {
+	const t = useQuestionDockStrings().attachments;
 	if ("text" in item) {
 		return (
 			<div className="text-sm" data-testid="question-attachment-text">
@@ -180,9 +182,9 @@ function AttachmentItem({ item, resolved, figureClass }: { item: QuestionAttachm
 	}
 	if ("visual" in item) return <VisualAttachment jobId={item.visual} caption={item.caption} figureClass={figureClass} />;
 	const note = "pdf" in item && resolved?.crop === "running"
-		? "Cropping the figure…"
+		? t.cropping
 		: "pdf" in item && resolved?.crop === "failed"
-			? "Couldn't crop the figure — showing the whole page."
+			? t.cropFailed
 			: undefined;
 	return <SnapshotAttachment resolved={resolved} caption={item.caption} note={note} figureClass={figureClass} />;
 }
@@ -203,12 +205,13 @@ function Placeholder({ text }: { text: string }) {
 }
 
 function SnapshotAttachment({ resolved, caption, note, figureClass }: { resolved?: ResolvedQuestionAttachment; caption?: string; note?: string; figureClass: string }) {
+	const t = useQuestionDockStrings().attachments;
 	const snapshot = useImageSnapshot(resolved?.snapshotId);
 	const overlay = useSessionMermaid();
 	if (!resolved || !snapshot.image) {
 		return (
 			<figure data-testid="question-attachment-image">
-				<Placeholder text={snapshot.failed ? "The image could not be loaded." : "Loading image…"} />
+				<Placeholder text={snapshot.failed ? t.imageFailed : t.loadingImage} />
 				<Caption caption={caption} note={note} />
 			</figure>
 		);
@@ -220,12 +223,12 @@ function SnapshotAttachment({ resolved, caption, note, figureClass }: { resolved
 				type="button"
 				className="block w-fit max-w-full cursor-zoom-in overflow-hidden rounded-lg bg-white"
 				onClick={() => overlay?.openFigure(imageSvgDocument(image), false)}
-				aria-label="Open the figure large"
+				aria-label={t.openLarge}
 			>
 				{/* eslint-disable-next-line @next/next/no-img-element */}
 				<img
 					src={`data:${image.mimeType};base64,${image.data}`}
-					alt={caption ?? "Figure"}
+					alt={caption ?? t.figure}
 					width={image.width}
 					height={image.height}
 					draggable={false}
@@ -238,16 +241,17 @@ function SnapshotAttachment({ resolved, caption, note, figureClass }: { resolved
 }
 
 function VisualAttachment({ jobId, caption, figureClass }: { jobId: string; caption?: string; figureClass: string }) {
+	const t = useQuestionDockStrings().attachments;
 	const job = useContext(JobsContext).find((j) => j.id === jobId);
 	const result = job?.status === "done" ? (job.result as VisualResult | undefined) : undefined;
 	const snapshot = useImageSnapshot(result?.image?.snapshotId);
 	const overlay = useSessionMermaid();
-	if (!job || job.status === "running") return <figure data-testid="question-attachment-visual"><Placeholder text="Drawing the figure…" /><Caption caption={caption} /></figure>;
+	if (!job || job.status === "running") return <figure data-testid="question-attachment-visual"><Placeholder text={t.drawing} /><Caption caption={caption} /></figure>;
 	if (!result || typeof result.svg !== "string" || result.svg.length === 0) {
-		return <figure data-testid="question-attachment-visual"><Placeholder text="The figure could not be drawn." /><Caption caption={caption} /></figure>;
+		return <figure data-testid="question-attachment-visual"><Placeholder text={t.drawFailed} /><Caption caption={caption} /></figure>;
 	}
 	if (result.image && !snapshot.image) {
-		return <figure data-testid="question-attachment-visual"><Placeholder text={snapshot.failed ? "The image could not be loaded." : "Loading image…"} /><Caption caption={caption} /></figure>;
+		return <figure data-testid="question-attachment-visual"><Placeholder text={snapshot.failed ? t.imageFailed : t.loadingImage} /><Caption caption={caption} /></figure>;
 	}
 	const svg = result.image && snapshot.image ? embedLearnerImage(result.svg, snapshot.image) : result.svg;
 	return (
@@ -256,7 +260,7 @@ function VisualAttachment({ jobId, caption, figureClass }: { jobId: string; capt
 				type="button"
 				className="block w-fit max-w-full cursor-zoom-in overflow-hidden rounded-lg bg-white"
 				onClick={() => overlay?.openFigure(svg, false)}
-				aria-label="Open the figure large"
+				aria-label={t.openLarge}
 			>
 				<SvgImage svg={svg} className={`block h-auto w-auto max-w-full ${figureClass}`} />
 			</button>

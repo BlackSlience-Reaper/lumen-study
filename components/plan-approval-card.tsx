@@ -11,6 +11,7 @@ import type { PlanNodeComment } from "@/src/core";
 import { DraftImageStrip } from "@/components/draft-images";
 import type { DraftImage } from "@/components/pasted-images";
 import type { ImageContent } from "@earendil-works/pi-ai";
+import { usePlanStrings } from "@/components/i18n/plan";
 
 /**
  * THE PLAN APPROVAL CARD (owner, 2026-12-02 — modeled on Claude's plan
@@ -64,6 +65,7 @@ export function PlanApprovalCard({
 	onRemoveImage?: (id: string) => void;
 }) {
 	const controller = useOptionalInteractionLayers();
+	const str = usePlanStrings();
 	const [draft, setDraft] = useState(value);
 	useLayoutEffect(() => { setDraft(value); }, [revision, value]);
 	const applyDraft = useCallback((next: string) => {
@@ -76,18 +78,18 @@ export function PlanApprovalCard({
 	return (
 		<div data-testid="plan-approval-card" className="p-1.5">
 			<div className="flex items-center gap-2 px-2.5 pt-1 pb-1.5">
-				<span className="text-sm font-medium">The teacher proposed a plan</span>
+				<span className="text-sm font-medium">{str.proposedPlan}</span>
 				<button
 					type="button"
 					data-testid="plan-approval-open"
 					onClick={onOpenPlan}
 					className="ml-auto rounded-md px-1.5 py-0.5 text-sm text-primary transition-colors hover:bg-accent"
 				>
-					Open plan
+					{str.openPlan}
 				</button>
 			</div>
 			{comments.length > 0 && (
-				<ul aria-label="Plan comments" className="flex flex-wrap gap-1.5 px-2.5 pb-1.5">
+				<ul aria-label={str.planComments} className="flex flex-wrap gap-1.5 px-2.5 pb-1.5">
 					{comments.map((comment) => (
 						<li
 							key={comment.nodeId}
@@ -105,7 +107,7 @@ export function PlanApprovalCard({
 							</button>
 							<button
 								type="button"
-								aria-label={`Remove the comment on ${comment.title}`}
+								aria-label={str.removeCommentOn(comment.title)}
 								onClick={() => onRemoveComment(comment.nodeId)}
 								className="shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 							>
@@ -138,8 +140,8 @@ export function PlanApprovalCard({
 							if (canRevise) onRevise();
 						}
 					}}
-					aria-label="Anything to change in the plan"
-					placeholder="Anything to change? Click a node in the plan to comment on it."
+					aria-label={str.changeLabel}
+					placeholder={str.changePlaceholder}
 					className="field-sizing-content lh-input max-h-40 min-h-10 w-full resize-none bg-transparent px-2.5 py-2 outline-none placeholder:text-muted-foreground/70"
 				/>
 			</div>
@@ -155,7 +157,7 @@ export function PlanApprovalCard({
 					onClick={onCancel}
 					className="mr-auto text-muted-foreground"
 				>
-					Cancel plan
+					{str.cancelPlan}
 				</Button>
 				<Button
 					type="button"
@@ -165,7 +167,7 @@ export function PlanApprovalCard({
 					disabled={!canRevise}
 					onClick={onRevise}
 				>
-					Revise
+					{str.revise}
 				</Button>
 				<Button
 					type="button"
@@ -175,7 +177,7 @@ export function PlanApprovalCard({
 					disabled={!canStart}
 					onClick={onStart}
 				>
-					Start teaching
+					{str.startTeaching}
 				</Button>
 			</div>
 		</div>
@@ -201,6 +203,7 @@ export function PlanCommentEditor({
 	style: React.CSSProperties;
 }) {
 	const controller = useOptionalInteractionLayers();
+	const str = usePlanStrings();
 	const [text, setText] = useState(initial);
 	const textRef = useRef(initial);
 	const [focused, setFocused] = useState(false);
@@ -216,7 +219,7 @@ export function PlanCommentEditor({
 			onPointerDown={(e) => e.stopPropagation()}
 		>
 			<p className="truncate px-1 pb-1.5 text-xs text-muted-foreground">
-				Comment on <span className="font-medium text-foreground">{title}</span>
+				{str.commentOnLead}<span className="font-medium text-foreground">{title}</span>
 			</p>
 			<div className="rounded-[10px] border border-border/70 bg-background/60 transition-colors focus-within:border-primary/50">
 				<PathInput
@@ -242,22 +245,22 @@ export function PlanCommentEditor({
 							save();
 						}
 					}}
-					aria-label={`Comment on ${title}`}
-					placeholder="What should change here?"
+					aria-label={str.commentOn(title)}
+					placeholder={str.commentPlaceholder}
 					className="field-sizing-content lh-input max-h-32 min-h-9 w-full resize-none bg-transparent px-2.5 py-2 text-sm outline-none placeholder:text-muted-foreground/70"
 				/>
 			</div>
 			<div className="flex justify-end gap-1.5 pt-1.5">
 				{initial && (
 					<Button type="button" size="xs" variant="ghost" onClick={() => onSave("")}>
-						Remove
+						{str.remove}
 					</Button>
 				)}
 				<Button type="button" size="xs" variant="ghost" onClick={onCancel}>
-					Cancel
+					{str.cancel}
 				</Button>
 				<Button type="button" size="xs" data-testid="plan-comment-save" disabled={!text.trim() && !initial} onClick={save}>
-					Save
+					{str.save}
 				</Button>
 			</div>
 		</div>

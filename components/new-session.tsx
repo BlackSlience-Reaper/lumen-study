@@ -3,6 +3,7 @@
 import { DEFAULT_SESSION_MODE, type SessionMode } from "@/components/session-modes";
 import { ModeMenu } from "@/components/mode-menu";
 import { modeStrings, useModeStrings } from "@/components/i18n/modes";
+import { useHomeStrings } from "@/components/i18n/home";
 import { useAppLocale } from "@/components/app-locale";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -23,7 +24,6 @@ import { useInteractionLayers } from "@/components/interaction-layers";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import { ChainTableOverlay } from "@/components/chain-table.tsx";
 import { ComposerActions, NodePickerControl } from "@/components/composer-actions";
-import { OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
 import { SessionStarter } from "@/components/start-session";
 import { useDraftImages } from "@/components/draft-images";
 import type { DraftImage } from "@/components/pasted-images";
@@ -160,6 +160,7 @@ export function DraftShell({
 }) {
 	const locale = useAppLocale();
 	const modeT = useModeStrings();
+	const t = useHomeStrings();
 	const controller = useOptionalInteractionLayers();
 	const pathname = usePathname();
 	const bodyRef = useRef<HTMLDivElement>(null);
@@ -242,7 +243,7 @@ export function DraftShell({
 										)}
 										setup={setupCta}
 									/>
-									{startError && <p role="alert" className="pointer-events-auto mb-2 text-sm text-destructive">{OPENING_PROMPT_FAILURE}</p>}
+									{startError && <p role="alert" className="pointer-events-auto mb-2 text-sm text-destructive">{t.openingFailure}</p>}
 									<ComposerLock locked={!!composerLock?.locked} onVerify={() => composerLock?.onVerify()}>
 									{/* THE CLAUDE-STYLE BOX (2026-12-06): text on top, + and the
 									    mic inside the box, the send button only once there is
@@ -311,6 +312,7 @@ export function NewSession({ initialConfigured, mode: initialMode = DEFAULT_SESS
 	intakeLock?: IntakeLockState;
 }) {
 	const router = useRouter();
+	const t = useHomeStrings();
 	// THE MODE MENU: Teach / Practice switch in place; the URL follows
 	// (?mode=practice) so a reload keeps the pick. A navigation that brings
 	// another ?mode= (the sidebar, a shortcut) wins.
@@ -490,7 +492,7 @@ export function NewSession({ initialConfigured, mode: initialMode = DEFAULT_SESS
 								onClick={() => setSetupOpen(true)}
 								className="rounded-sm border border-border bg-card px-3 py-1.5 font-ui text-xs text-foreground transition-colors hover:border-muted-foreground/50 hover:bg-accent cursor-pointer"
 							>
-								Set up your models
+								{t.setUpModels}
 							</button>
 						)
 					)

@@ -13,7 +13,8 @@ import { Hint } from "@/components/ui/hint";
 import { notifySettingsSaved, useSettingsSaved } from "@/components/settings-signal";
 import { useModelCatalog } from "@/components/model-catalog";
 export { useModelCatalog } from "@/components/model-catalog";
-import { defaultOrderLevel, populateLevel, THINKING_LABEL } from "@/components/thinking-default";
+import { defaultOrderLevel, populateLevel } from "@/components/thinking-default";
+import { useModelPickerStrings } from "@/components/i18n/model-picker";
 
 /** provider:id → known contextWindow over the cached catalog, mirroring
  * the server's catalogContextLimits join. CLI aliases have no global
@@ -54,6 +55,7 @@ export function ModelControl({ chatId, onModelChange, plain = false }: {
 	const [error, setError] = useState<string | null>(null);
 	const containerRef = useRef<HTMLDivElement>(null);
 	const interactions = useInteractionLayers();
+	const t = useModelPickerStrings();
 
 	// The record read — BOTH mount and the cross-surface signal land
 	// here (fix wave: another surface's models write re-reads into the
@@ -160,7 +162,7 @@ export function ModelControl({ chatId, onModelChange, plain = false }: {
 				});
 				if (!res.ok) {
 					const body = (await res.json().catch(() => ({}))) as { error?: string };
-					setError(body.error ?? `settings rejected (${res.status})`);
+					setError(body.error ?? t.rejected(res.status));
 					return;
 				}
 				// Server truth, never the request body (fix wave): a pick
@@ -173,10 +175,10 @@ export function ModelControl({ chatId, onModelChange, plain = false }: {
 				if (!keepOpen) setOpen(null);
 				notifySettingsSaved("models");
 			} catch {
-				setError("Could not reach the server — try again.");
+				setError(t.unreachable);
 			}
 		},
-		[],
+		[t],
 	);
 
 	// The session write seam (chat mode): PUT the per-chat settings route
@@ -195,17 +197,17 @@ export function ModelControl({ chatId, onModelChange, plain = false }: {
 				});
 				if (!res.ok) {
 					const body = (await res.json().catch(() => ({}))) as { error?: string };
-					setError(body.error ?? `settings rejected (${res.status})`);
+					setError(body.error ?? t.rejected(res.status));
 					return;
 				}
 				const stored = (await res.json().catch(() => null)) as { settings?: ChatSettings } | null;
 				setSession({ settings: stored?.settings ?? next });
 				if (!keepOpen) setOpen(null);
 			} catch {
-				setError("Could not reach the server — try again.");
+				setError(t.unreachable);
 			}
 		},
-		[chatId],
+		[chatId, t],
 	);
 
 	// One apply seam over both write paths: a pick names provider + id +
@@ -288,7 +290,7 @@ export function ModelControl({ chatId, onModelChange, plain = false }: {
 	return (
 		<div ref={containerRef} className="relative flex items-center gap-1.5" data-testid="model-control">
 			<Hint
-				label={effectiveId ? `${effectiveProvider ? `${effectiveProvider}:` : ""}${effectiveId}` : "Model selector"}
+				label={effectiveId ? `${effectiveProvider ? `${effectiveProvider}:` : ""}${effectiveId}` : t.modelSelector}
 				action="open-model-picker"
 				side="bottom"
 			>
@@ -305,7 +307,7 @@ export function ModelControl({ chatId, onModelChange, plain = false }: {
 							{shortModelName(entry?.name, effectiveId)}
 							{effectiveLevel !== undefined && (
 								<span data-testid="stats-thinking" className="ml-1.5 text-muted-foreground">
-									{THINKING_LABEL[effectiveLevel] ?? effectiveLevel}
+									{t.thinkingLevel(effectiveLevel)}
 								</span>
 							)}
 						</>
@@ -321,13 +323,13 @@ export function ModelControl({ chatId, onModelChange, plain = false }: {
 					effectiveProvider={effectiveProvider}
 					effectiveLevel={effectiveLevel}
 					levels={catalog ? levels : []}
-					levelsEmpty={catalog ? (effectiveId ? `${shortModelName(entry?.name, effectiveId)} has no thinking levels.` : "Pick a model first.") : "Loading…"}
+					levelsEmpty={catalog ? (effectiveId ? t.noLevels(shortModelName(entry?.name, effectiveId)) : t.pickModelFirst) : t.loading}
 					moreFooter={
 						catalog && catalog.models.length === 0
-							? "No models — add a provider key in Keys"
+							? t.noModels
 							: chatId
-								? "This session's model"
-								: "Strong tier — the default for new sessions"
+								? t.sessionModel
+								: t.strongDefault
 					}
 					error={error}
 					onPickModel={pickModel}

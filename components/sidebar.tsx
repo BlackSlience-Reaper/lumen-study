@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { MenuShell } from "@/components/menu-shell";
 import { DeleteFolderDialog, DeleteSessionDialog, folderDeleteCopy, type DeleteDialogCopy } from "@/components/delete-session-dialog";
-import type { ChatDeleteMode, ThemeMode } from "@/src/core";
+import type { AppLanguage, ChatDeleteMode, ThemeMode } from "@/src/core";
 import { BookUserIcon, DumbbellIcon, FolderPlusIcon, MessageCircleQuestionIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { ActivitySection } from "@/components/activity-dock";
 import { CoverageMenuBlock } from "@/components/extraction-coverage";
@@ -47,6 +47,8 @@ import { isInteractionScopeEligible } from "@/components/plugin-input-focus";
 import { InteractionLayersProvider, useInteractionLayers, useOptionalInteractionLayers } from "@/components/interaction-layers";
 import { StartupMessage, type StartupMessageOffer } from "@/components/startup-message";
 import { AccountMenu } from "@/components/account-menu";
+import { useAppLocale } from "@/components/app-locale";
+import { sidebarStrings, useSidebarStrings } from "@/components/i18n/sidebar";
 
 /**
  * Toggleable sidebar — NOT a modal drawer: no backdrop, no focus theft. It
@@ -239,6 +241,7 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
  *  no popping in either direction. */
 export function SidebarToggle() {
 	const { open, toggle } = useSidebar();
+	const s = useSidebarStrings();
 	return (
 		<span
 			className={cn(
@@ -246,11 +249,11 @@ export function SidebarToggle() {
 				open ? "w-0 -mr-3" : "w-9 mr-0 lh-closed-toggle",
 			)}
 		>
-			<Hint label="Open sidebar" action="toggle-sidebar">
+			<Hint label={s.openSidebar} action="toggle-sidebar">
 			<Button
 				variant="ghost"
 				size="icon"
-				aria-label="Open sidebar"
+				aria-label={s.openSidebar}
 				aria-hidden={open}
 				tabIndex={open ? -1 : 0}
 				onClick={toggle}
@@ -301,14 +304,15 @@ export function sessionDotState(chat: ChatListItem, unread: boolean): SessionDot
 	return null;
 }
 
-const SESSION_DOT: Record<SessionDotState, { label: string; color: string }> = {
-	error: { label: "Error", color: "bg-error" },
-	unread: { label: "Unread output", color: "bg-unread" },
-	input: { label: "Needs input", color: "bg-warning" },
+const SESSION_DOT_COLOR: Record<SessionDotState, string> = {
+	error: "bg-error",
+	unread: "bg-unread",
+	input: "bg-warning",
 };
 
 function SessionDot({ state }: { state: SessionDotState }) {
-	const { label, color } = SESSION_DOT[state];
+	const label = useSidebarStrings().dot[state];
+	const color = SESSION_DOT_COLOR[state];
 	return <span role="img" aria-label={label} data-testid="session-dot" data-state={state} className={cn("session-dot size-2 shrink-0 rounded-full", color)} />;
 }
 
@@ -319,15 +323,16 @@ function SessionDot({ state }: { state: SessionDotState }) {
  *  in any locale and it sorts (owner, typography round 5; the old
  *  M/D/YYYY was the US convention. A user-locale setting can come later
  *  — trivial, a format function swap). Pure — exported for tests. */
-export function timeAgo(iso: string, now = new Date()): string {
+export function timeAgo(iso: string, now = new Date(), locale: AppLanguage = "en"): string {
+	const s = sidebarStrings(locale);
 	const ms = now.getTime() - new Date(iso).getTime();
-	if (ms < 60_000) return "just now";
+	if (ms < 60_000) return s.justNow;
 	const min = Math.floor(ms / 60_000);
-	if (min < 60) return `${min}m ago`;
+	if (min < 60) return s.minutesAgo(min);
 	const h = Math.floor(min / 60);
-	if (h < 24) return `${h}h ago`;
+	if (h < 24) return s.hoursAgo(h);
 	const d = Math.floor(h / 24);
-	if (d < 7) return `${d}d ago`;
+	if (d < 7) return s.daysAgo(d);
 	const date = new Date(iso);
 	const mm = String(date.getMonth() + 1).padStart(2, "0");
 	const dd = String(date.getDate()).padStart(2, "0");
@@ -339,14 +344,16 @@ export function timeAgo(iso: string, now = new Date()): string {
  *  typography round 5): it informed no decision — clutter. messageCount
  *  still rides the API payload, so this is a one-line flip back if it's
  *  ever wanted. */
-function sessionMeta(chat: ChatListItem): string {
-	if (chat.compacting) return `Compacting context · ${timeAgo(chat.updatedAt)}`;
-	if (chat.pendingQuestion) return `Waiting for input · ${timeAgo(chat.updatedAt)}`;
+function sessionMeta(chat: ChatListItem, locale: AppLanguage): string {
+	const s = sidebarStrings(locale);
+	const ago = () => timeAgo(chat.updatedAt, undefined, locale);
+	if (chat.compacting) return s.metaCompacting(ago());
+	if (chat.pendingQuestion) return s.metaWaiting(ago());
 	if ((chat.kind === "practice" || chat.kind === "auto") && chat.pendingProblem) {
-		return `Problem waiting · ${timeAgo(chat.updatedAt)}`;
+		return s.metaProblem(ago());
 	}
-	if (chat.busy) return "Working…";
-	return timeAgo(chat.updatedAt);
+	if (chat.busy) return s.metaWorking;
+	return ago();
 }
 
 /**
@@ -384,6 +391,8 @@ export function SessionRow({
 	/** Right-click opens the context menu (wave 6: Rename / Delete). */
 	onContextMenu?: (e: React.MouseEvent<HTMLButtonElement>) => void;
 }) {
+	const locale = useAppLocale();
+	const s = sidebarStrings(locale);
 	const dot = sessionDotState(chat, unread);
 	return (
 		<button
@@ -405,19 +414,19 @@ export function SessionRow({
 			<SessionStatus busy={chat.busy || chat.compacting} />
 			<span className="min-w-0 flex-1">
 				<span className={cn("block truncate", sidebarNameFont(compact), titlePending && "animate-pulse")}>{chat.title}</span>
-				{!compact && <span className="block text-xs text-muted-foreground">{sessionMeta(chat)}</span>}
+				{!compact && <span className="block text-xs text-muted-foreground">{sessionMeta(chat, locale)}</span>}
 			</span>
 			{/* The dumbbell rides the FAR RIGHT (owner round 6, 2026-10-05) —
 			    was left of the name; right-aligned keeps the titles flush with
 			    the teaching rows and reads cleaner. */}
 			{(chat.kind ?? "teach") === "practice" && (
-				<DumbbellIcon className="size-3.5 shrink-0 text-muted-foreground/70" aria-label="Practice session" />
+				<DumbbellIcon className="size-3.5 shrink-0 text-muted-foreground/70" aria-label={s.practiceSession} />
 			)}
 			{chat.kind === "intake" && (
-				<BookUserIcon className="size-3.5 shrink-0 text-muted-foreground/70" aria-label="Intake session" />
+				<BookUserIcon className="size-3.5 shrink-0 text-muted-foreground/70" aria-label={s.intakeSession} />
 			)}
 			{chat.kind === "ask" && (
-				<MessageCircleQuestionIcon className="size-3.5 shrink-0 text-muted-foreground/70" aria-label="Ask session" />
+				<MessageCircleQuestionIcon className="size-3.5 shrink-0 text-muted-foreground/70" aria-label={s.askSession} />
 			)}
 			{/* Auto sessions carry no mark (owner, 2026-12-11). */}
 			{dot && <SessionDot state={dot} />}
@@ -430,6 +439,8 @@ export function SessionRow({
  *  "replace", the header rename's rule), Enter/blur commits, Esc discards.
  *  The row retains the list's density mid-edit. */
 export function RenameRow({ chat, onCommit, onCancel, depth = 0, compact = false }: { chat: ChatListItem; onCommit: (next: string) => void; onCancel: () => void; depth?: number; compact?: boolean }) {
+	const locale = useAppLocale();
+	const s = sidebarStrings(locale);
 	const [draft, setDraft] = useState(chat.title);
 	// The title the editor opened with: submitting it untouched changes
 	// nothing, even if a generated title has replaced the row's title since.
@@ -472,11 +483,11 @@ export function RenameRow({ chat, onCommit, onCancel, depth = 0, compact = false
 							onCancel();
 						}
 					}}
-					aria-label="Rename session"
+					aria-label={s.renameSession}
 					data-testid="session-rename-input"
 					className={cn("w-full min-w-0 truncate border-0 border-b border-border bg-transparent px-0 text-foreground outline-none", sidebarNameFont(compact))}
 				/>
-				{!compact && <span className="block truncate text-xs text-muted-foreground">{sessionMeta(chat)}</span>}
+				{!compact && <span className="block truncate text-xs text-muted-foreground">{sessionMeta(chat, locale)}</span>}
 			</span>
 		</div>
 	);
@@ -491,6 +502,8 @@ const NO_SELECTION: ReadonlySet<string> = new Set();
 
 function SessionsSidebar() {
 	const { appearance: { compactSessionList } } = useAppearance();
+	const locale = useAppLocale();
+	const s = sidebarStrings(locale);
 	const interactions = useInteractionLayers();
 	const { open, toggle } = useSidebar();
 	const [chats, setChats] = useState<ChatListItem[] | null>(null);
@@ -876,10 +889,10 @@ function SessionsSidebar() {
 		const done = new Map(results.flatMap((r) => r ? [[r.id, r.archivedAt] as const] : []));
 		setChats((prev) => prev && prev.map((c) => done.has(c.id) ? { ...c, archivedAt: done.get(c.id) } : c));
 		const failed = ids.length - done.size;
-		if (failed > 0) setArchiveFailure(`Could not ${archived ? "archive" : "unarchive"} ${failed === 1 ? "the session" : `${failed} sessions`}. Try again.`);
+		if (failed > 0) setArchiveFailure(s.archiveFailed(archived, failed));
 		const redirect = archiveRedirect(pathnameRef.current, done.keys(), archived);
 		if (redirect) router.push(redirect);
-	}, [router]);
+	}, [router, s]);
 
 	// Delete success: patch the list instantly (the poll is the backstop),
 	// navigate home if the open session died (the chat view unmounts —
@@ -1045,8 +1058,8 @@ function SessionsSidebar() {
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify(scope),
 			})
-				.then(async (res) => { if (!res.ok) reportFolderFailure(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `Could not delete the folder (${res.status}).`); })
-				.catch(() => reportFolderFailure("Could not delete the folder — network error."));
+				.then(async (res) => { if (!res.ok) reportFolderFailure(((await res.json().catch(() => ({}))) as { error?: string }).error ?? s.folderDeleteFailed(res.status)); })
+				.catch(() => reportFolderFailure(s.folderDeleteNetwork));
 			return;
 		}
 		const copy = folderDeleteCopy({
@@ -1054,7 +1067,7 @@ function SessionsSidebar() {
 			subfolders: scope.folderIds.length - 1,
 			notes: scope.noteIds.length,
 			parentName: folder.parentId === null ? null : organization.folders.find((f) => f.id === folder.parentId)?.name ?? null,
-		});
+		}, locale);
 		setDeletingFolder({ id, name: folder.name, copy, scope });
 	};
 
@@ -1152,23 +1165,23 @@ function SessionsSidebar() {
 						// of the logo, carrying its real shortcut: ⌘G jumps to
 						// the graph view (keyboard-shortcuts routes it to "/",
 						// the same destination as this logo).
-						label="Home"
+						label={s.home}
 						action="jump-graph"
 						side="right"
 					>
 						<Link
 							href="/"
-							aria-label="Home"
+							aria-label={s.home}
 							className="lh-no-drag flex size-9 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50"
 						>
 							<LhMark className="size-6" />
 						</Link>
 					</Hint>
-					<Hint label="Close sidebar" action="toggle-sidebar">
+					<Hint label={s.closeSidebar} action="toggle-sidebar">
 						<Button
 							variant="ghost"
 							size="icon"
-							aria-label="Close sidebar"
+							aria-label={s.closeSidebar}
 							onClick={toggle}
 							className="lh-no-drag"
 						>
@@ -1186,29 +1199,29 @@ function SessionsSidebar() {
 					<button
 						type="button"
 						data-testid="new-session"
-						title="Teaching"
+						title={s.teachingTitle}
 						onClick={() => void newSession()}
 						className="flex h-8 min-w-0 w-full items-center gap-2.5 rounded-lg px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent"
 					>
 						<PlusIcon className="size-4 shrink-0" />
-						<span className="min-w-0 truncate">New teaching</span>
-						<span className="sr-only">create a new teaching session</span>
+						<span className="min-w-0 truncate">{s.newTeaching}</span>
+						<span className="sr-only">{s.newTeachingSr}</span>
 					</button>
 					<button
 						type="button"
 						data-testid="new-session-practice"
-						title="Practice"
+						title={s.practiceTitle}
 						onClick={() => router.push("/chat/new?mode=practice")}
 						className="flex h-8 min-w-0 w-full items-center gap-2.5 rounded-lg px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent"
 					>
 						<DumbbellIcon className="size-4 shrink-0" />
-						<span className="min-w-0 truncate">New practice</span>
-						<span className="sr-only">create a new practice session</span>
+						<span className="min-w-0 truncate">{s.newPractice}</span>
+						<span className="sr-only">{s.newPracticeSr}</span>
 					</button>
 				</PluginSidebarActions>
 
 				<div className="mx-2 mt-1 mb-3 flex items-center gap-1">
-					<Hint label="Search sessions" action="sessions-search" side="bottom">
+					<Hint label={s.searchSessions} action="sessions-search" side="bottom">
 					<span className="relative flex-1">
 						<Input
 							ref={searchRef}
@@ -1260,18 +1273,18 @@ function SessionsSidebar() {
 									e.currentTarget.blur();
 								}
 							}}
-							placeholder="Search…"
-							aria-label="Search sessions"
+							placeholder={s.searchPlaceholder}
+							aria-label={s.searchSessions}
 							className="h-8 rounded-lg border-transparent bg-accent/60 pl-9 text-sm shadow-none placeholder:text-muted-foreground focus-visible:border-transparent focus-visible:bg-accent focus-visible:ring-0"
 						/>
 						<SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
 					</span>
 					</Hint>
 					{organization && (
-						<Hint label="Add folder" side="bottom">
+						<Hint label={s.addFolder} side="bottom">
 							<button
 								type="button"
-								aria-label="Add folder"
+								aria-label={s.addFolder}
 								data-testid="sidebar-add-folder"
 								onClick={() => setCreatingFolder({ parentId: null })}
 								className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
@@ -1306,7 +1319,7 @@ function SessionsSidebar() {
 									: "text-muted-foreground hover:text-foreground",
 							)}
 						>
-							{f === "teach" ? "Teaching" : f === "all" ? "All" : f === "archived" ? "Archived" : "Practice"}
+							{s.filter[f]}
 						</button>
 					))}
 				</div>
@@ -1315,35 +1328,35 @@ function SessionsSidebar() {
 				{folderFailure && (
 					<div role="alert" data-testid="sidebar-folder-error" className="mx-3 mt-2 flex items-start gap-2 text-xs text-error">
 						<span className="min-w-0 flex-1">{folderFailure}</span>
-						<button type="button" onClick={clearFolderFailure} className="shrink-0 text-muted-foreground hover:text-foreground">Dismiss</button>
+						<button type="button" onClick={clearFolderFailure} className="shrink-0 text-muted-foreground hover:text-foreground">{s.dismiss}</button>
 					</div>
 				)}
 
 				{moveFailure && (
 					<div role="alert" data-testid="sidebar-move-error" className="mx-3 mt-2 flex items-start gap-2 text-xs text-error">
 						<span className="min-w-0 flex-1">{moveFailure}</span>
-						<button type="button" onClick={() => setMoveFailure(null)} className="shrink-0 text-muted-foreground hover:text-foreground">Dismiss</button>
+						<button type="button" onClick={() => setMoveFailure(null)} className="shrink-0 text-muted-foreground hover:text-foreground">{s.dismiss}</button>
 					</div>
 				)}
 
 				{moveNotice && (
 					<div role="status" data-testid="sidebar-move-notice" className={cn("mx-3 mt-2 flex items-start gap-2 text-xs", moveNotice.skipped ? "text-error" : "text-muted-foreground")}>
 						<span className="min-w-0 flex-1">{moveNotice.text}</span>
-						<button type="button" onClick={() => setMoveNotice(null)} className="shrink-0 text-muted-foreground hover:text-foreground">Dismiss</button>
+						<button type="button" onClick={() => setMoveNotice(null)} className="shrink-0 text-muted-foreground hover:text-foreground">{s.dismiss}</button>
 					</div>
 				)}
 
 				{archiveFailure && (
 					<div role="alert" data-testid="sidebar-archive-error" className="mx-3 mt-2 flex items-start gap-2 text-xs text-error">
 						<span className="min-w-0 flex-1">{archiveFailure}</span>
-						<button type="button" onClick={() => setArchiveFailure(null)} className="shrink-0 text-muted-foreground hover:text-foreground">Dismiss</button>
+						<button type="button" onClick={() => setArchiveFailure(null)} className="shrink-0 text-muted-foreground hover:text-foreground">{s.dismiss}</button>
 					</div>
 				)}
 
 				{titleFailure && (
 					<div role="alert" data-testid="sidebar-title-error" className="mx-3 mt-2 flex items-start gap-2 text-xs text-error">
 						<span className="min-w-0 flex-1">{titleFailure}</span>
-						<button type="button" onClick={() => setTitleFailure(null)} className="shrink-0 text-muted-foreground hover:text-foreground">Dismiss</button>
+						<button type="button" onClick={() => setTitleFailure(null)} className="shrink-0 text-muted-foreground hover:text-foreground">{s.dismiss}</button>
 					</div>
 				)}
 
@@ -1360,15 +1373,15 @@ function SessionsSidebar() {
 						</div>
 					)}
 					{rows === null ? (
-						<div className="px-4 py-4 text-xs text-muted-foreground">Loading…</div>
+						<div className="px-4 py-4 text-xs text-muted-foreground">{s.loading}</div>
 					) : rows.length === 0 && (
 						<div className="px-4 py-4 text-xs text-muted-foreground">
-							{query.trim() ? "No sessions match." : "No sessions yet."}
+							{query.trim() ? s.noMatch : s.noSessions}
 						</div>
 					)}
 					{/* Empty space below the list: drop here to move out of all folders. */}
 					{organization && (
-						<div data-testid="sidebar-root-drop" aria-label="Move outside folders" data-drop-active={folderDrop.dropTarget === null}
+						<div data-testid="sidebar-root-drop" aria-label={s.moveOutsideFolders} data-drop-active={folderDrop.dropTarget === null}
 							className={cn("min-h-16 flex-1 transition-colors", folderDrop.dropTarget === null && "bg-accent/30")}
 							{...folderDrop.dropProps(null)} />
 					)}
@@ -1411,7 +1424,7 @@ function SessionsSidebar() {
 							}}
 							className="flex items-center rounded-lg px-2.5 py-1.5 text-left text-foreground transition-colors hover:bg-accent"
 						>
-							{kindFilter === "archived" ? `Unarchive ${selected.size} sessions` : `Archive ${selected.size} sessions`}
+							{kindFilter === "archived" ? s.batchUnarchive(selected.size) : s.batchArchive(selected.size)}
 						</button>
 						{moveTargets(projects, projectId).length > 0 && (
 							<MoveToProjectItems
@@ -1419,7 +1432,7 @@ function SessionsSidebar() {
 								sessionProjectId={projectId}
 								expanded={moveOpen}
 								onToggle={() => setMoveOpen((o) => !o)}
-								label={`Move ${selected.size} sessions to project`}
+								label={s.batchMove(selected.size)}
 								onMove={(target) => {
 									setCtxChatId(null);
 									void moveSessions(selectedInOrder(shownIds, selected), target);
@@ -1450,7 +1463,7 @@ function SessionsSidebar() {
 							}}
 							className="flex items-center rounded-lg px-2.5 py-1.5 text-left text-foreground transition-colors hover:bg-accent"
 						>
-							Rename
+							{s.rename}
 						</button>
 						<button
 							type="button"
@@ -1462,7 +1475,7 @@ function SessionsSidebar() {
 							}}
 							className="flex items-center rounded-lg px-2.5 py-1.5 text-left text-foreground transition-colors hover:bg-accent"
 						>
-							Regenerate title
+							{s.regenerateTitle}
 						</button>
 						{/* Export as Markdown (owner, release polish 2026-10-06): the
 					    session-markdown engine's user-facing debut — same-origin
@@ -1484,7 +1497,7 @@ function SessionsSidebar() {
 							}}
 							className="flex items-center rounded-lg px-2.5 py-1.5 text-left text-foreground transition-colors hover:bg-accent"
 						>
-							Export as Markdown…
+							{s.exportMarkdown}
 						</button>
 						<MoveToProjectItems
 							projects={projects}
@@ -1510,7 +1523,7 @@ function SessionsSidebar() {
 									}}
 									className="flex items-center rounded-lg px-2.5 py-1.5 text-left text-foreground transition-colors hover:bg-accent"
 								>
-									{isArchived ? "Unarchive" : "Archive"}
+									{isArchived ? s.unarchive : s.archive}
 								</button>
 							);
 						})()}
@@ -1524,7 +1537,7 @@ function SessionsSidebar() {
 							}}
 							className="flex items-center rounded-lg px-2.5 py-1.5 text-left text-muted-foreground/80 transition-colors hover:bg-accent hover:text-foreground"
 						>
-							Delete…
+							{s.deleteEllipsis}
 						</button>
 						<div className="my-0.5 border-t border-border/60" aria-hidden="true" />
 						<CoverageMenuBlock chatId={ctxChatId} />
@@ -1547,7 +1560,7 @@ function SessionsSidebar() {
 							onClick={() => { setRenamingFolderId(ctxFolderId); setCtxFolderId(null); }}
 							className="flex items-center rounded-lg px-2.5 py-1.5 text-left text-foreground transition-colors hover:bg-accent"
 						>
-							Rename
+							{s.rename}
 						</button>
 						<button
 							type="button"
@@ -1561,7 +1574,7 @@ function SessionsSidebar() {
 							}}
 							className="flex items-center rounded-lg px-2.5 py-1.5 text-left text-foreground transition-colors hover:bg-accent"
 						>
-							New subfolder
+							{s.newSubfolder}
 						</button>
 						<button
 							type="button"
@@ -1569,7 +1582,7 @@ function SessionsSidebar() {
 							onClick={() => deleteFolder(ctxFolderId)}
 							className="flex items-center rounded-lg px-2.5 py-1.5 text-left text-muted-foreground/80 transition-colors hover:bg-accent hover:text-foreground"
 						>
-							Delete
+							{s.delete}
 						</button>
 					</MenuShell>
 				)}

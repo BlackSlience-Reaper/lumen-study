@@ -6,7 +6,8 @@ import { ArrowDownIcon, ChevronRightIcon, PlayIcon, RadicalIcon } from "lucide-r
 import { Button } from "@/components/ui/button";
 import { finishDictation, isDictationActive, joinDictation, useDictationTarget } from "@/components/dictation";
 import { useEnterSubmits } from "@/components/enter-submits";
-import { useQuestionDockStrings } from "@/components/i18n/question-dock";
+import { questionDockStrings, useQuestionDockStrings } from "@/components/i18n/question-dock";
+import { useAppLocale } from "@/components/app-locale";
 import { useOptionalInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
 import { INSERT_TEXT_EVENT, PathInput, pathInputClassName } from "@/components/path-input";
@@ -52,6 +53,8 @@ import {
 	type QuizToolInput,
 	type SelectMode,
 	type Phase3,
+	type AppLanguage,
+	HINT_WORKING_MAX,
 } from "@/src/core";
 import type { PrepareBuiltinSubmission } from "./plugin-submission-adapters";
 import { CONFIDENCE_COLORS, confidenceRailStyle } from "@/components/confidence-rail";
@@ -69,7 +72,8 @@ import { QUESTION_PART_ATTRIBUTE, QUESTION_SOURCE_ATTRIBUTE } from "@/components
 import { beginLabelPress, labelPressOutcome, type LabelPress } from "@/components/option-label-select";
 import { captureReadingPosition, holdAcrossSwitch, restoreReadingPosition, revealFocused, trackReadingPosition, visibleFocused } from "@/components/dock-switch";
 import { AnswerAssistStrip, GraderFeedback } from "@/components/answer-assist-strip";
-import { CHALLENGE_HINT_UNAVAILABLE, useAnswerAssist, type DockAnswerAssist } from "@/components/use-answer-assist";
+import { CHALLENGE_HINT_UNAVAILABLE, CHECK_UNAVAILABLE, useAnswerAssist, type DockAnswerAssist } from "@/components/use-answer-assist";
+import { ANSWER_TOO_LONG } from "@/components/use-question-assist";
 
 export type { QuestionLayoutRequest } from "@/components/use-question-layout";
 
@@ -86,7 +90,6 @@ const QC_OPTION_ROW = "flex items-center gap-3 rounded-lg border px-3 py-2 text-
 const QC_OPTION_MARK = "flex size-4 shrink-0 items-center justify-center border";
 const QC_OPTION_LETTER = "text-[0.625rem] font-medium leading-none";
 const QC_OTHER_INPUT = "lh-input w-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground";
-const OTHER_PLACEHOLDER = "Type your own answer…";
 // The confidence row has no separator: its padding (CONFIDENCE_ROW_PAD,
 // question-layout.ts) centers the slider between the last option (whose
 // list ends in 8px) and whatever follows — 8+6 above, 14 below (owner).
@@ -100,18 +103,17 @@ const QC_CONFIDENCE_TRACK = "relative h-4 min-w-0 flex-1";
 const QC_CONFIDENCE_VALUE = "w-[4ch] shrink-0 text-center font-mono text-sm tabular-nums";
 
 /** The question card's label: the tool's own name for probe-phase calls; a
- *  challenge and a numeric question by what they are. */
-export function questionCardLabel(tool: string | undefined, kind: string, questionType: string | undefined, format?: string): string {
-	if (tool === "probe") return "Probe";
-	if (tool === "recall") return "Recall";
-	if ((kind === "quiz" || kind === "explain") && questionType === "challenge") return "Challenge";
-	if (kind === "quiz") return questionType === "predict" ? "Prediction" : "Check";
-	if (kind === "explain") return format === "numeric" ? "Numeric" : "Explain";
-	return "Question";
+ *  challenge and a numeric question by what they are. English unless a
+ *  locale is given. */
+export function questionCardLabel(tool: string | undefined, kind: string, questionType: string | undefined, format?: string, locale: AppLanguage = "en"): string {
+	const label = questionDockStrings(locale).kind;
+	if (tool === "probe") return label.probe;
+	if (tool === "recall") return label.recall;
+	if ((kind === "quiz" || kind === "explain") && questionType === "challenge") return label.challenge;
+	if (kind === "quiz") return questionType === "predict" ? label.prediction : label.check;
+	if (kind === "explain") return format === "numeric" ? label.numeric : label.explain;
+	return label.question;
 }
-
-/** The numeric answer field's placeholder. */
-const NUMERIC_PLACEHOLDER = "A number — with its unit if it has one";
 
 /** What an answered card knows of the question it answered. Rendered
  *  content (question, context, option labels) is the card's own LIVE
@@ -132,8 +134,10 @@ export interface QuestionCardContent {
  * list and confidence row, built from the same classes as its JSX, for the
  * layout probe: the answered card's layout is then exactly the one the
  * question card had (owner: "exactly when the question card would").
+ * Its words are the card's in `locale` (English unless given).
  */
-export function questionCardStandIn(doc: Document, c: QuestionCardContent): { question: HTMLElement; options: HTMLElement; confidence: HTMLElement | null } {
+export function questionCardStandIn(doc: Document, c: QuestionCardContent, locale: AppLanguage = "en"): { question: HTMLElement; options: HTMLElement; confidence: HTMLElement | null } {
+	const t = questionDockStrings(locale);
 	const el = (tag: string, className: string, ...children: (Node | string)[]) => {
 		const node = doc.createElement(tag);
 		node.className = className;
@@ -142,7 +146,7 @@ export function questionCardStandIn(doc: Document, c: QuestionCardContent): { qu
 	};
 	const contents = (live: HTMLElement) => [...live.childNodes].map((n) => (n instanceof HTMLElement ? cloneWithImageSizes(n) : n.cloneNode(true)));
 	const question = el("div", "",
-		el("div", QC_LABEL, c.label + (c.multiSelect ? " · select all that apply" : "")),
+		el("div", QC_LABEL, c.label + (c.multiSelect ? ` · ${t.selectAllThatApply}` : "")),
 		el("div", QC_QUESTION, ...contents(c.question)),
 	);
 	if (c.context) question.append(el("div", QC_CONTEXT, ...contents(c.context)));
@@ -154,18 +158,18 @@ export function questionCardStandIn(doc: Document, c: QuestionCardContent): { qu
 		if (letter) icon.append(el("span", QC_OPTION_LETTER, letter));
 		list.append(el("button", QC_OPTION_ROW, icon, el("span", "", ...contents(option))));
 	}
-	if (c.kind === "quiz") list.append(el("button", cn(QC_OPTION_ROW, "border-dashed"), mark(true), el("span", "", "I don't know")));
+	if (c.kind === "quiz") list.append(el("button", cn(QC_OPTION_ROW, "border-dashed"), mark(true), el("span", "", t.dontKnow)));
 	if (c.kind === "ask") {
 		const input = el("div", cn(pathInputClassName(true), QC_OTHER_INPUT));
 		input.dataset.empty = "true";
-		input.dataset.placeholder = OTHER_PLACEHOLDER;
+		input.dataset.placeholder = t.otherPlaceholder;
 		list.append(el("div", cn(QC_OPTION_ROW, "border-dashed"), mark(!c.multiSelect), input));
 	}
 	const options = el("div", "", list);
 	const confidence = c.kind === "quiz"
 		? el("div", CONFIDENCE_ROW_PAD,
 			el("div", QC_CONFIDENCE_ROW,
-				el("span", QC_CONFIDENCE_LABEL, "Confidence"),
+				el("span", QC_CONFIDENCE_LABEL, t.confidence),
 				el("div", QC_CONFIDENCE_TRACK),
 				el("span", QC_CONFIDENCE_VALUE, "50%")))
 		: null;
@@ -307,6 +311,7 @@ export function QuestionDock({
 	answerAssist,
 	setStep,
 }: QuestionDockProps) {
+	const dockT = useQuestionDockStrings();
 	// The probe-phase names (owner, 2026-10-09) canonicalize onto their
 	// teach twins for every dock concern — parse dispatch, labels, kinds:
 	// the probe quiz ("probe") is quiz-shaped, the probe free-recall
@@ -316,7 +321,7 @@ export function QuestionDock({
 	// The chip's display name carries the tool's OWN name (owner
 	// 2026-10-09): probe-phase questions label Probe/Recall in the
 	// composer; teach tools keep the standing labels.
-	const toolLabel = toolName === "probe" ? "Probe" : toolName === "recall" ? "Recall" : undefined;
+	const toolLabel = toolName === "probe" ? dockT.kind.probe : toolName === "recall" ? dockT.kind.recall : undefined;
 	// Parse, don't cast (src/core/tool-parts.ts): the model authored this
 	// input, and only the schema the tool declared vouches for its shape.
 	// The dock mounts on input-available parts (already validated at the
@@ -339,8 +344,8 @@ export function QuestionDock({
 					onExpand={onExpand}
 					variant={reveal ? "reveal" : "collapsed"}
 					toolLabel={toolLabel}
-					label={role === "predict" ? "Prediction" : role === "challenge" ? "Challenge" : numeric ? "Numeric" : undefined}
-					revealTitle={role === "challenge" ? "Challenge problem" : undefined}
+					label={role === "predict" ? dockT.kind.prediction : role === "challenge" ? dockT.kind.challenge : numeric ? dockT.kind.numeric : undefined}
+					revealTitle={role === "challenge" ? dockT.challengeProblem : undefined}
 				/>
 			)}
 			<div className={expanded ? "dock-variant" : "invisible h-0 overflow-hidden"}>
@@ -385,7 +390,7 @@ export function QuestionDockBar({
 	variant = "collapsed",
 	label,
 	toolLabel,
-	revealTitle = "Check your understanding",
+	revealTitle,
 }: {
 	toolName: "quiz" | "ask_user_question" | "explain";
 	question: string;
@@ -398,9 +403,11 @@ export function QuestionDockBar({
 	/** The chip's TOOL display name (owner 2026-10-09): probe-phase calls
 	 *  label Probe/Recall — the phase boundary visible in the composer. */
 	toolLabel?: string;
-	/** The reveal invitation's title ("Challenge problem" for a challenge). */
+	/** The reveal invitation's title ("Challenge problem" for a challenge;
+	 *  absent: "Check your understanding"). */
 	revealTitle?: string;
 }) {
+	const dockT = useQuestionDockStrings();
 	if (variant === "reveal") {
 		return (
 			<button
@@ -413,13 +420,13 @@ export function QuestionDockBar({
 					<PlayIcon className="size-3.5" />
 				</span>
 				<span className="min-w-0 flex-1">
-					<span className="block text-sm font-medium">{revealTitle}</span>
+					<span className="block text-sm font-medium">{revealTitle ?? dockT.checkYourUnderstanding}</span>
 					<span className="block text-xs text-muted-foreground">
 						<QuestionPreview>{question}</QuestionPreview>
 					</span>
 				</span>
 				<span className="flex shrink-0 items-center gap-1 text-xs font-medium text-primary">
-					Open <ChevronRightIcon className="size-3.5" />
+					{dockT.open} <ChevronRightIcon className="size-3.5" />
 				</span>
 			</button>
 		);
@@ -434,13 +441,13 @@ export function QuestionDockBar({
 			<span className="shrink-0 text-xs font-medium uppercase tracking-wide text-muted-foreground">
 				{label ??
 							toolLabel ??
-							(toolName === "quiz" ? "Check" : toolName === "explain" ? "Explain" : "Question")}
+							(toolName === "quiz" ? dockT.kind.check : toolName === "explain" ? dockT.kind.explain : dockT.kind.question)}
 			</span>
 			<span className="min-w-0 flex-1 text-muted-foreground">
 				<QuestionPreview>{question}</QuestionPreview>
 			</span>
 			<span className="flex shrink-0 items-center gap-1 text-xs font-medium">
-				Answer <ArrowDownIcon className="size-3.5" />
+				{dockT.answerBar} <ArrowDownIcon className="size-3.5" />
 			</span>
 		</button>
 	);
@@ -473,7 +480,8 @@ function QuestionDockForm({
 	setStep,
 }: Omit<QuestionDockProps, "expanded" | "onExpand" | "reveal">) {
 	const kind = toolQuestionKind(toolName);
-	const dockT = useQuestionDockStrings();
+	const locale = useAppLocale();
+	const dockT = questionDockStrings(locale);
 	const controller = useOptionalInteractionLayers();
 	const rootRef = useRef<HTMLDivElement>(null);
 	useEffect(() => {
@@ -789,6 +797,12 @@ function QuestionDockForm({
 			},
 		});
 	};
+	/** The helper's failure, in the language in use (its own text is English). */
+	const assistMessage = (message: string) =>
+		message === CHALLENGE_HINT_UNAVAILABLE ? dockT.challengeHintUnavailable
+			: message === CHECK_UNAVAILABLE ? dockT.checkUnavailable
+				: message === ANSWER_TOO_LONG ? dockT.answerTooLong(HINT_WORKING_MAX.toLocaleString("en-US"))
+					: message;
 	// Show answer submits directly: it waits for what a submission waits for.
 	const showAnswerHeld = checking || !!preparing || compactionRunning || !answerAssist?.ready || answerAssist.busy;
 	const showAnswer = async () => {
@@ -1128,7 +1142,7 @@ function QuestionDockForm({
 							sel.dontKnow ? "text-muted-foreground/50" : "text-muted-foreground",
 						)}
 					>
-						Confidence
+						{dockT.confidence}
 					</span>
 					<div
 						className={cn(QC_CONFIDENCE_TRACK, sel.dontKnow && "opacity-40")}
@@ -1157,9 +1171,9 @@ function QuestionDockForm({
 							step={1}
 							value={CONFIDENCE_STOPS[confIdx]}
 							disabled={sel.dontKnow || checking}
-							aria-label="Confidence — the probability your selected answer is correct"
-							aria-valuetext={`${CONFIDENCE_STOPS[confIdx]} percent`}
-							title="The probability your selected answer is correct — 50% is a coin flip. Adjust with ←/→."
+							aria-label={dockT.confidenceAria}
+							aria-valuetext={dockT.percentValue(CONFIDENCE_STOPS[confIdx]!)}
+							title={dockT.confidenceTitle}
 							data-testid="confidence-slider"
 							onChange={(e) => {
 								// Snap to the nearest stop; the rendered VALUE is the stop's own
@@ -1207,8 +1221,8 @@ function QuestionDockForm({
 	const questionPart = (
 		<div ref={questionPartRef} data-question-part="">
 			<div className={QC_LABEL}>
-				{questionCardLabel(toolName, kind, qd.questionType, qd.format)}
-				{qd.mode === "multi-select" && " · select all that apply"}
+				{questionCardLabel(toolName, kind, qd.questionType, qd.format, locale)}
+				{qd.mode === "multi-select" && ` · ${dockT.selectAllThatApply}`}
 			</div>
 			<div className={QC_QUESTION} {...{ [QUESTION_SOURCE_ATTRIBUTE]: "question", [QUESTION_PART_ATTRIBUTE]: "question" }}>
 				<ToolContentResponse>{qd.question}</ToolContentResponse>
@@ -1319,7 +1333,7 @@ function QuestionDockForm({
 						>
 							{sel.dontKnow && <span className="size-1.5 rounded-full bg-current" />}
 						</span>
-						<span>I don't know</span>
+						<span>{dockT.dontKnow}</span>
 					</button>
 				)}
 
@@ -1388,7 +1402,7 @@ function QuestionDockForm({
 										primary();
 									}
 							}}
-							placeholder={OTHER_PLACEHOLDER}
+							placeholder={dockT.otherPlaceholder}
 							className={QC_OTHER_INPUT}
 							onClick={(e) => e.stopPropagation()}
 						/>
@@ -1444,12 +1458,12 @@ function QuestionDockForm({
 				<AnswerAssistStrip attempts={ladder.attempts} letterOf={(index) => displayedOptionLetter(qd.optionOrder, index)}>
 					{ladder.state.status === "failed" && (
 						<div className="flex flex-wrap items-center gap-x-2 pt-1">
-							{ladder.state.reason === "hint" && <span data-testid="answer-not-correct" className="text-xs font-medium text-error">Not correct.</span>}
+							{ladder.state.reason === "hint" && <span data-testid="answer-not-correct" className="text-xs font-medium text-error">{dockT.notCorrect}</span>}
 							{ladder.state.reason === "hint" && ladder.state.feedback && <div className="text-xs text-muted-foreground"><GraderFeedback>{ladder.state.feedback}</GraderFeedback></div>}
 							<p role="alert" data-testid="answer-check-error" className="text-xs text-destructive">
-								{ladder.state.reason === "hint" ? CHALLENGE_HINT_UNAVAILABLE : ladder.state.message}
+								{assistMessage(ladder.state.reason === "hint" ? CHALLENGE_HINT_UNAVAILABLE : ladder.state.message)}
 							</p>
-							<Button type="button" variant="ghost" size="xs" data-testid="answer-check-retry" disabled={preparing || answerAssist?.busy} onClick={ladder.retry}>Retry</Button>
+							<Button type="button" variant="ghost" size="xs" data-testid="answer-check-retry" disabled={preparing || answerAssist?.busy} onClick={ladder.retry}>{dockT.retry}</Button>
 						</div>
 					)}
 				</AnswerAssistStrip>
@@ -1474,7 +1488,7 @@ function QuestionDockForm({
 						data-testid="numeric-answer-field"
 						className="mb-1.5 rounded-[10px] border border-border/70 bg-background/60 transition-colors focus-within:border-primary/50"
 					>
-						<div className="px-2.5 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Your answer</div>
+						<div className="px-2.5 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">{dockT.yourAnswer}</div>
 						{/* A formula field (owner, 2026-12-06): the answer is sent as `$…$`. */}
 						<MathField
 							data-testid="numeric-answer-input"
@@ -1502,8 +1516,8 @@ function QuestionDockForm({
 									primary();
 								}
 							}}
-							placeholder={NUMERIC_PLACEHOLDER}
-							ariaLabel="Your answer"
+							placeholder={dockT.numericPlaceholder}
+							ariaLabel={dockT.yourAnswer}
 							className="lh-math-field-wide block w-full px-2.5 py-1.5"
 						/>
 					</div>
@@ -1513,7 +1527,7 @@ function QuestionDockForm({
 					className="rounded-[10px] border border-border/70 bg-background/60 transition-colors focus-within:border-primary/50"
 				>
 					<div className="px-2.5 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-						{qd.mode === "text" && !numeric ? "Your answer" : "Your thinking"}
+						{qd.mode === "text" && !numeric ? dockT.yourAnswer : dockT.yourThinking}
 					</div>
 					{!template && <DraftImageStrip images={pastedImages.images} onRemove={pastedImages.remove} className="px-2.5 pt-1.5" />}
 					{template ? (
@@ -1568,7 +1582,7 @@ function QuestionDockForm({
 								}
 							}}
 							onPasteImages={pastedImages.add}
-							placeholder="Type your answer…"
+							placeholder={dockT.answerPlaceholder}
 							className="field-sizing-content lh-input max-h-48 min-h-10 w-full resize-none bg-transparent px-2.5 py-2 outline-none placeholder:text-muted-foreground"
 						/>
 					) : (
@@ -1602,7 +1616,7 @@ function QuestionDockForm({
 								}
 							}}
 							onPasteImages={pastedImages.add}
-							placeholder="Why this answer? Whatever comes to mind."
+							placeholder={dockT.thinkingPlaceholder}
 							className={cn(
 								"field-sizing-content lh-input max-h-48 w-full resize-none bg-transparent px-2.5 py-2 outline-none placeholder:text-muted-foreground/70",
 								// Phase-scaled prominence: teaching invites depth,
@@ -1635,13 +1649,13 @@ function QuestionDockForm({
 								variant="ghost"
 								data-testid="insert-formula"
 								disabled={checking}
-								title={`Insert a formula (${FORMULA_CHORD_LABEL})`}
+								title={dockT.insertFormula(FORMULA_CHORD_LABEL)}
 								onMouseDown={(e) => e.preventDefault()}
 								onClick={() => setFormulaFor(formulaFor ? null : qd.mode === "text" && !numeric ? "answer" : "thinking")}
 								className="h-7 gap-1 rounded-[6px] px-2 text-xs text-muted-foreground"
 							>
 								<RadicalIcon className="size-3.5" />
-								Formula
+								{dockT.formula}
 							</Button>
 						)}
 						{ladder.mode === "ladder" && (
@@ -1654,7 +1668,7 @@ function QuestionDockForm({
 								onClick={() => { void showAnswer(); }}
 								className="ml-auto h-9 rounded-[6px] px-3 text-sm"
 							>
-								Show answer
+								{dockT.showAnswer}
 							</Button>
 						)}
 						<Button
@@ -1663,7 +1677,7 @@ function QuestionDockForm({
 							disabled={(setStep && !setStep.last ? false : !canSubmit || (setStep?.last === true && (!setStep.othersReady || !!setStep.waiting))) || !!setStep?.checking || compactionRunning || preparing || assistHeld}
 							className={cn(ladder.mode !== "ladder" && "ml-auto", "h-9 rounded-[6px] px-3.5 text-sm font-medium")}
 						>
-							{checking || setStep?.checking ? "Checking…" : setStep ? (setStep.last ? "Submit all" : "Next") : "Submit answer"}
+							{checking || setStep?.checking ? dockT.checking : setStep ? (setStep.last ? dockT.submitAll : dockT.next) : dockT.submitAnswer}
 						</Button>
 					</div>
 				</div>
