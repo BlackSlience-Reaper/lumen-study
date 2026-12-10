@@ -14,7 +14,7 @@
 
 import { Type } from "typebox";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
-import { AUTO_MODES, LOAD_TOOL_NAMES, type AutoMode, type AutoModeGate, type LoadModeDetails } from "../../core/auto-mode.ts";
+import { AUTO_MODES, LOAD_TOOL_NAMES, modeInstructionsVisible, type AutoMode, type AutoModeGate, type LoadModeDetails } from "../../core/auto-mode.ts";
 import type { EnabledTools } from "../../core/pending.ts";
 import { createProberTools, createTeacherTools, type ProberToolContext, type TeacherToolContext } from "../tools.ts";
 import { practiceTools, type PracticeGate, type PracticeToolContext } from "./practice.ts";
@@ -40,9 +40,14 @@ const LOAD_DESCRIPTION: Record<AutoMode, string> = {
 
 const emptyInput = Type.Object({});
 
+/** Can the model still see a loaded mode's instructions: returned by a
+ *  load this turn, or a load result in the record past the compaction cut. */
+export type InstructionsVisible = (mode: AutoMode) => boolean;
+
 /** One load tool. Its result is the mode's instructions; loading the mode
- *  that is already loaded changes nothing. */
-export function loadModeTool(mode: AutoMode, gate: AutoModeGate, instructionsFor: (mode: AutoMode) => string): AgentTool<typeof emptyInput> {
+ *  that is already loaded changes nothing while its instructions are still
+ *  visible, and sends them again once a compaction cut has dropped them. */
+export function loadModeTool(mode: AutoMode, gate: AutoModeGate, instructionsFor: (mode: AutoMode) => string, instructionsVisible: InstructionsVisible): AgentTool<typeof emptyInput> {
 	const name = LOAD_TOOL_NAMES[mode];
 	return {
 		name,
@@ -50,22 +55,26 @@ export function loadModeTool(mode: AutoMode, gate: AutoModeGate, instructionsFor
 		description: `${LOAD_DESCRIPTION[mode]} Returns the mode's instructions and gives you its tools from your next step on; any other loaded mode is unloaded. Takes no arguments.`,
 		parameters: emptyInput,
 		execute: serverExecute(name, emptyInput, () => {
-			if (gate.mode === mode) {
+			if (gate.mode === mode && instructionsVisible(mode)) {
 				const details: LoadModeDetails = { ok: true, mode, alreadyLoaded: true };
 				return { text: `The ${mode} mode is already loaded; its instructions above still apply.`, details };
 			}
-			const previous = gate.mode;
+			const previous = gate.mode === mode ? null : gate.mode;
+			const reload = gate.mode === mode;
 			gate.mode = mode;
+			gate.shownThisTurn = mode;
 			const details: LoadModeDetails = { ok: true, mode };
-			const header = `The ${mode} mode is now loaded${previous ? ` (the ${previous} mode is unloaded and its tools are gone)` : ""}. The instructions below govern this session from here until another mode is loaded; the auto base still applies wherever they are silent.`;
+			const header = reload
+				? `The ${mode} mode is still loaded; its instructions were cut from the conversation, so here they are again. They govern this session until another mode is loaded; the auto base still applies wherever they are silent.`
+				: `The ${mode} mode is now loaded${previous ? ` (the ${previous} mode is unloaded and its tools are gone)` : ""}. The instructions below govern this session from here until another mode is loaded; the auto base still applies wherever they are silent.`;
 			return { text: `${header}\n\n---\n\n${instructionsFor(mode)}`, details };
 		}),
 	};
 }
 
 /** The four load tools, in AUTO_MODES order. */
-export function loadModeTools(gate: AutoModeGate, instructionsFor: (mode: AutoMode) => string): Record<string, AgentTool<any>> {
-	return healToolRecord(Object.fromEntries(AUTO_MODES.map((mode) => [LOAD_TOOL_NAMES[mode], loadModeTool(mode, gate, instructionsFor)])));
+export function loadModeTools(gate: AutoModeGate, instructionsFor: (mode: AutoMode) => string, instructionsVisible: InstructionsVisible): Record<string, AgentTool<any>> {
+	return healToolRecord(Object.fromEntries(AUTO_MODES.map((mode) => [LOAD_TOOL_NAMES[mode], loadModeTool(mode, gate, instructionsFor, instructionsVisible)])));
 }
 
 /** The builtin registry for one mode (null = the auto base): the general
@@ -84,5 +93,7 @@ export function autoTools(
 		: mode === "teach" ? createTeacherTools(ctx.teacher, enabled)
 			: mode === "practice" ? practiceTools(ctx.practice, gates.practice)
 				: {};
-	return { ...base, ...own, ...loadModeTools(gates.mode, instructionsFor) };
+	const instructionsVisible: InstructionsVisible = (loaded) => gates.mode.shownThisTurn === loaded
+		|| modeInstructionsVisible(ctx.teacher.chatStore.getChat(ctx.teacher.chatId)?.messages ?? [], loaded);
+	return { ...base, ...own, ...loadModeTools(gates.mode, instructionsFor, instructionsVisible) };
 }

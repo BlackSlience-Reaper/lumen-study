@@ -17,7 +17,7 @@ process.env.LH_DATA_DIR = TMP_DATA;
 process.env.LH_AUTH_FILE = path.join(TMP_DATA, "auth.json");
 fs.writeFileSync(process.env.LH_AUTH_FILE, "{}\n");
 
-const { createFauxCore, fauxAssistantMessage, fauxText, fauxToolCall, getCurrentTools } = await import("@earendil-works/pi-ai");
+const { createFauxCore, fauxAssistantMessage, fauxText, fauxThinking, fauxToolCall, getCurrentTools } = await import("@earendil-works/pi-ai");
 import type { PiEngine } from "../src/agent/models.ts";
 import type { LhMessage } from "../src/core/native-messages.ts";
 const { POST } = await import("../app/api/chats/route.ts");
@@ -26,7 +26,8 @@ const { jobStore } = await import("../src/store/jobs.ts");
 const { composeInstructions, composeModeInstructions, createAutoAgent } = await import("../src/agent/teacher-agent.ts");
 const { listSourceSegments, PROMPT_AGENTS } = await import("../src/agent/prompt-segments.ts");
 const { isValidSegmentPath } = await import("../src/core/prompt-segments.ts");
-const { activeAutoMode, effectiveKindOf } = await import("../src/core/auto-mode.ts");
+const { activeAutoMode, effectiveKindOf, modeInstructionsVisible } = await import("../src/core/auto-mode.ts");
+const { NARRATION_BLOCK_REASON } = await import("../src/agent/narration-guard.ts");
 const { phaseAt3Lh } = await import("../src/core/phases.ts");
 const { toolRowWords } = await import("../components/tool-row-words.ts");
 const { DEFAULT_SESSION_MODE, SESSION_MODES, SESSION_MODE_LABEL, sessionModeOf } = await import("../components/session-modes.ts");
@@ -43,6 +44,12 @@ function resultMsg(id: string, name: string, details: unknown, isError = false):
 	return { id: `r-${id}`, role: "toolResult", toolCallId: id, toolName: name, content: [{ type: "text", text: "ok" }], details, isError, timestamp: 0 } as unknown as LhMessage;
 }
 const loaded = (id: string, mode: string) => [callMsg(id, `load_${mode}`), resultMsg(id, `load_${mode}`, { ok: true, mode })];
+function userMsg(id: string): LhMessage {
+	return { id, role: "user", content: "Go on.", timestamp: 0 } as unknown as LhMessage;
+}
+function compaction(id: string, firstKeptMessageId: string): LhMessage {
+	return { id, role: "custom", customType: "compaction", content: "summary", display: false, details: { firstKeptMessageId }, timestamp: 0 } as unknown as LhMessage;
+}
 
 describe("the active mode fold", () => {
 	it("nothing loaded reads as the base, which behaves as an ask session", () => {
@@ -60,6 +67,17 @@ describe("the active mode fold", () => {
 	it("a clean probe_done drops the probe back to the base", () => {
 		const messages = [...loaded("1", "probe"), callMsg("2", "probe_done"), resultMsg("2", "probe_done", { ok: true })];
 		assert.equal(activeAutoMode(messages), null);
+	});
+
+	it("a mode's instructions are visible until a compaction cut drops their load", () => {
+		const messages = [...loaded("1", "teach"), userMsg("u1")];
+		assert.equal(modeInstructionsVisible(messages, "teach"), true);
+		assert.equal(modeInstructionsVisible(messages, "practice"), false);
+		const cut = [...messages, compaction("c1", "u1")];
+		assert.equal(activeAutoMode(cut), "teach", "the mode stays loaded");
+		assert.equal(modeInstructionsVisible(cut, "teach"), false);
+		const again = [...cut, callMsg("2", "load_teach"), resultMsg("2", "load_teach", { ok: true, mode: "teach", alreadyLoaded: true })];
+		assert.equal(modeInstructionsVisible(again, "teach"), false, "an already-loaded reply carries no instructions");
 	});
 
 	it("other kinds keep their own kind", () => {
@@ -96,8 +114,8 @@ describe("the auto prompt", () => {
 });
 
 describe("the auto agent", () => {
-	function scripted(steps: Parameters<ReturnType<typeof createFauxCore>["setResponses"]>[0]) {
-		const faux = createFauxCore({});
+	function scripted(steps: Parameters<ReturnType<typeof createFauxCore>["setResponses"]>[0], model?: { provider: string; id: string }) {
+		const faux = createFauxCore(model ? { provider: model.provider, models: [{ id: model.id }] } : {});
 		faux.setResponses(steps);
 		const requests: { system: string; tools: string[] }[] = [];
 		const engine: PiEngine = {
@@ -161,6 +179,39 @@ describe("the auto agent", () => {
 		assert.deepEqual(result.details, { ok: true, mode: "ask", alreadyLoaded: true });
 	});
 
+	it("reloading the loaded mode after a compaction cut sends its instructions again", async () => {
+		const id = chatStore.createChat("auto", "auto").id;
+		chatStore.saveMessages(id, [...loaded("l-0", "teach"), userMsg("u-1"), compaction("c-1", "u-1")]);
+		const { engine } = scripted([
+			fauxAssistantMessage([fauxToolCall("load_teach", {}, { id: "l-1" })], { stopReason: "toolUse" }),
+			fauxAssistantMessage([fauxToolCall("load_teach", {}, { id: "l-2" })], { stopReason: "toolUse" }),
+			fauxAssistantMessage([fauxText("Back to the lesson.")]),
+		]);
+		const agent = createAutoAgent(contexts(id), { engine, chatId: id });
+		await agent.prompt("Where were we?");
+		const results = agent.state.messages.filter((m) => m.role === "toolResult") as Array<{ details: unknown; content: Array<{ text?: string }> }>;
+		assert.deepEqual(results.map((r) => r.details), [{ ok: true, mode: "teach" }, { ok: true, mode: "teach", alreadyLoaded: true }]);
+		assert.ok(results[0]!.content[0]!.text!.includes(composeModeInstructions("teach")));
+		assert.ok(!results[1]!.content[0]!.text!.includes(composeModeInstructions("teach")), "once resent, a second load does not repeat them");
+	});
+
+	it("a Claude-backed auto session rejects a question behind undelivered narration", async () => {
+		const id = chatStore.createChat("auto", "auto").id;
+		const narration = { ...fauxThinking("Synthetic narration summary."), thinkingSignature: Buffer.from("synthetic-header:narration:payload").toString("base64") };
+		const quiz = { type: "check", nodeId: "synthetic", question: "What is two plus two?", options: [{ label: "Four", value: "4" }, { label: "Five", value: "5" }], correctAnswer: "4", explanation: "Add two pairs." };
+		const { engine, requests } = scripted([
+			fauxAssistantMessage([fauxToolCall("load_teach", {}, { id: "l-1" })], { stopReason: "toolUse" }),
+			fauxAssistantMessage([narration, fauxToolCall("quiz", quiz, { id: "q-1" })], { stopReason: "toolUse" }),
+			fauxAssistantMessage([fauxText("Stop.")]),
+		], { provider: "anthropic", id: "claude-sonnet-5-5" });
+		const agent = createAutoAgent(contexts(id), { engine, chatId: id });
+		await agent.prompt("Teach me addition.");
+		assert.ok(requests.every((r) => r.system.includes("## Delivering your prose")), "the delivery rule rides the stable auto prompt");
+		const blocked = agent.state.messages.find((m) => m.role === "toolResult" && m.toolCallId === "q-1") as { isError: boolean; content: unknown };
+		assert.equal(blocked.isError, true);
+		assert.deepEqual(blocked.content, [{ type: "text", text: NARRATION_BLOCK_REASON }]);
+	});
+
 	it("a turn starts on the mode the transcript has loaded", async () => {
 		const id = chatStore.createChat("auto", "auto").id;
 		chatStore.saveMessages(id, loaded("l-0", "practice"));
@@ -186,6 +237,22 @@ describe("the auto agent", () => {
 		assert.deepEqual(done.details, { ok: true });
 		assert.equal(steers.length, 1);
 		assert.equal(activeAutoMode(agent.state.messages as LhMessage[]), null);
+	});
+
+	it("each probe gets its own handoff, keyed by its probe_done call", async () => {
+		const id = chatStore.createChat("auto", "auto").id;
+		const steers: Array<{ id: string }> = [];
+		const assessment = { strands: [{ strand: "parity of sums", assessment: "Reasons from odd + odd = even unaided." }] };
+		for (const n of [1, 2]) {
+			const { engine } = scripted([
+				fauxAssistantMessage([fauxToolCall("load_probe", {}, { id: `l-${n}` })], { stopReason: "toolUse" }),
+				fauxAssistantMessage([fauxToolCall("probe_done", { assessment }, { id: `p-${n}` })], { stopReason: "toolUse" }),
+			]);
+			const agent = createAutoAgent(contexts(id, (steer) => steers.push(steer as { id: string })), { engine, chatId: id });
+			await agent.prompt(n === 1 ? "Teach me parity." : "Now teach me primes.");
+			chatStore.saveMessages(id, agent.state.messages as LhMessage[]);
+		}
+		assert.deepEqual(steers.map((steer) => steer.id), [`steer_probe_${id}_p-1`, `steer_probe_${id}_p-2`]);
 	});
 });
 

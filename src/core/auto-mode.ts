@@ -10,6 +10,7 @@
  */
 
 import type { ChatKind } from "./contracts/chat.ts";
+import { activeCompactionOf, keptIndexFor } from "./compaction.ts";
 import { probeDoneResultIds, type LhMessage } from "./native-messages.ts";
 
 /** The modes an auto session can load, in the order the tools are listed. */
@@ -60,12 +61,32 @@ export function activeAutoMode(messages: readonly LhMessage[]): AutoMode | null 
 	return mode;
 }
 
+/** Can the model still see `mode`'s instructions at the end of
+ *  `messages`: a clean load result for it that carried the text (not an
+ *  "already loaded" reply) after the active compaction cut. A cut that
+ *  drops the result drops the instructions with it, so the mode can be
+ *  loaded again (core/skills.ts loadedSkills' rule). */
+export function modeInstructionsVisible(messages: readonly LhMessage[], mode: AutoMode): boolean {
+	const active = activeCompactionOf(messages);
+	const start = active ? Math.max(0, keptIndexFor(messages, active)) : 0;
+	for (let i = start; i < messages.length; i++) {
+		const message = messages[i]!;
+		if (loadedModeOf(message) !== mode) continue;
+		const details = (message as { details?: Partial<LoadModeDetails> | null }).details;
+		if (!details?.alreadyLoaded) return true;
+	}
+	return false;
+}
+
 /** TURN-SCOPED MODE STATE (the practice gate's idiom): the record freezes
  *  at the turn's write-ahead, so a load made earlier in this turn is not in
  *  it yet. The gate seeds once from the record at construction; load tools
  *  and probe_done flip it, and the agent swaps its tools off it. */
 export interface AutoModeGate {
 	mode: AutoMode | null;
+	/** The mode whose instructions a load in THIS turn returned (the
+	 *  record does not hold that result yet). */
+	shownThisTurn?: AutoMode;
 }
 
 /** The session kind everything kind-gated reads. */

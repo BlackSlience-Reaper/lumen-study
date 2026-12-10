@@ -22,7 +22,9 @@ export function narrationGuardApplies(
 	model: { provider: string; id: string },
 	toolsOverridden: boolean,
 ): boolean {
-	return kind === "teacher" && sendToUserApplies(kind, model, toolsOverridden);
+	// Auto sessions get it whatever mode is loaded: the rule rides the auto
+	// system prompt, which never changes across loads (prompt cache).
+	return (kind === "teacher" || kind === "auto") && sendToUserApplies(kind, model, toolsOverridden);
 }
 
 export function isNarrationBlock(block: { type: string; thinkingSignature?: string }): boolean {

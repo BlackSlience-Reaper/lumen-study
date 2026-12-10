@@ -68,7 +68,7 @@ export function probeDoneTool(ctx: ProbeDoneContext): Record<string, AgentTool<a
 			// The core-owned schema (contracts/probe.ts) — the SAME schema the UI
 			// parse seam (tool-parts.ts) runs, so boundary-valid ⇔ consumer-parseable.
 			parameters: probeDoneInputSchema,
-			execute: serverExecute("probe_done", probeDoneInputSchema, async (input) => {
+			execute: serverExecute("probe_done", probeDoneInputSchema, async (input, { toolCallId }) => {
 				const record = ctx.chatStore.getChat(ctx.chatId);
 				if (!record) return { ok: false, error: `Chat not found: ${ctx.chatId}` };
 
@@ -86,7 +86,9 @@ export function probeDoneTool(ctx: ProbeDoneContext): Record<string, AgentTool<a
 						: "The probe is already concluded — probe_done fires exactly once." };
 				}
 				try {
-					ctx.deliver(buildProbeHandoffSteer(ctx.chatId));
+					// An auto session probes once per load_probe: key its handoff by
+					// this call, or a second probe's handoff reads as delivered.
+					ctx.deliver(buildProbeHandoffSteer(ctx.chatId, ctx.autoGate ? toolCallId : undefined));
 				} catch (err) {
 					console.error(`[chat ${ctx.chatId}] probe handoff queueing failed:`, err);
 					// The handoff is recoverable-by-design (the next client message
