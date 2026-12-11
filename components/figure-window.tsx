@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
 import { createPortal } from "react-dom";
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import { useOptionalInteractionLayers } from "@/components/interaction-layers";
-import { sideThreadViewport } from "@/components/side-thread";
+import { floatViewport } from "@/components/float-viewport";
 import { VisualWindowBody } from "@/components/artifacts/visual-card";
 import { DemoWindowBody } from "@/components/artifacts/demo-card";
 import { ImageWindowBody } from "@/components/artifacts/image-card";
@@ -81,13 +81,13 @@ function FigureWindowShell({ api, item, areaRef }: { api: FigureWindowApi; item:
 	// The first frame, before paint: the remembered one, else the top right
 	// of the session area. A window resize keeps it on screen.
 	useIsoLayoutEffect(() => {
-		const viewport = sideThreadViewport();
+		const viewport = floatViewport();
 		const stored = readFrame();
 		const area = areaRef.current?.getBoundingClientRect();
 		setFrame(stored
 			? fitFigureWindowFrame(stored, viewport)
 			: defaultFigureWindowFrame({ top: area?.top ?? 60, right: area?.right ?? viewport.width }, viewport));
-		const refit = () => setFrame((current) => (current ? fitFigureWindowFrame(current, sideThreadViewport()) : current));
+		const refit = () => setFrame((current) => (current ? fitFigureWindowFrame(current, floatViewport()) : current));
 		window.addEventListener("resize", refit);
 		return () => window.removeEventListener("resize", refit);
 	}, [areaRef]);
@@ -129,14 +129,14 @@ function FigureWindowShell({ api, item, areaRef }: { api: FigureWindowApi; item:
 		if (event.button !== 0 || !start || (event.target as Element).closest("button, a, input, textarea, select")) return;
 		event.preventDefault();
 		const dx = event.clientX - start.x, dy = event.clientY - start.y;
-		track(event, (move) => setFrame(fitFigureWindowFrame({ ...start, x: move.clientX - dx, y: move.clientY - dy }, sideThreadViewport())));
+		track(event, (move) => setFrame(fitFigureWindowFrame({ ...start, x: move.clientX - dx, y: move.clientY - dy }, floatViewport())));
 	};
 	const startResize = (event: React.PointerEvent<HTMLElement>, edge: FigureWindowResizeEdge) => {
 		const start = frameRef.current;
 		if (event.button !== 0 || !start) return;
 		event.preventDefault();
 		const origin = { x: event.clientX, y: event.clientY };
-		track(event, (move) => setFrame(resizeFigureWindow(start, edge, { x: move.clientX - origin.x, y: move.clientY - origin.y }, sideThreadViewport())));
+		track(event, (move) => setFrame(resizeFigureWindow(start, edge, { x: move.clientX - origin.x, y: move.clientY - origin.y }, floatViewport())));
 	};
 
 	const index = api.items.findIndex((other) => other.key === item.key);

@@ -14,8 +14,6 @@ import { sideThreadStrings, useSideThreadStrings } from "./i18n/side-thread";
 /** Copy for the question ask box while the question can't take an aside. */
 export const ASK_BROKEN_QUESTION_FIRST = "Retry or discard the broken question first";
 export const ASK_WAIT_FOR_TEACHER = "Wait for the teacher to finish";
-/** The selection Ask while its side chat is still answering. */
-export const ASK_WAIT_FOR_SIDE_ANSWER = "Wait for the side answer to finish";
 
 
 /** A selection waiting for its question: the cited text and where it sits. */
@@ -57,11 +55,9 @@ export function createAskTeacherAction({ chatId, open, locale = "en" }: {
  * newline, Esc (or a click away) closes it and discards what was typed.
  * The passage stays highlighted while the popover is open.
  */
-export function AskTeacherPopover({ target, blocked, onSend, onClose }: {
+export function AskTeacherPopover({ target, onSend, onClose }: {
 	target: AskTarget;
-	/** Why Send is off right now (its side chat is mid-answer), or null. */
-	blocked: string | null;
-	/** Hand the question to the side chat; true = it took over (the popover closes). */
+	/** Open a fork with the question; true = it took over (the popover closes). */
 	onSend: (question: string, target: AskTarget) => Promise<boolean> | boolean;
 	onClose: () => void;
 }) {
@@ -78,7 +74,7 @@ export function AskTeacherPopover({ target, blocked, onSend, onClose }: {
 	onCloseRef.current = onClose;
 
 	const send = async (question: string) => {
-		if (sending || blocked !== null || !question.trim()) return;
+		if (sending || !question.trim()) return;
 		setSending(true);
 		const ok = await onSend(question, target);
 		setSending(false);
@@ -109,7 +105,6 @@ export function AskTeacherPopover({ target, blocked, onSend, onClose }: {
 					initial=""
 					copy={copy}
 					requireText
-					blocked={blocked === ASK_WAIT_FOR_SIDE_ANSWER ? t.waitForSideAnswer : blocked}
 					onDraftChange={() => {}}
 					onSave={(question) => { void send(question); }}
 					onCancel={() => onCloseRef.current()}

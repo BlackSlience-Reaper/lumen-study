@@ -288,8 +288,8 @@ describe("selection Ask", () => {
 		const target: AskTarget = { citation: { version: 1, chatId: "chat", messageId: "lesson", text: "current", start: 4, end: 11, prefix: "The ", suffix: " flows" }, range };
 		const sent: string[] = [];
 		let closes = 0;
-		const popover = (blocked: string | null) => <AskTeacherPopover target={target} blocked={blocked} onSend={(q) => { sent.push(q); return true; }} onClose={() => { closes++; }} />;
-		await f.render(popover(null));
+		const popover = () => <AskTeacherPopover target={target} onSend={(q) => { sent.push(q); return true; }} onClose={() => { closes++; }} />;
+		await f.render(popover());
 		assert.equal(get("ask-teacher-quote").textContent, "current");
 		const area = document.querySelector<HTMLTextAreaElement>("[data-testid='ask-teacher-popover'] textarea")!;
 		assert.equal(area.getAttribute("aria-label"), "Ask the teacher about this selection");

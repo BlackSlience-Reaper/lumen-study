@@ -11,7 +11,7 @@ import { usePageSurfaceBoundary, SurfaceRegion } from "./plugin-surfaces";
 import { findSurfaceBoundary } from "./plugin-surface-targets";
 import { scheduleOpeningSubmission } from "./plugin-submission-opening";
 import { activeProblemOccurrenceOf, applyAssist, buildAnswer, toClientQuestion, type PluginSubmission, type PluginSubmissionTarget, type QuestionData } from "@/src/core";
-import { validatePluginBuiltinSubmissionAnswer, type LhViewPart } from "@/src/core";
+import { validatePluginBuiltinSubmissionAnswer, type LhViewPart, type SideChatThread } from "@/src/core";
 import { visibleQueuedSteers, type SteerQueueItem } from "@/components/session-core";
 import { SetupDialog } from "@/components/setup-dialog";
 import { Hint } from "@/components/ui/hint";
@@ -111,7 +111,7 @@ import { QuestionAskBox } from "@/components/question-ask-box";
 import { QuestionHints } from "@/components/question-hints";
 import { HINT_UNAVAILABLE, hintableQuestion, useQuestionAssist, type HintArgs, type QuestionAssistView } from "@/components/use-question-assist";
 import {
-	AskTeacherPopover, createAskTeacherAction, ASK_WAIT_FOR_SIDE_ANSWER,
+	AskTeacherPopover, createAskTeacherAction,
 	ASK_BROKEN_QUESTION_FIRST, ASK_WAIT_FOR_TEACHER,
 	type AskTarget,
 } from "@/components/ask-teacher-popover";
@@ -131,7 +131,8 @@ import { createCiteAction, type CitationEditTarget } from "@/components/citation
 import { CitationActionsContext, type CitationActions } from "@/components/citation-chip";
 import { CitationCommentPopover } from "@/components/citation-comment-popover";
 import { revealCitationSource } from "@/components/citation-source";
-import { SideThreadBody, SideThreadPanel, SideThreadPopover } from "@/components/side-thread";
+import { ForkButton, ForkFold, ForkInput } from "@/components/fork-fold";
+import { useSideThreadStrings } from "@/components/i18n/side-thread";
 import { SessionOutlineButton, SessionOutlineDrawer, revealOutlineTarget } from "@/components/session-outline";
 import { SessionPacingMenu } from "@/components/pacing-menu";
 import { MockQuizBar, MockQuizLauncher, MockQuizRequestLine, useMockQuizRun, usePracticeMockMistakes } from "@/components/mock-quiz";
@@ -139,7 +140,7 @@ import { SegmentDivider, SegmentPauseOffer } from "@/components/segment-pause";
 import { outlineKeyOfPart, sessionOutline, type OutlineSideEntry, type OutlineTarget } from "@/components/session-outline-model";
 import { FigureWindowContext, diagramLanguages, useFigureWindowState } from "@/components/figure-window-context";
 import { FigureWindow } from "@/components/figure-window";
-import { useSideThread, type SideThreadOpenArgs } from "@/components/use-side-thread";
+import { newForkKey, useForks } from "@/components/use-forks";
 import { useRouter } from "next/navigation";
 import { PracticeDock } from "@/components/practice-dock";
 import { PluginProblemDock, type PluginProblemDockProps } from "./plugin-problem-dock";
@@ -605,7 +606,6 @@ export function Chat({
 			const pluginQuestion = capturePluginQuestionDismissal(pluginDismissal.current.canonicalMessages);
 			const target = escAbortTarget({
 				abortAsk: abortAskRef.current !== null,
-				sideThread: sideThreadOpenRef.current,
 				mermaidFocus: mermaidFocusRef.current !== null || figureFocusRef.current !== null,
 				planOpen: planOpenRef.current,
 				setupOpen: setupOpenRef.current,
@@ -613,8 +613,7 @@ export function Chat({
 				problem: activeProblemRef.current !== null,
 				busy: busyRef.current,
 			});
-			if (target === "side-thread") closeSideThreadRef.current();
-			else if (target === "question") { pluginAbortTarget.current = pluginQuestion; setAbortAsk("question"); }
+			if (target === "question") { pluginAbortTarget.current = pluginQuestion; setAbortAsk("question"); }
 			else if (target === "problem") setAbortAsk("problem");
 			else if (target === "turn") setAbortAsk("turn");
 			else if (target === "mermaid") setMermaidFocus(null);
@@ -651,7 +650,6 @@ export function Chat({
 			}
 			if (p) {
 				const question = (p.input as { question?: string } | null)?.question ?? "";
-				void closeSideThreadRef.current(); // its note lands after the skip
 				void dismissQuestion(p.toolCallId, dismissedAnswer(toolQuestionKind(p.tool), question), p.key);
 				if (busyRef.current) abortInFlightTurn();
 				return;
@@ -1410,62 +1408,68 @@ export function Chat({
 		() => createCiteAction({ chatId, composer: citeInput, openEditor: setCitationEdit, locale: citeLocale }),
 		[chatId, citeInput, citeLocale],
 	);
-	// One durable companion per explanation/check, in teaching AND practice.
-	// Main requests append new raw exchanges from every thread; closing only hides the UI.
+	// The transcript's forks (2026-12-11): one durable side thread per
+	// question, folded in under the segment it is about, in teaching AND
+	// practice. Main requests append their new raw exchanges.
 	const workingRef = useRef("");
-	const sideThread = useSideThread(chatId, nativeMessages, () => {
+	const forks = useForks(chatId, nativeMessages, () => {
 		// Plugin editors own opaque answer/submission values. Only host Thinking
 		// is safe helper context; read its live draft without introspecting the renderer.
 		if (pendingPlugin) return pendingPlugin.showThinking ? pluginQuestionDraft(pendingPlugin).thinking : "";
 		if (activeProblem?.pluginProblem) return pluginProblemDraft(activeProblem.pluginProblem).thinking;
 		return workingRef.current;
 	});
-	const sideNavigation = useRef(0);
-	const closeSideThread = useCallback(() => {
-		const id = sideThread.state?.threadId;
-		if (!id) return;
-		const navigation = ++sideNavigation.current;
-		void recording.finishFor(`side:${id}`).then(() => {
-			if (navigation === sideNavigation.current) sideThread.close(id);
-		});
-	}, [recording.finishFor, sideThread.state?.threadId, sideThread.close]);
-	/** Resolves true once the thread is open (false: superseded or no segment). */
-	const openSideThread = useCallback(async (args: SideThreadOpenArgs): Promise<boolean> => {
-		const navigation = ++sideNavigation.current;
-		const current = sideThread.state;
-		const source = args.sourceMessageId ?? args.passage?.sourceMessageId ?? (args.questionCallId ? nativeMessages.find((message) => message.role === "assistant" &&
-			message.content.some((block) => block.type === "toolCall" && block.id === args.questionCallId))?.id : undefined);
-		if (current && current.segmentId !== sideSegmentId(nativeMessages, source) && recording.active && recording.destinationId === `side:${current.threadId}`) {
-			await recording.finishFor(`side:${current.threadId}`);
-			return navigation === sideNavigation.current && sideThread.open(args);
-		}
-		return sideThread.open(args);
-	}, [nativeMessages, recording.active, recording.destinationId, recording.finishFor, sideThread.open, sideThread.state]);
-	const sideDictationFor = (id: string) => {
-		const destinationId = `side:${id}`;
+	const sideStr = useSideThreadStrings();
+	/** A fork's box dictates into its own saved draft (`key`: the thread id,
+	 *  or newForkKey for a new fork's box). */
+	const forkDictationFor = (key: string) => {
+		const destinationId = `side:${key}`;
 		const owns = recording.destinationId === destinationId;
 		return { phase: owns ? recording.phase : "idle" as const, active: owns && recording.active,
 			blocked: !owns && recording.active, error: owns ? recording.error : null, levelRef: recording.levelRef,
-			toggle: () => recording.toggleFor({ id: destinationId, append: (text) => sideThread.saveDraft(id, joinDictation(sideThread.draftFor(id), text), true) }),
+			toggle: () => recording.toggleFor({ id: destinationId, append: (text) => forks.saveDraft(key, joinDictation(forks.draftFor(key), text), true) }),
 			finish: () => recording.finishFor(destinationId) };
 	};
-	const renderSideEntry = (sourceMessageId?: string) => {
-		if (!sourceMessageId) return null;
-		const hasHistory = sideThread.threads.some((thread) => thread.anchor.messageId === sourceMessageId && thread.messages.length > 0);
-		return <div className="mt-1 flex justify-end">
-			<Button type="button" variant="ghost" size="icon-xs" data-testid="side-conversation-button" data-side-segment-id={sourceMessageId}
-				data-has-history={hasHistory} aria-label={hasHistory ? str.openSideConversation : str.askSideQuestion}
-				title={hasHistory ? str.openSideConversation : str.askSideQuestion}
-				className={hasHistory ? "border border-border/60 text-muted-foreground" : "text-muted-foreground/40 hover:text-muted-foreground"}
-				onClick={(event) => openSideThread({ sourceMessageId, anchor: { kind: "element", element: event.currentTarget } })}>
-				<MessageCircleQuestionIcon aria-hidden className="size-3.5" fill="currentColor" fillOpacity={hasHistory ? 0.12 : 0} />
-			</Button>
+	const closeForkDraft = () => {
+		if (forks.draft) void recording.finishFor(`side:${newForkKey(forks.draft.segmentId)}`);
+		forks.closeDraft();
+	};
+	const forksBySegment = useMemo(() => {
+		const bySegment = new Map<string, SideChatThread[]>();
+		for (const thread of [...forks.threads].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
+			if (thread.messages.length === 0) continue;
+			bySegment.set(thread.anchor.messageId, [...bySegment.get(thread.anchor.messageId) ?? [], thread]);
+		}
+		return bySegment;
+	}, [forks.threads]);
+	/** At a segment's end: its forks, then the new fork's box or the 分叉提问 button. */
+	const renderSideEntry = (segmentId?: string) => {
+		if (!segmentId) return null;
+		const draftKey = newForkKey(segmentId);
+		const drafting = forks.draft?.segmentId === segmentId ? forks.draft : null;
+		return <div data-testid="fork-entry" data-side-segment-id={segmentId}>
+			{forksBySegment.get(segmentId)?.map((thread) => {
+				const live = forks.live[thread.id];
+				return <ForkFold key={thread.id} thread={thread} live={live}
+					onToggle={(open) => forks.setOpen(thread.id, open)}
+					onRetry={() => { void forks.ask({ threadId: thread.id }, "", true); }}
+					followUp={<ForkInput testId="fork-follow-up" placeholder={sideStr.placeholderFollowUp} answering={live?.answering === true} chatId={chatId}
+						draft={forks.draftFor(thread.id)} readDraft={() => forks.draftFor(thread.id)} onDraftChange={(text) => forks.saveDraft(thread.id, text)}
+						dictation={forkDictationFor(thread.id)} onSubmit={(text) => forks.ask({ threadId: thread.id }, text)} onStop={() => forks.stop(thread.id)} />} />;
+			})}
+			{drafting ? <ForkInput autoFocus placeholder={drafting.passage ? sideStr.placeholderPassage : sideStr.forkPlaceholder} chatId={chatId}
+					passage={drafting.passage} error={forks.draftError}
+					draft={forks.draftFor(draftKey)} readDraft={() => forks.draftFor(draftKey)} onDraftChange={(text) => forks.saveDraft(draftKey, text)}
+					dictation={forkDictationFor(draftKey)}
+					onSubmit={async (text) => {
+						const accepted = await forks.ask({ segmentId, ...(drafting.passage ? { passage: drafting.passage } : {}) }, text);
+						if (accepted) { forks.saveDraft(draftKey, ""); forks.closeDraft(); }
+						return accepted;
+					}}
+					onCancel={closeForkDraft} />
+				: <ForkButton segmentId={segmentId} onClick={() => forks.openDraft(segmentId)} />}
 		</div>;
 	};
-	const sideThreadOpenRef = useRef(false);
-	sideThreadOpenRef.current = sideThread.state !== null;
-	const closeSideThreadRef = useRef(closeSideThread);
-	closeSideThreadRef.current = closeSideThread;
 	// Mod+J (action id kept, so stored rebinds survive): the open question's
 	// ask box, else the composer. It never opens the side helper.
 	const focusAskField = useCallback(() => {
@@ -1508,7 +1512,7 @@ export function Chat({
 		} else if (dictationWasActiveRef.current) {
 			dictationWasActiveRef.current = false;
 			// Do not steal focus from a helper or a newer interaction owner.
-			if (!document.activeElement?.closest('[data-testid="side-thread"]') && isInteractionScopeEligible(composerInputRef.current, controller)) composerInputRef.current!.focus();
+			if (!document.activeElement?.closest("[data-fork-input]") && isInteractionScopeEligible(composerInputRef.current, controller)) composerInputRef.current!.focus();
 		}
 	}, [dictation.active, controller]);
 
@@ -1703,18 +1707,15 @@ export function Chat({
 		const { key, ...args } = last;
 		void sendHint(key, args);
 	}, [sendHint]);
-	// The highlight Ask: the popover hands over to the side chat of the
-	// passage's segment, opened where the passage is, quoting it, and the
-	// answer streams there. The main conversation never sees it.
-	const askTargetSegment = askTarget ? sideSegmentId(nativeMessages, askTarget.citation.messageId) : undefined;
-	const askPopoverBlocked = sideThread.state?.answering && sideThread.state.segmentId === askTargetSegment ? ASK_WAIT_FOR_SIDE_ANSWER : null;
-	const sendSelectionQuestion = async (question: string, target: AskTarget): Promise<boolean> => {
+	// The highlight Ask: the popover hands over to a new fork under the
+	// passage's segment, quoting it; the answer streams in its fold. The main
+	// conversation never sees it. A fork that fails comes back as the box
+	// under the segment, with the question and the error.
+	const sendSelectionQuestion = (question: string, target: AskTarget): boolean => {
 		const { version: _version, chatId: _chatId, comment: _comment, messageId, text, ...selector } = target.citation;
-		const opened = await openSideThread({ anchor: { kind: "range", range: target.range }, passage: { text, sourceMessageId: messageId, selector } });
-		if (!opened) return false;
-		// The side chat owns it from here: it shows the answer as it streams,
-		// or the error with the question kept in its own field.
-		void sideThread.ask(question.trim());
+		const segmentId = sideSegmentId(nativeMessages, messageId);
+		if (!segmentId) return false;
+		void forks.ask({ segmentId, passage: { text, sourceMessageId: messageId, selector } }, question.trim());
 		return true;
 	};
 	const closeAsk = useCallback(() => setAskTarget(null), []);
@@ -1742,15 +1743,13 @@ export function Chat({
 			}}
 			onDismiss={async (finding) => { await assistantChecks.dismiss(check.id, finding.index); }} />
 	)) ?? null;
-	// A comment on a figure (components/figure-comment.tsx): Ask goes to the
-	// side chat of the figure's segment, opened at the click, quoting where it
-	// was; Fix is a check of its own on the assistant's card, redone at once.
-	const figureSegment = figureTarget ? sideSegmentId(nativeMessages, figureTarget.messageId) : undefined;
-	const figureAskBlocked = sideThread.state?.answering && sideThread.state.segmentId === figureSegment ? ASK_WAIT_FOR_SIDE_ANSWER : null;
-	const askAboutFigure = async (comment: string, target: FigureCommentTarget): Promise<boolean> => {
-		const opened = await openSideThread({ anchor: { kind: "element", element: target.marker }, passage: { text: target.location, sourceMessageId: target.messageId } });
-		if (!opened) return false;
-		void sideThread.ask(comment);
+	// A comment on a figure (components/figure-comment.tsx): Ask opens a new
+	// fork under the figure's segment, quoting where it was; Fix is a check
+	// of its own on the assistant's card, redone at once.
+	const askAboutFigure = (comment: string, target: FigureCommentTarget): boolean => {
+		const segmentId = sideSegmentId(nativeMessages, target.messageId);
+		if (!segmentId) return false;
+		void forks.ask({ segmentId, passage: { text: target.location, sourceMessageId: target.messageId } }, comment);
 		return true;
 	};
 	const fixFigure = async (comment: string, target: FigureCommentTarget): Promise<boolean> => {
@@ -1923,7 +1922,7 @@ export function Chat({
 	const [outlineOpen, setOutlineOpen] = useState(false);
 	const toggleOutline = useCallback(() => setOutlineOpen((open) => !open), []);
 	useEffect(() => { setOutlineOpen(false); }, [chatId]);
-	const outline = useMemo(() => outlineOpen ? sessionOutline(messages, sideThread.threads) : null, [outlineOpen, messages, sideThread.threads]);
+	const outline = useMemo(() => outlineOpen ? sessionOutline(messages, forks.threads) : null, [outlineOpen, messages, forks.threads]);
 	const jumpToOutline = useCallback((target: OutlineTarget): HTMLElement | null => {
 		const context = scrollContextRef.current;
 		const scroller = context?.scrollRef.current;
@@ -1931,11 +1930,15 @@ export function Chat({
 		if (found && narrowSession) setOutlineOpen(false);
 		return found;
 	}, [narrowSession, revealTranscript]);
+	// An outline fork: to its segment, then its fold, expanded.
 	const openOutlineSide = useCallback((entry: OutlineSideEntry) => {
 		jumpToOutline(entry.target);
-		const button = scrollContextRef.current?.scrollRef.current?.querySelector<HTMLElement>(`[data-testid="side-conversation-button"][data-side-segment-id="${entry.segmentId.replace(/["\\]/g, "\\$&")}"]`);
-		void openSideThread({ sourceMessageId: entry.segmentId, anchor: button ? { kind: "element", element: button } : { kind: "composer" } });
-	}, [jumpToOutline, openSideThread]);
+		if (forks.threads.find((thread) => thread.id === entry.threadId)?.open === false) forks.setOpen(entry.threadId, true);
+		requestAnimationFrame(() => requestAnimationFrame(() => {
+			scrollContextRef.current?.scrollRef.current?.querySelector<HTMLElement>(`[data-fork-id="${entry.threadId.replace(/["\\]/g, "\\$&")}"]`)
+				?.scrollIntoView({ block: "center" });
+		}));
+	}, [jumpToOutline, forks.threads, forks.setOpen]);
 	/* THE PLAN APPROVAL CARD (owner, 2026-12-02): the presented plan waits
 	 * for his go-ahead — the card takes the composer's slot until he sends
 	 * anything. Node comments live here (memory only) until a send is
@@ -3131,25 +3134,6 @@ ${draft}` : item.text);
 					}}
 				/>
 				</Conversation>
-				{sideThread.state?.mode === "panel" && !narrowSession && (
-					<SideThreadPanel>
-						<SideThreadBody
-							key={sideThread.state.threadId}
-							state={sideThread.state}
-							chatId={chatId}
-							draft={sideThread.draftFor(sideThread.state.threadId)}
-							readDraft={sideThread.draftFor.bind(null, sideThread.state.threadId)}
-							dictation={sideDictationFor(sideThread.state.threadId)}
-							onDraftChange={sideThread.saveDraft.bind(null, sideThread.state.threadId)}
-							onAsk={(text, retry) => sideThread.ask(text, retry, sideThread.state!.threadId)}
-							onStop={sideThread.stop}
-							onExpand={sideThread.expand}
-							onFloat={sideThread.float}
-							onClose={closeSideThread}
-						/>
-					</SideThreadPanel>
-				)}
-
 				{outline && (
 					<SessionOutlineDrawer
 						outline={outline}
@@ -3161,26 +3145,8 @@ ${draft}` : item.text);
 					/>
 				)}
 
-				{(sideThread.state?.mode === "popover" || (sideThread.state && narrowSession)) && (
-					<SideThreadPopover
-						state={sideThread.state}
-						dockable={!narrowSession}
-						chatId={chatId}
-						draft={sideThread.draftFor(sideThread.state.threadId)}
-						readDraft={sideThread.draftFor.bind(null, sideThread.state.threadId)}
-						dictation={sideDictationFor(sideThread.state.threadId)}
-						onDraftChange={sideThread.saveDraft.bind(null, sideThread.state.threadId)}
-						composer={() => composerInputRef.current}
-						onAsk={(text, retry) => sideThread.ask(text, retry, sideThread.state!.threadId)}
-						onStop={sideThread.stop}
-						onExpand={sideThread.expand}
-						onFloat={sideThread.float}
-						onClose={closeSideThread}
-					/>
-				)}
-
-				{/* The figure window floats over the session like the side
-				    thread's window; the full-screen focuses below cover it. */}
+				{/* The figure window floats over the session; the full-screen
+				    focuses below cover it. */}
 				<FigureWindow api={figureWindow} areaRef={sessionFindScopeRef} />
 
 				{/* The session-scoped focuses (chrome-melt wave, 2026-09-19): mounted
@@ -3210,8 +3176,8 @@ ${draft}` : item.text);
 					/>
 				)}
 				<SelectionToolbar viewport={transcriptElement} actions={selectionActions} />
-				{askTarget && <AskTeacherPopover target={askTarget} blocked={askPopoverBlocked} onSend={sendSelectionQuestion} onClose={closeAsk} />}
-				{figureTarget && <FigureCommentPopover key={`${figureTarget.messageId}:${figureTarget.location}`} target={figureTarget} askBlocked={figureAskBlocked}
+				{askTarget && <AskTeacherPopover target={askTarget} onSend={sendSelectionQuestion} onClose={closeAsk} />}
+				{figureTarget && <FigureCommentPopover key={`${figureTarget.messageId}:${figureTarget.location}`} target={figureTarget}
 					onAsk={askAboutFigure} onFix={fixFigure} onClose={closeFigure} />}
 				{citationEdit && (
 					<CitationCommentPopover
@@ -3302,7 +3268,7 @@ ${draft}` : item.text);
  *  then the session overlays (mermaid paints above plan — later in DOM),
  *  then setup (self-closing — the gate only must not fire), then the
  *  2026-10-02 abort chain proper (question before turn). */
-export type EscAbortTarget = "side-thread" | "mermaid" | "plan" | "setup" | "question" | "problem" | "turn" | null;
+export type EscAbortTarget = "mermaid" | "plan" | "setup" | "question" | "problem" | "turn" | null;
 	/**
  * Does the opening topic still owe its first send? The topic is the
  * server's ?prompt= or the sessionStorage stash. The gate is "no real
@@ -3321,9 +3287,6 @@ export function initialPromptOwed(messages: readonly { role: string }[], prompt:
 
 export function escAbortTarget(s: {
 	abortAsk: boolean;
-	/** An open side thread (#16, F11): Esc closes (and commits) it before
-	 *  anything else on the ladder. */
-	sideThread?: boolean;
 	mermaidFocus: boolean;
 	planOpen: boolean;
 	setupOpen: boolean;
@@ -3337,7 +3300,6 @@ export function escAbortTarget(s: {
 	busy: boolean;
 }): EscAbortTarget {
 	if (s.abortAsk) return null; // the popup's own Esc — claimed by the dialog
-	if (s.sideThread) return "side-thread";
 	if (s.mermaidFocus) return "mermaid";
 	if (s.planOpen) return "plan";
 	if (s.setupOpen) return "setup";

@@ -47,8 +47,6 @@ const en = {
 	/** Followed by the error itself. */
 	somethingWentWrong: "Something went wrong: ",
 	retry: "Retry",
-	openSideConversation: "Open side conversation",
-	askSideQuestion: "Ask a side question",
 	contextCompacted: "Context compacted",
 	historyCompacted: "History compacted",
 	memory: "Memory",
@@ -158,8 +156,6 @@ const zh: SessionStrings = {
 	compactingContextShimmer: "正在压缩上下文…",
 	somethingWentWrong: "出错了：",
 	retry: "重试",
-	openSideConversation: "打开侧边对话",
-	askSideQuestion: "侧边提问",
 	contextCompacted: "上下文已压缩",
 	historyCompacted: "历史已压缩",
 	memory: "记忆",

@@ -25,7 +25,7 @@ import {
 	type SubagentArtifactData,
 	type VisualResult,
 } from "@/src/core";
-import { clampDragged, type SideThreadViewport } from "./side-thread-float";
+import { clampDragged, type FloatViewport } from "./float-viewport";
 import { figureStrings } from "./i18n/figures";
 import type { AppLanguage } from "@/src/core";
 
@@ -286,14 +286,14 @@ const EDGE = 8;
 const INSET = 12;
 
 /** Keep the frame inside the viewport: the viewport wins over the minimum size. */
-export function fitFigureWindowFrame(frame: FigureWindowFrame, viewport: SideThreadViewport): FigureWindowFrame {
+export function fitFigureWindowFrame(frame: FigureWindowFrame, viewport: FloatViewport): FigureWindowFrame {
 	const width = Math.max(0, Math.min(viewport.width - 2 * EDGE, Math.max(FIGURE_WINDOW_MIN_WIDTH, frame.width)));
 	const height = Math.max(0, Math.min(viewport.height - 2 * EDGE, Math.max(FIGURE_WINDOW_MIN_HEIGHT, frame.height)));
 	return { ...clampDragged(frame, { width, height }, viewport), width, height };
 }
 
 /** The first frame: the top right of the session area. */
-export function defaultFigureWindowFrame(area: { top: number; right: number }, viewport: SideThreadViewport): FigureWindowFrame {
+export function defaultFigureWindowFrame(area: { top: number; right: number }, viewport: FloatViewport): FigureWindowFrame {
 	return fitFigureWindowFrame({
 		x: area.right - FIGURE_WINDOW_WIDTH - INSET,
 		y: area.top + INSET,
@@ -303,7 +303,7 @@ export function defaultFigureWindowFrame(area: { top: number; right: number }, v
 }
 
 /** Each handle keeps its opposite edge fixed, down to the minimum size. */
-export function resizeFigureWindow(frame: FigureWindowFrame, edge: FigureWindowResizeEdge, travel: { x: number; y: number }, viewport: SideThreadViewport): FigureWindowFrame {
+export function resizeFigureWindow(frame: FigureWindowFrame, edge: FigureWindowResizeEdge, travel: { x: number; y: number }, viewport: FloatViewport): FigureWindowFrame {
 	const start = fitFigureWindowFrame(frame, viewport);
 	const minWidth = Math.min(FIGURE_WINDOW_MIN_WIDTH, Math.max(0, viewport.width - 2 * EDGE));
 	const minHeight = Math.min(FIGURE_WINDOW_MIN_HEIGHT, Math.max(0, viewport.height - 2 * EDGE));

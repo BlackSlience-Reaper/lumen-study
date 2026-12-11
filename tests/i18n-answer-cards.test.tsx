@@ -17,9 +17,8 @@ import { AnsweredCard } from "../components/answered-card.tsx";
 import { QuestionDock, QuestionDockBar, questionCardLabel } from "../components/question-dock.tsx";
 import { QuestionSetHeldView } from "../components/question-set-nav.tsx";
 import { TodoPanel } from "../components/todo-panel.tsx";
-import { sideThreadPlaceholder } from "../components/side-thread.tsx";
 import { ASK_BOX_PLACEHOLDER } from "../components/question-ask-box.tsx";
-import { ASK_BROKEN_QUESTION_FIRST, ASK_WAIT_FOR_SIDE_ANSWER, ASK_WAIT_FOR_TEACHER } from "../components/ask-teacher-popover.tsx";
+import { ASK_BROKEN_QUESTION_FIRST, ASK_WAIT_FOR_TEACHER } from "../components/ask-teacher-popover.tsx";
 import { CHALLENGE_HINT_UNAVAILABLE, CHECK_UNAVAILABLE } from "../components/use-answer-assist.ts";
 import { ANSWER_TOO_LONG, HINT_REQUEST_TOO_LONG, HINT_UNAVAILABLE } from "../components/use-question-assist.ts";
 import { askReasonText, questionDockStrings } from "../components/i18n/question-dock.ts";
@@ -105,10 +104,12 @@ describe("the task list and the side question in Chinese", () => {
 		assert.match(html, /已完成 2 项任务/);
 		assert.match(html, /aria-label="展开任务列表"/);
 	});
-	it("the placeholder helper takes a locale and stays English without one", () => {
-		const state = { messages: [], pendingPassage: null } as unknown as Parameters<typeof sideThreadPlaceholder>[0];
-		assert.equal(sideThreadPlaceholder(state, "zh"), "提一个侧边追问…");
-		assert.equal(sideThreadPlaceholder(state), "Ask a side question…");
+	it("a fork's button, label and reply count", () => {
+		const zhStrings = sideThreadStrings("zh");
+		assert.equal(zhStrings.fork, "分叉提问");
+		assert.equal(`${zhStrings.forkLabel}为什么？`, "分叉：为什么？");
+		assert.equal(zhStrings.forkReplies(2), "2 条回复");
+		assert.equal(sideThreadStrings("en").forkReplies(1), "1 reply");
 	});
 });
 
@@ -123,7 +124,6 @@ describe("the English strings are the sentences other modules compare against", 
 		assert.equal(dock.askBox.placeholder, ASK_BOX_PLACEHOLDER);
 		assert.equal(dock.askReasons.brokenQuestionFirst, ASK_BROKEN_QUESTION_FIRST);
 		assert.equal(dock.askReasons.waitForTeacher, ASK_WAIT_FOR_TEACHER);
-		assert.equal(sideThreadStrings("en").waitForSideAnswer, ASK_WAIT_FOR_SIDE_ANSWER);
 	});
 	it("an ask reason shows in Chinese; unknown text as it is", () => {
 		assert.equal(askReasonText(ASK_WAIT_FOR_TEACHER, questionDockStrings("zh")), "请等导师说完");
