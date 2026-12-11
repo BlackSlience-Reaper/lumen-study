@@ -4,11 +4,12 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
 import { createPortal } from "react-dom";
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import { useOptionalInteractionLayers } from "@/components/interaction-layers";
-import { sideThreadViewport } from "@/components/side-thread";
+import { floatViewport } from "@/components/float-viewport";
 import { VisualWindowBody } from "@/components/artifacts/visual-card";
 import { DemoWindowBody } from "@/components/artifacts/demo-card";
 import { ImageWindowBody } from "@/components/artifacts/image-card";
 import { DiagramWindowBody } from "@/components/md-blocks";
+import { DrawingWindowBody } from "@/components/artifacts/drawing-window";
 import {
 	FIGURE_WINDOW_BUTTON,
 	FIGURE_WINDOW_ICONS,
@@ -38,8 +39,11 @@ import { useFigureStrings } from "@/components/i18n/figures";
  * is remembered on this device. ‹ › step through the lesson's items in
  * transcript order; × (or Esc inside it) closes it.
  *
- * Rendered as session content, like the side thread's floating window: the
- * session's full-screen views and app dialogs cover it without closing it.
+ * A figure or demo still being made shows as its 「正在画」 drawing until
+ * the result replaces it (artifacts/drawing-window.tsx).
+ *
+ * Rendered as session content: the session's full-screen views and app
+ * dialogs cover it without closing it.
  */
 
 const RESIZE_HANDLES: { edge: FigureWindowResizeEdge; className: string }[] = [
@@ -81,13 +85,13 @@ function FigureWindowShell({ api, item, areaRef }: { api: FigureWindowApi; item:
 	// The first frame, before paint: the remembered one, else the top right
 	// of the session area. A window resize keeps it on screen.
 	useIsoLayoutEffect(() => {
-		const viewport = sideThreadViewport();
+		const viewport = floatViewport();
 		const stored = readFrame();
 		const area = areaRef.current?.getBoundingClientRect();
 		setFrame(stored
 			? fitFigureWindowFrame(stored, viewport)
 			: defaultFigureWindowFrame({ top: area?.top ?? 60, right: area?.right ?? viewport.width }, viewport));
-		const refit = () => setFrame((current) => (current ? fitFigureWindowFrame(current, sideThreadViewport()) : current));
+		const refit = () => setFrame((current) => (current ? fitFigureWindowFrame(current, floatViewport()) : current));
 		window.addEventListener("resize", refit);
 		return () => window.removeEventListener("resize", refit);
 	}, [areaRef]);
@@ -129,14 +133,14 @@ function FigureWindowShell({ api, item, areaRef }: { api: FigureWindowApi; item:
 		if (event.button !== 0 || !start || (event.target as Element).closest("button, a, input, textarea, select")) return;
 		event.preventDefault();
 		const dx = event.clientX - start.x, dy = event.clientY - start.y;
-		track(event, (move) => setFrame(fitFigureWindowFrame({ ...start, x: move.clientX - dx, y: move.clientY - dy }, sideThreadViewport())));
+		track(event, (move) => setFrame(fitFigureWindowFrame({ ...start, x: move.clientX - dx, y: move.clientY - dy }, floatViewport())));
 	};
 	const startResize = (event: React.PointerEvent<HTMLElement>, edge: FigureWindowResizeEdge) => {
 		const start = frameRef.current;
 		if (event.button !== 0 || !start) return;
 		event.preventDefault();
 		const origin = { x: event.clientX, y: event.clientY };
-		track(event, (move) => setFrame(resizeFigureWindow(start, edge, { x: move.clientX - origin.x, y: move.clientY - origin.y }, sideThreadViewport())));
+		track(event, (move) => setFrame(resizeFigureWindow(start, edge, { x: move.clientX - origin.x, y: move.clientY - origin.y }, floatViewport())));
 	};
 
 	const index = api.items.findIndex((other) => other.key === item.key);
@@ -160,7 +164,7 @@ function FigureWindowShell({ api, item, areaRef }: { api: FigureWindowApi; item:
 		(direction < 0 ? nextRef : previousRef).current?.focus();
 	}, [item.key]);
 	const Icon = FIGURE_WINDOW_ICONS[item.kind];
-	const tag = (t.tags ?? FIGURE_WINDOW_TAGS)[item.kind];
+	const tag = item.kind === "drawing" && item.error !== undefined ? t.drawingFailedTag : (t.tags ?? FIGURE_WINDOW_TAGS)[item.kind];
 
 	// The title bar belongs to the window, not to the item: stepping to
 	// another item keeps it (and the focused ‹ › button) in place. Each
@@ -239,5 +243,6 @@ function FigureWindowBody({ item, stage, layout }: FigureWindowBodyProps<FigureW
 		case "demo": return <DemoWindowBody item={item} stage={stage} layout={layout} />;
 		case "image": return <ImageWindowBody item={item} stage={stage} layout={layout} />;
 		case "diagram": return <DiagramWindowBody item={item} stage={stage} layout={layout} />;
+		case "drawing": return <DrawingWindowBody item={item} stage={stage} layout={layout} />;
 	}
 }

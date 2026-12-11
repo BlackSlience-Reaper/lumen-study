@@ -19,6 +19,7 @@ import { createPluginHost } from "./plugin-host.ts";
 import { createPluginTransport } from "./plugin-transport.ts";
 import { createPluginDocumentConverter } from "./plugin-documents.ts";
 import type { AgentBuildOptions } from "../agent/teacher-agent.ts";
+import type { PluginAgentKind } from "../core/plugins.ts";
 import { graphStoreFor, stores } from "./stores.ts";
 import { currentProjectId, resolveProjectId } from "./projects.ts";
 import { isTurnRunning } from "./turn-liveness.ts";
@@ -138,6 +139,12 @@ export async function getPluginHost(): Promise<Host> {
 /** Await startup once; actual factories run synchronously during per-turn Agent construction. */
 export async function getPluginAgentContributions(): Promise<NonNullable<AgentBuildOptions["pluginContributions"]>> {
 	return (await getPluginHost()).agentContributions;
+}
+/** The instructions enabled plugins give an agent that takes no tools (the
+ *  side-question helper), read now: none while startup is still running or
+ *  after it failed, so a plugin problem never blocks the answer. */
+export function pluginInstructionsNow(agent: PluginAgentKind): string[] {
+	try { return runtime().host.agentInstructions(agent); } catch { return []; }
 }
 /** Await startup before reading canonical truth; the returned resolver itself is synchronous. */
 export async function getPluginQuestionTypeResolver(): Promise<Host["resolveQuestionType"]> {

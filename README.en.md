@@ -4,99 +4,144 @@
 
 <h1 align="center">Lumen Study</h1>
 
-<p align="center"><strong>An agent harness for learning: it finds out what you already understand, then teaches from there to your goal, one step at a time.</strong></p>
+<p align="center">
+  <strong>Find out what you already understand, then learn step by step from there.</strong>
+</p>
 
 <p align="center">
-  <a href="https://github.com/BlackSlience-Reaper/lumen-study/releases">Download</a> ·
+  <a href="https://github.com/Harukili0321/lumen-study/releases">Download</a> ·
   <a href="#how-it-works">How it works</a> ·
+  <a href="#knowledge-graph">Knowledge graph</a> ·
+  <a href="#exam-prep">Exam prep</a> ·
   <a href="docs/README.md">Documentation</a> ·
-  <a href="https://github.com/BlackSlience-Reaper/lumen-study/issues">Issues</a> ·
+  <a href="https://github.com/Harukili0321/lumen-study/issues">Issues</a> ·
   <a href="README.md">中文</a>
 </p>
 
-Lumen Study is a desktop app. You tell it what you want to understand, and AI agents plan and teach a lesson from your current understanding to that goal, one reasoning step at a time. Instead of just handing you an explanation, it uses your answers and the thinking you write down to decide what you need next.
+Lumen Study is a desktop AI tutor for learning hard things. Tell it what you want to understand, and it diagnoses where your current understanding ends before teaching forward one reasoning step at a time—adapting to your answers and written thinking instead of handing you a static explanation.
 
-Teaching builds understanding. Practice makes it usable. A persistent knowledge graph carries it into every later session. Models run on your own keys, subscriptions or local command-line tools, and your data stays on your machine.
+Teaching builds understanding, practice makes it usable, and a persistent knowledge graph carries what you learn into every future session. As exams approach, a mistakes book, mastery-coloured graph, and timed mock quizzes highlight exactly what still needs work. Bring your own API keys, subscriptions, or local CLIs; your data stays on your machine.
 
-![Lumen Study teaching session](docs/assets/teaching-session.png)
+![Lumen Study teaching session: a prediction question on eigenvectors, with confidence and written thinking before submitting](docs/assets/teaching-session.png)
+
+<sub>Screenshots show the Chinese interface; Lumen Study supports both Chinese and English out of the box.</sub>
 
 ## How it works
 
-1. **Measure.** Before teaching, the agent finds where your understanding ends on each part the lesson depends on. Your answers, confidence and thinking show it where to start.
-2. **Plan.** It works out a dependency map from that starting point to your goal. You can see the plan, and it changes when your understanding turns out different from what was expected.
-3. **Teach.** Each step builds on something you already understand. You predict, read an explanation, then check that you really have it. Confusions are repaired before anything is built on them. The aim is for the goal to feel obviously true, not merely familiar.
-4. **Practice.** Separate practice sessions pose varied problems that need the right knowledge to come to mind without being named first. Problems and hints adapt to your reasoning.
+1. **Measure** — Before teaching, the agent probes the prerequisites for the topic using your answers, confidence, and written reasoning to find the right starting point.
+2. **Plan** — It maps a visible dependency path from your starting point to your goal, adapting the plan whenever your understanding turns out different from expected.
+3. **Teach** — Every step builds on what you already grasp: predict first, read the explanation, then check understanding. Confusions are repaired on the spot until the conclusion feels obvious, not merely familiar.
+4. **Practice** — Dedicated practice sessions serve varied problems without telling you which idea to apply, adjusting questions and hints to your reasoning.
 
-**Think out loud.** The thinking fields let you write your reasoning, doubts and reactions in your own words. That is how the agent sees how you think, not just whether an answer was right. You can type or dictate.
+### Built for active thinking
 
-**Bring your files.** In the desktop app, attach PDFs, photos or any other file with the paperclip, or drag them in. The file stays where it is: the message carries its path, and the agent reads it from there.
+- **Think out loud**: Pick an answer, set the confidence slider, and write your reasoning or doubts in your own words (by typing or voice dictation). The agent reads how you think and automatically flags high-confidence mistakes.
+- **Bring your own files**: Attach PDFs, photos, or other local files via the paperclip or drag-and-drop. The agent reads them directly from disk, and can even crop figures straight out of your PDF slides to annotate with arrows and labels.
+- **Uninterrupted visual workspace**: Background research, diagrams, annotated images, and interactive demos open in floating windows so the lesson stays in view. A session index jumps straight to plan steps, mistakes, and side questions.
 
-The agent can also research in the background, draw visual explanations, show your own images in the lesson and mark them up with arrows and labels (including figures cropped straight out of your PDFs), and build interactive demonstrations.
+## Knowledge graph
 
-## Knowledge that carries forward
+What you learn accumulates as propositions and reasoning chains—concrete claims linked to the premises behind them and back to the original sessions. You can also import personal notes, Word documents, PowerPoint slides, and scanned PDFs (processed via vision models).
 
-What you are taught accumulates as propositions and reasoning chains: individual claims and the premises that lead to them. The graph shows this structure, with links back to the sessions it came from. You can also import your own notes.
+Future teaching sessions read the graph instead of starting from scratch, and practice sessions pull directly from it. Nodes are coloured automatically by mastery, can be filtered by status, and open straight into practice, questions, or flashcards:
 
-Later teaching sessions read the graph instead of starting from scratch, and practice sessions draw their material from it. It stores ideas and how they connect, not ratings of your ability.
+| Mastery status | Based on |
+| --- | --- |
+| **Needs attention** | Latest answer was wrong or "I don't know" |
+| **Shaky** | Open mistake, or answered right only after hints |
+| **Not practiced** | Added to the graph, not yet tested |
+| **Getting there** | Answered right, still consolidating |
+| **Mastered** | Last two answers correct |
 
-![Lumen Study knowledge graph](docs/assets/knowledge-graph.png)
+![Lumen Study knowledge graph coloured by mastery, with the exam overview at the top right](docs/assets/knowledge-graph.png)
 
-## What Lumen Study offers
+## Exam prep
 
-- **Ask mode.** When you do not want a full lesson, send text, images or a PDF and just ask.
-- **Question sets.** Answer a group of questions together; they are checked when you submit and fold into one expandable card. Hints are available while you answer.
-- **Projects.** Sessions are grouped into projects, each with its own knowledge graph. Sessions can be moved between projects and archived.
-- **Personal memory.** The agent remembers your background and goals. Settings → Memory shows what it holds and lets you change it with a plain instruction.
-- **Many ways to connect models.** Provider API keys, ChatGPT / GitHub Copilot / Grok subscription sign-in, a locally installed [Claude Code](docs/claude-code.md) or [Antigravity](docs/antigravity.md) CLI, one-click key import from OpenCode, or any [OpenAI-compatible endpoint](docs/custom-providers.md), including a local model. The model picker groups models by vendor.
-- **Visible usage and cost.** Subscription usage meters, and a session cost estimate at API prices, cache included.
-- **Chinese and English interface.** Settings and some other surfaces are available in both and follow the system language by default; the rest of the interface is still English.
-- **Desktop behaviour.** When the app is in the background, a finished turn flashes the taskbar button and sends a system notification. Updates install from inside the app.
+Set an exam date and goal on any project to surface an **exam overview** right on the home graph: days remaining, open mistakes and blind spots, weak nodes, and where you left off—each one click away.
 
-## Download and get started
+### Mistakes book & blind spots
 
-**[Download from GitHub Releases](https://github.com/BlackSlience-Reaper/lumen-study/releases)**
+Every project keeps its own mistakes book, automatically collecting questions you missed, skipped with "I don't know", or solved only after hints. **High-confidence mistakes** are tagged as blind spots and pinned to the top so you fix the misconceptions most likely to cost marks first. From any item, jump back to its session, practise a variant, generate flashcards, or mark it conquered.
 
-- **Windows (x64):** run the installer; you can choose the install folder. The installer is not code-signed yet, so Windows may show an "unknown publisher" or SmartScreen warning.
-- **macOS / Linux:** no installers are published at the moment. You can [build from source](docs/desktop-release.md).
+![Lumen Study mistakes book with blind spots pinned to the top](docs/assets/mistakes.png)
 
-After installing, choose your models, then start a session by saying what you want to understand. Dictation and web search use their own service keys; web search takes a Tavily, Brave, Exa, Firecrawl or Ollama key under Settings → Providers → Search.
+### Timed mock quizzes
 
-See [Getting started](docs/getting-started.md) for model setup, dictation, files and notes imports, and [context, caching, and costs](docs/compaction-accounting.md) for the session meters.
+Launch a mock quiz from any session with 5–10 questions and an optional countdown timer. Work straight through like a real exam—flag uncertain questions along the way and get everything graded together when you hand in. The result card breaks down your score, time spent, confident mistakes, flagged items, and weak ideas, with one-click practice on what you missed.
 
-## Your keys, your data
+![Lumen Study mock quiz result: 4 of 5 right in 12:38, with the confident mistake and the flagged question called out](docs/assets/mock-quiz.png)
 
-- **Your keys and models.** Lumen Study has no subscription and adds no markup. What you pay depends on your provider, CLI configuration, subscription or local setup. Costs shown in the app are estimates at known API prices.
-- **Local storage.** Chats, the graph, settings and API keys live on your machine. Learning records are plain files you can open.
-- **External services.** Models run through the providers you configure, and requests carry the context the task needs. Web search and dictation also contact external services. Local storage does not mean offline processing.
-- **Inspectable behaviour.** System prompts are visible and editable. The app is open source under AGPL-3.0.
-- **Lumen Hub (optional).** The desktop app can sign in to a Lumen Hub account, currently in closed beta. Every local feature works without signing in.
+### Exam cram & targeted flashcards
+
+- **Exam cram**: Switch session pace between **Deep** and **Exam cram** anytime. Cram mode jumps straight to the exam framework—key concepts, core formulas, question patterns, and common traps—then drills you with high-frequency problems.
+- **Pre-exam flashcard review**: The flashcards plugin pulls shaky, recently missed, and soon-to-fade cards before your exam date into a focused review run, either as pure practice or counted toward your schedule.
+
+## Features at a glance
+
+### Learning & organization
+
+- **Ask mode**: Send text, images, or a PDF for quick questions whenever you don't need a full lesson.
+- **Question sets**: Answer a group of questions together, get hints along the way, and collapse graded results into a single expandable card.
+- **Projects**: Organize sessions into projects, each with its own knowledge graph, mistakes book, and exam date; move and archive sessions freely.
+- **Personal memory**: Keeps track of your background and goals—inspect it under `Settings → Memory` or update it with a plain instruction.
+
+### Models & plugins
+
+- **Flexible model connections**: Provider API keys, ChatGPT / GitHub Copilot / Grok subscription sign-in, local [Claude Code](docs/claude-code.md) and [Antigravity](docs/antigravity.md) CLIs, one-click key import from OpenCode, or any [OpenAI-compatible endpoint](docs/custom-providers.md) (including local models). The model picker groups models by vendor.
+- **Built-in plugins**: Flashcards (FSRS-6 scheduling from your graph and mistakes), coding questions (tested with your local toolchain), drawing pad (work directly over reference figures), and rich code blocks (SMILES structures, ABC notation, TikZ diagrams)—enable what you need in Settings.
+- **Usage & cost meters**: Expandable subscription usage bars and API session cost estimates (caching included).
+
+### Desktop experience
+
+- **Bilingual UI**: Full Chinese and English interface following your system language, with instant switching.
+- **Native notifications & updates**: Background completions flash the taskbar and send a system notification, with in-app updates built in.
+
+## Download & get started
+
+**[Download the latest release from GitHub Releases](https://github.com/Harukili0321/lumen-study/releases)**
+
+- **Windows (x64)**: Run the installer and pick your install folder (if Windows SmartScreen prompts on first launch, choose *More info → Run anyway*).
+- **macOS / Linux**: [Build from source](docs/desktop-release.md).
+
+After installing, select your models and type what you want to understand to begin. Dictation and web search use their own service keys (configure Tavily, Brave, Exa, Firecrawl, or Ollama under `Settings → Providers → Search`).
+
+See [Getting started](docs/getting-started.md) for model setup, files, and imports, and [Context, caching, and costs](docs/compaction-accounting.md) for session accounting details.
+
+## Local-first & BYOK
+
+- **Bring your own keys, zero markup**: Use your own API keys, subscriptions, local CLIs, or local models—Lumen Study is free with no subscription fees.
+- **Local storage**: Chats, knowledge graphs, mistakes books, and keys live on your machine; learning records are plain files you can open anytime.
+- **Open & inspectable**: System prompts are visible and editable, and the entire app is open source under AGPL-3.0.
+- **No account required**: Every local feature works out of the box; Lumen Hub sign-in is optional (currently in closed beta).
 
 ## Development
 
-Node 26 is required.
+Requires Node 26:
 
 ```bash
 npm ci
 npm run plugins:setup
 npm run dev        # http://localhost:3000
-npm test           # full suite on fixtures and fake providers; no keys needed
+npm test           # full test suite using fixtures, no API keys needed
 ```
 
-- [Documentation index](docs/README.md): all guides.
-- [Development](docs/development.md): setup, configuration and checks.
-- [Architecture](docs/architecture.md): the runtime and code boundaries.
-- [Desktop builds and releases](docs/desktop-release.md).
-- [Keyboard shortcuts](docs/keyboard.md) and [themes and interface style](docs/themes.md).
-- Plugins: start with the [authoring guide](docs/plugin-authoring.md). [`examples/plugins/`](examples/plugins/) has small runnable templates, and [`plugins/`](plugins/) holds the source of the built-in feature plugins.
+Documentation:
 
-## Contributing and feedback
+- [Documentation index](docs/README.md) — all user and developer guides
+- [Development](docs/development.md) — setup, configuration, and checks
+- [Architecture](docs/architecture.md) — runtime flows and code boundaries
+- [Desktop builds and releases](docs/desktop-release.md) — packaging and release flow
+- [Keyboard shortcuts](docs/keyboard.md) · [Themes and interface style](docs/themes.md)
+- **Plugins**: Start with the [authoring guide](docs/plugin-authoring.md), check runnable templates in [`examples/plugins/`](examples/plugins/), and browse built-in plugin sources in [`plugins/`](plugins/)
 
-- Bugs, feature ideas and questions: [GitHub Issues](https://github.com/BlackSlience-Reaper/lumen-study/issues).
-- Before contributing code or docs, read the [contributing guide](CONTRIBUTING.en.md).
-- Report security vulnerabilities privately as described in [SECURITY.md](SECURITY.md), not in public issues.
+## Contributing & feedback
 
-## License and origin
+- Bugs, feature ideas, and questions: [GitHub Issues](https://github.com/Harukili0321/lumen-study/issues)
+- Contributing code or docs: read the [contributing guide](CONTRIBUTING.en.md)
+- Security reports: see [SECURITY.md](SECURITY.md)
 
-Lumen Study is released under the [GNU AGPL-3.0](LICENSE).
+## License
 
-Lumen Study is a modified version of LearnHarness by Amos Blomqvist (`amosblomqvist/learnharness`), under the same license. Changes made since December 2026 are recorded in this repository's git history, and the complete source of every Lumen Study release is this repository at that release's tag.
+Lumen Study is open source under the [GNU AGPL-3.0](LICENSE) license.
+
+It is a modified version of [LearnHarness](https://github.com/amosblomqvist/learnharness) by Amos Blomqvist under the same license, maintained with ongoing modifications since December 2026 (see git history).

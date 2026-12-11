@@ -3,7 +3,6 @@ import React, { act } from "react";
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { Chat } from "../components/chat.tsx";
-import { ASK_WAIT_FOR_SIDE_ANSWER } from "../components/ask-teacher-popover.tsx";
 import { KeyboardShortcuts } from "../components/keyboard-shortcuts.tsx";
 import { useInteractionLayers, type InteractionLayersController } from "../components/interaction-layers.tsx";
 import type { LhMessage } from "../src/core/native-messages.ts";
@@ -142,8 +141,8 @@ it("the ask box is the dock's last row under a builtin question, even behind the
 	assert.equal(hint.disabled, true, "Hint waits until the card is open");
 	const event = await key(f, f.document.body as HTMLElement, "j", { code: "KeyJ", ctrlKey: true });
 	assert.equal(event.defaultPrevented, true);
-	assert.ok(f.document.activeElement === box(f), "Mod+J focuses the ask box, never the side helper");
-	assert.equal(q(f, "[data-testid='side-thread-popover']"), null);
+	assert.ok(f.document.activeElement === box(f), "Mod+J focuses the ask box, never a fork");
+	assert.equal(q(f, "[data-testid='fork-input']"), null);
 });
 
 it("Esc in the box is claimed (no dismiss dialog); Enter with text pauses the question as a question-aside", async () => {
@@ -490,7 +489,7 @@ it("no Hint toolbar on a prediction or on ask_user_question, even with the card 
 	}
 });
 
-it("Mod+J with nothing open focuses the composer and never opens the side helper", async () => {
+it("Mod+J with nothing open focuses the composer and never opens a fork", async () => {
 	const f = await mount(lessonOnly());
 	await settle();
 	assert.equal(box(f), null);
@@ -499,14 +498,14 @@ it("Mod+J with nothing open focuses the composer and never opens the side helper
 	const composer = q(f, "[data-testid='composer'] [data-file-path-input]");
 	assert.ok(composer);
 	assert.ok(f.document.activeElement === composer, "the composer has focus");
-	assert.equal(q(f, "[data-testid='side-thread-popover']"), null);
+	assert.equal(q(f, "[data-testid='fork-input']"), null);
 });
 
-/** A side answer that streams nothing yet and never ends: the side chat stays answering. */
+/** A side answer that streams nothing yet and never ends: the fork stays answering. */
 const answering = (url: string, body: unknown) => url === "/api/chats/one/side-chats" && body
 	? new Response(new ReadableStream({ start() {} }), { headers: { "content-type": "application/x-ndjson" } }) : undefined;
 
-it("selection Ask opens the passage's side chat with the quote and asks there; the open question and the main conversation are untouched", async () => {
+it("selection Ask opens a new fork under the passage's segment, quoting it; the open question and the main conversation are untouched", async () => {
 	const messages = teaching();
 	const f = await mount(messages, { respond: answering });
 	await type(box(f)!, "my box draft");
@@ -520,37 +519,34 @@ it("selection Ask opens the passage's side chat with the quote and asks there; t
 	await settle(); await settle();
 	const asked = bodyOf(f, "/api/chats/one/side-chats")!;
 	assert.ok(asked, "the question goes to the side chats");
+	assert.equal(asked.threadId, undefined, "a fork of its own: the server opens a new thread");
 	assert.equal(asked.text, "why this way?");
 	assert.deepEqual(asked.quotes, ["current"]);
 	const [cited] = collectCitations(String((asked.quoteCitations as string[])[0]));
 	assert.equal(cited?.citation.text, "current");
 	assert.equal(cited?.citation.messageId, "lesson");
-	assert.equal((asked.anchor as { messageId?: string }).messageId, sideSegmentId(messages, "lesson"), "the side chat of the passage's segment");
+	assert.equal((asked.anchor as { messageId?: string }).messageId, sideSegmentId(messages, "lesson"), "under the passage's segment");
 	assert.equal(f.posts.filter((post) => post.url === "/api/chat").length, 0, "the main conversation never sees it");
-	assert.equal(q(f, "[data-testid='ask-teacher-popover']"), null, "the side chat owns it from here: the popover closes");
-	assert.ok(q(f, "[data-testid='side-thread-popover']"), "the side chat opens");
+	assert.equal(q(f, "[data-testid='ask-teacher-popover']"), null, "the fork owns it from here: the popover closes");
 	assert.equal(box(f)!.textContent, "my box draft", "the question's box keeps its own words");
 });
 
-it("selection Ask waits while the same passage's side chat is still answering, and says why", async () => {
+it("a second selection Ask while the first fork still answers opens another fork, never waits", async () => {
 	const f = await mount(lessonOnly(), { respond: (url, body) => withKeys(url) ?? answering(url, body) });
 	await settle();
-	await f.select(selectWord(textNode(prose(), "Lesson prose"), "current"));
-	await click(toolbarButton(f, "Ask")!);
-	assert.equal(q(f, "[data-testid='comment-editor-blocked']"), null, "nothing answering yet: no reason shown");
-	await typeArea(q<HTMLTextAreaElement>(f, "[data-testid='ask-teacher-popover'] textarea")!, "why?");
-	await key(f, q<HTMLTextAreaElement>(f, "[data-testid='ask-teacher-popover'] textarea")!, "Enter");
-	await settle(); await settle();
-	assert.equal(f.posts.filter((post) => post.url === "/api/chats/one/side-chats").length, 1);
-	await f.select(selectWord(textNode(prose(), "Lesson prose"), "current"));
-	await click(toolbarButton(f, "Ask")!);
-	const area = q<HTMLTextAreaElement>(f, "[data-testid='ask-teacher-popover'] textarea")!;
-	await typeArea(area, "and this?");
-	assert.equal(q(f, "[data-testid='comment-editor-blocked']")?.textContent, ASK_WAIT_FOR_SIDE_ANSWER);
-	assert.ok(q(f, "[data-testid='comment-editor-save']")!.hasAttribute("disabled"));
-	await key(f, area, "Enter");
-	await settle();
-	assert.equal(f.posts.filter((post) => post.url === "/api/chats/one/side-chats").length, 1, "nothing more is sent");
+	for (const question of ["why?", "and this?"]) {
+		await f.select(selectWord(textNode(prose(), "Lesson prose"), "current"));
+		await click(toolbarButton(f, "Ask")!);
+		const area = q<HTMLTextAreaElement>(f, "[data-testid='ask-teacher-popover'] textarea")!;
+		await typeArea(area, question);
+		assert.equal(q(f, "[data-testid='comment-editor-blocked']"), null, "nothing to wait for");
+		await key(f, area, "Enter");
+		await settle(); await settle();
+	}
+	const asked = f.posts.filter((post) => post.url === "/api/chats/one/side-chats").map((post) => post.body as { text: string; threadId?: string; requestId: string });
+	assert.deepEqual(asked.map((body) => body.text), ["why?", "and this?"]);
+	assert.ok(asked.every((body) => body.threadId === undefined), "each a new fork");
+	assert.notEqual(asked[0]!.requestId, asked[1]!.requestId);
 });
 
 it("a malformed sibling in the batch: Ask teacher waits for the broken question to be retried or discarded", async () => {

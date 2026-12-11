@@ -68,8 +68,8 @@ export const artifactRenderers: Record<string, ComponentType<ArtifactPartProps>>
 	offer_practice: PracticeOfferCard,
 	// The shared tutor tools (agent/tools/tutor.ts): an offer of a new
 	// teaching session (a card with a Start session button), and the quiet
-	// one-line card for the lookups. `todo` renders above the composer
-	// (components/todo-panel.tsx), never here.
+	// one-line card for the lookups. `todo` renders at the session
+	// area's left edge (components/todo-panel.tsx), never here.
 	start_session: StartSessionCard,
 	list_chats: ToolCallCard,
 	read_chat: ToolCallCard,

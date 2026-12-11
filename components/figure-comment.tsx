@@ -120,10 +120,8 @@ export function FigureCommentArea({ language, source, children }: { language: st
  * The box at the click: the comment, then Ask (side chat) or Fix (change the
  * figure). Esc, Cancel or a click away closes it and discards what was typed.
  */
-export function FigureCommentPopover({ target, askBlocked, onAsk, onFix, onClose }: {
+export function FigureCommentPopover({ target, onAsk, onFix, onClose }: {
 	target: FigureCommentTarget;
-	/** Why Ask is off right now (its side chat is mid-answer), or null. */
-	askBlocked: string | null;
 	/** Each resolves true when it took the comment (the box closes). */
 	onAsk: (comment: string, target: FigureCommentTarget) => Promise<boolean> | boolean;
 	onFix: (comment: string, target: FigureCommentTarget) => Promise<boolean> | boolean;
@@ -186,11 +184,10 @@ export function FigureCommentPopover({ target, askBlocked, onAsk, onFix, onClose
 						onCloseRef.current();
 					}}
 				/>
-				{failed ? <p role="status" className="text-xs text-destructive">{failed}</p>
-					: askBlocked ? <p role="status" className="text-xs text-muted-foreground">{askBlocked}</p> : null}
+				{failed && <p role="status" className="text-xs text-destructive">{failed}</p>}
 				<div className="flex justify-end gap-2">
 					<Button type="button" size="xs" variant="outline" onPointerDown={(event) => event.preventDefault()} onClick={() => onCloseRef.current()}>{t.cancel}</Button>
-					<Button type="button" size="xs" variant="outline" data-testid="figure-comment-ask" disabled={busy || empty || askBlocked !== null}
+					<Button type="button" size="xs" variant="outline" data-testid="figure-comment-ask" disabled={busy || empty}
 						onPointerDown={(event) => event.preventDefault()} onClick={() => { void run(onAsk); }}>{t.ask}</Button>
 					<Button type="button" size="xs" data-testid="figure-comment-fix" disabled={busy || empty}
 						onPointerDown={(event) => event.preventDefault()} onClick={() => { void run(onFix); }}>{t.fix}</Button>

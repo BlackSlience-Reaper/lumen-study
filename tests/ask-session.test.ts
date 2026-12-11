@@ -35,7 +35,7 @@ after(() => fs.rmSync(TMP_DATA, { recursive: true, force: true }));
 
 describe("the ask registry", () => {
 	it("bare: the question tool and the learner-filesystem set — no quizzing, plan or practice tools", () => {
-		assert.deepEqual(Object.keys(askTools({ chatId: "chat_x" })).sort(), ["ask_user_question", "find", "grep", "ls", "read"]);
+		assert.deepEqual(Object.keys(askTools({ chatId: "chat_x" })).sort(), ["ask_user_question", "find", "grep", "ls", "pause", "read"]);
 	});
 
 	it("the job tools and the map readers compose in when their roots are passed", () => {
@@ -44,7 +44,7 @@ describe("the ask registry", () => {
 		const graph = { chatStore: null as never, graphStore: null as never };
 		assert.deepEqual(
 			Object.keys(askTools({ chatId: id, jobs, graph })).sort(),
-			["ask_user_question", "demo", "find", "grep", "list_propositions", "list_sessions", "ls", "pdf", "read", "research", "visual"],
+			["ask_user_question", "demo", "find", "grep", "list_propositions", "list_sessions", "ls", "pause", "pdf", "read", "research", "visual"],
 		);
 	});
 
@@ -66,6 +66,7 @@ describe("the ask prompt", () => {
 			"shared/30-learner-files.md",
 			"shared/35-side-conversations.md",
 			"shared/40-formatting.md",
+			"shared/42-segments.md",
 			"shared/45-tools.md",
 			"shared/47-skills.md",
 		]);
@@ -114,7 +115,7 @@ describe("the ask agent", () => {
 		await agent.prompt("Why is the gain negative?");
 		assert.equal(systems.length, 1);
 		assert.equal(systems[0]!.content, composeInstructions("ask"));
-		assert.deepEqual([...systems[0]!.tools].sort(), ["ask_user_question", "batch", "find", "grep", "ls", "read"]);
+		assert.deepEqual([...systems[0]!.tools].sort(), ["ask_user_question", "batch", "find", "grep", "ls", "pause", "read"]);
 		assert.equal(agent.state.messages.at(-1)!.role, "assistant");
 	});
 
@@ -128,15 +129,16 @@ describe("the ask agent", () => {
 		assert.equal(systems.length, 1, "the run stops at the open question");
 	});
 
-	it("is not a plugin target: contributions are never requested for it", async () => {
+	it("is the ask plugin target: its turn asks for ask contributions and composes their instructions", async () => {
 		const id = chatStore.createChat("ask", "ask").id;
-		const { engine } = scripted([fauxAssistantMessage([fauxText("Hello.")])]);
-		let asked = 0;
+		const { engine, systems } = scripted([fauxAssistantMessage([fauxText("Hello.")])]);
+		const asked: string[] = [];
 		await createAskAgent({ chatId: id }, {
 			engine, chatId: id,
-			pluginContributions: () => { asked++; return { instructions: ["plugin text"], tools: [] }; },
+			pluginContributions: (context) => { asked.push(context.agent); return { instructions: ["plugin text"], tools: [] }; },
 		}).prompt("Hi.");
-		assert.equal(asked, 0);
+		assert.deepEqual(asked, ["ask"]);
+		assert.ok(systems[0]!.content.endsWith("plugin text"), "the plugin's instructions close the system prompt");
 	});
 });
 

@@ -15,7 +15,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "lh-projects-"));
 process.env.LH_DATA_DIR = TMP;
 process.env.LH_AUTH_FILE = path.join(TMP, "auth.json");
 
-const { PROJECTS_FILE, PROJECTS_DIR, graphPaths } = await import("../config.ts");
+const { PROJECTS_FILE, PROJECTS_DIR, graphPaths, pathInside } = await import("../config.ts");
 const { projectStore } = await import("../src/store/projects.ts");
 const { parseProjects, mintProjectId, emptyProjects } = await import("../src/core/projects.ts");
 const { chatStore } = await import("../src/store/chats.ts");
@@ -208,6 +208,15 @@ describe("requests name their project; absent means the current one", () => {
 		assert.ok(fs.existsSync(graphPaths(p.id).ledgers.nodes), "the project's graph lives in its own directory");
 		assert.equal(graphPaths(p.id).dir, path.join(PROJECTS_DIR, p.id, "graph"));
 		assert.equal(graphPaths("default").dir, path.join(TMP, "graph"), "the default project keeps data/graph");
+	});
+
+	it("pathInside keeps a name inside its folder (the backstop behind the id checks)", () => {
+		assert.equal(pathInside(PROJECTS_DIR, "p-abc"), path.join(PROJECTS_DIR, "p-abc"));
+		assert.equal(pathInside(PROJECTS_DIR, "job_1.json"), path.join(PROJECTS_DIR, "job_1.json"));
+		for (const name of ["..", "../x", "a/../../x", path.resolve(TMP, "elsewhere"), "", "."]) {
+			assert.throws(() => pathInside(PROJECTS_DIR, name), /Path leaves/, JSON.stringify(name));
+		}
+		assert.throws(() => graphPaths("../x"), /Invalid project id/, "the id check still comes first");
 	});
 
 	it("the sources directory is per project: sessions, imports and folders", async () => {

@@ -173,7 +173,7 @@ test("CLI prints only the JSON report, uses package.json's compat version and ch
 	for (const previous of ["1.2.0", "1.10.0", "2.0.0"]) {
 		const result = run([dir, "--previous-version", previous]);
 		assert.equal(result.status, 1);
-		rejects(result.report, new RegExp(`^Version 1\\.2\\.0 must be greater than the previous version ${previous.replace(/\./g, "\\.")}$`));
+		rejects(result.report, new RegExp(`^Version 1\\.2\\.0 must be greater than the previous version ${previous.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
 	}
 	for (const args of [[], [dir, dir], [dir, "--previous-version"], [dir, "--previous-version", "1.2"], [dir, "--bogus"]]) {
 		const result = run(args);

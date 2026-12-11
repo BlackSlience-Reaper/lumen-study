@@ -99,6 +99,24 @@ test("registrations copy explicit role targets, unregister idempotently, and sta
 	assert.throws(() => f.host.agentContributions(turn(), []), /disposed/);
 });
 
+test("ask, auto and side-question targets: instructions reach each, tools never reach side-question", async t => {
+	const f = fixture(t); f.plugin(); const ctx = await f.context();
+	ctx.registerInstructions({ agents: ["ask", "auto"], text: "Draw in place" });
+	ctx.registerInstructions({ agents: ["side-question"], text: "Fork doctrine" });
+	assert.throws(() => ctx.registerTools({ agents: ["side-question"], create: () => [] }), /explicit nonempty/);
+	ctx.registerTools({ agents: ["ask"], create: () => [native("ask_tool")] });
+	const ask = f.host.agentContributions(turn("q", "ask"), []);
+	assert.deepEqual(ask.instructions, ["Draw in place"]);
+	assert.deepEqual(ask.tools.map(tool => tool.name), ["ask_tool"]);
+	assert.deepEqual(f.host.agentContributions(turn("a", "auto"), []).instructions, ["Draw in place"]);
+	assert.deepEqual(f.host.agentContributions(turn("t", "teacher"), []).instructions, []);
+	assert.throws(() => f.host.agentContributions(turn("s", "side-question"), []), /Invalid plugin tool context/);
+	assert.deepEqual(f.host.agentInstructions("side-question"), ["Fork doctrine"]);
+	assert.deepEqual(f.host.agentInstructions("ask"), ["Draw in place"]);
+	await f.host.setEnabled("example", false);
+	assert.deepEqual(f.host.agentInstructions("side-question"), [], "a disabled plugin contributes nothing");
+});
+
 test("factories changing registrations affect only subsequent turn snapshots", async t => {
 	const f = fixture(t); f.plugin(); const ctx = await f.context();
 	let registered = false;

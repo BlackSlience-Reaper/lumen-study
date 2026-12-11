@@ -13,8 +13,8 @@ import { inflateRawSync } from "node:zlib";
  *   LaTeX ($…$ inline, $$…$$ display).
  * - PowerPoint: one `--- Slide N ---` section per slide in presentation
  *   order (the PDF pages' `--- Page N ---` idiom), the title as a heading,
- *   text frames with their bullet levels, tables, equations, and speaker
- *   notes.
+ *   text frames with their bullet levels, raised/lowered runs as
+ *   <sup>/<sub>, tables, equations, and speaker notes.
  *
  * Pictures are counted, not read: the result says how many were skipped.
  * Bounded: the ZIP's entries are inflated with an output cap, so a crafted
@@ -756,7 +756,10 @@ function pptxInline(el: XmlElement, segments: Segment[], display: string[]): voi
 			if (c.name === "a:fld" && /slidenum/i.test(c.attrs.type ?? "")) continue;
 			const rPr = child(c, "a:rPr");
 			const t = child(c, "a:t");
-			if (t) segments.push({ text: rawText(t), bold: rPr?.attrs.b === "1", italic: rPr?.attrs.i === "1" });
+			// baseline is the run's raise in thousandths of a percent: "30000" superscript, "-25000" subscript.
+			const baseline = Number(rPr?.attrs.baseline ?? 0);
+			const vert = baseline > 0 ? { vert: "sup" as const } : baseline < 0 ? { vert: "sub" as const } : {};
+			if (t) segments.push({ text: rawText(t), bold: rPr?.attrs.b === "1", italic: rPr?.attrs.i === "1", ...vert });
 		} else if (c.name === "a:br") segments.push({ text: "\n", bold: false, italic: false });
 		else if (c.name === "mc:AlternateContent") {
 			for (const part of alternateParts(c)) {

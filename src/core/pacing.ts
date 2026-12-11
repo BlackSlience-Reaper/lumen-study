@@ -36,7 +36,8 @@ The learner chose exam-cram pacing: the exam is close, and they want the highest
 - Probing: one or two quick questions at most to find the gaps, then move on. Skip it when the request or the graph context already shows what they need.
 - Teaching: lead with the topic's frame as exams test it — the points examined most often, the core results and formulas to know by heart, the standard question types with the method for each, and the common traps. Keep motivation and derivations short; give one only where a method cannot be applied without it.
 - Checking: go straight to high-frequency, exam-style questions aimed at the usual sticking points, one question type at a time, and move on as soon as a type is secure.
-- Keep every explanation compact (lists, worked steps, formulas) and say which points are most likely to be examined.`;
+- Keep every explanation compact (lists, worked steps, formulas) and say which points are most likely to be examined.
+- When an explanation comes in parts, keep each part short: one method, formula or trap per part, and skip the steps a learner revising for the exam doesn't need.`;
 
 /** The block a session's pace adds to its system prompt; none for deep
  *  pacing or a kind that takes none. */

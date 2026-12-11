@@ -6,6 +6,10 @@
  * line per item, and a single floating window shows one item at a time,
  * stepping through all of them in transcript order.
  *
+ * A figure or demo still being made shows there too (2026-12-11, "正在画"):
+ * a drawing item for each pending visual/demo job, which the delivered
+ * result replaces when it lands.
+ *
  * Pure: the item list, which items are new since the session opened, and
  * the window's frame geometry. The components live in figure-window.tsx.
  */
@@ -18,18 +22,20 @@ import {
 	transcriptRefsOf,
 	transformMathDelimiters,
 	type DemoResult,
+	type JobRecord,
 	type LhMessage,
 	type LhViewMessage,
 	type LhViewPart,
 	type ShowImageDetails,
 	type SubagentArtifactData,
+	type SubagentResultMeta,
 	type VisualResult,
 } from "@/src/core";
-import { clampDragged, type SideThreadViewport } from "./side-thread-float";
+import { clampDragged, type FloatViewport } from "./float-viewport";
 import { figureStrings } from "./i18n/figures";
 import type { AppLanguage } from "@/src/core";
 
-export type FigureWindowKind = "figure" | "demo" | "image" | "diagram";
+export type FigureWindowKind = "figure" | "demo" | "image" | "diagram" | "drawing";
 
 interface ItemBase {
 	/** Stable across re-renders and id reconciliation (see the *ItemKey functions). */
@@ -75,9 +81,23 @@ export interface FigureWindowDiagram extends ItemBase {
 	messageId?: string;
 }
 
-export type FigureWindowItem = FigureWindowFigure | FigureWindowDemo | FigureWindowImage | FigureWindowDiagram;
+/** A figure or demo still being made (a visual or demo job), or one that
+ *  failed while this page watched it. */
+export interface FigureWindowDrawing extends ItemBase {
+	kind: "drawing";
+	jobId: string;
+	/** What is being made. */
+	job: "visual" | "demo";
+	/** When it was dispatched: the elapsed time counts from here. */
+	startedAt: string;
+	/** Once it failed: what went wrong. */
+	error?: string;
+}
+
+export type FigureWindowItem = FigureWindowFigure | FigureWindowDemo | FigureWindowImage | FigureWindowDiagram | FigureWindowDrawing;
 
 export const figureItemKey = (messageId: string) => `figure:${messageId}`;
+export const drawingItemKey = (jobId: string) => `drawing:${jobId}`;
 export const demoItemKey = (messageId: string) => `demo:${messageId}`;
 export const imageItemKey = (toolCallId: string) => `image:${toolCallId}`;
 
@@ -191,22 +211,80 @@ function artifactOf(message: LhViewMessage): SubagentArtifactData | undefined {
 	return message.parts.find((part) => part.type === "data-subagent-artifact")?.data as SubagentArtifactData | undefined;
 }
 
+/** "m:ss" from milliseconds. */
+export function formatElapsed(ms: number): string {
+	const seconds = Math.max(0, Math.floor(ms / 1000));
+	return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/** A delivered figure or demo the window can show (not a failure result). */
+function usableArtifact(artifact: SubagentArtifactData): boolean {
+	if (artifact.kind === "visual") return typeof (artifact.result as VisualResult)?.svg === "string" && (artifact.result as VisualResult).svg.length > 0;
+	if (artifact.kind === "demo") {
+		const result = artifact.result as DemoResult;
+		return typeof result?.html === "string" && result.html.length > 0 && typeof result.title === "string";
+	}
+	return false;
+}
+
+/**
+ * The figures and demos still being made, by the tool call that dispatched
+ * them. A job leaves once its figure or demo is delivered (the result
+ * replaces it) or the learner aborted it. A failed one (the worker's error,
+ * a failure result, a failed delivery) stays, with its error, only if this
+ * page saw it running (`watched`): an old failure is already a card in the
+ * transcript.
+ */
+export function drawingItems(jobs: readonly JobRecord[], view: readonly LhViewMessage[], watched: ReadonlySet<string>, locale: AppLanguage = "en"): Map<string, FigureWindowDrawing> {
+	const delivered = new Map<string, { meta: SubagentResultMeta; usable: boolean }>();
+	for (const message of view) {
+		const meta = (message.metadata as { subagentResult?: SubagentResultMeta } | undefined)?.subagentResult;
+		if (!meta?.jobId) continue;
+		const artifact = artifactOf(message);
+		delivered.set(meta.jobId, { meta, usable: !!artifact && usableArtifact(artifact) });
+	}
+	const t = figureStrings(locale);
+	const drawings = new Map<string, FigureWindowDrawing>();
+	for (const job of jobs) {
+		if (job.kind !== "visual" && job.kind !== "demo") continue;
+		const delivery = delivered.get(job.id);
+		if (delivery?.usable || delivery?.meta.aborted) continue;
+		const meta = delivery?.meta;
+		const failed = job.status === "error" || delivery !== undefined;
+		if (failed && !watched.has(job.id)) continue;
+		const title = job.kind === "demo" ? (job.input as { title?: unknown } | undefined)?.title : undefined;
+		drawings.set(job.toolCallId, {
+			kind: "drawing", key: drawingItemKey(job.id), jobId: job.id, job: job.kind, startedAt: job.createdAt,
+			name: typeof title === "string" && title.trim() ? title.trim() : t.newFigure,
+			...(failed ? { error: job.error?.trim() || meta?.failure || t.drawingFailed(job.kind) } : {}),
+		});
+	}
+	return drawings;
+}
+
 /**
  * Every item the window can show, in transcript order. Failed figures and
  * demos stay inline (there is nothing to show), so they are not items.
  * `figureLanguages` are the fence languages that draw a static figure here
  * (mermaid, plus the installed plugins' figure languages). The message still
- * streaming only contributes the diagrams whose fence has closed.
+ * streaming only contributes the diagrams whose fence has closed. A figure
+ * or demo still being made (`jobs`, drawingItems) sits where its tool call
+ * is.
  */
-export function figureWindowItems({ record, view, figureLanguages, streamingMessageId = null, locale = "en" }: {
+export function figureWindowItems({ record, view, figureLanguages, streamingMessageId = null, locale = "en", jobs = [], watched = new Set() }: {
 	record: readonly LhMessage[];
 	view: readonly LhViewMessage[];
 	figureLanguages: ReadonlySet<string>;
 	streamingMessageId?: string | null;
 	/** The names' language ("Figure 3" / "图 3"). */
 	locale?: AppLanguage;
+	/** The session's background jobs (GET /api/jobs). */
+	jobs?: readonly JobRecord[];
+	/** The jobs this page saw running. */
+	watched?: ReadonlySet<string>;
 }): FigureWindowItem[] {
 	const labels = new Map(transcriptRefsOf(record).map((ref) => [`${ref.kind}:${ref.key}`, ref.label]));
+	const drawings = drawingItems(jobs, view, watched, locale);
 	const items: FigureWindowItem[] = [];
 	const seen = new Set<string>();
 	let diagrams = 0;
@@ -219,14 +297,11 @@ export function figureWindowItems({ record, view, figureLanguages, streamingMess
 		const artifact = artifactOf(message);
 		if (artifact) {
 			const inverted = artifact.ui?.inverted ?? false;
-			if (artifact.kind === "visual") {
-				const result = artifact.result as VisualResult;
-				if (typeof result?.svg === "string" && result.svg.length > 0) {
-					push({ kind: "figure", key: figureItemKey(message.id), name: figureItemName(labels.get(`figure:${message.id}`), locale), messageId: message.id, result, inverted });
-				}
-			} else if (artifact.kind === "demo") {
-				const result = artifact.result as DemoResult;
-				if (typeof result?.html === "string" && result.html.length > 0 && typeof result.title === "string") {
+			if (usableArtifact(artifact)) {
+				if (artifact.kind === "visual") {
+					push({ kind: "figure", key: figureItemKey(message.id), name: figureItemName(labels.get(`figure:${message.id}`), locale), messageId: message.id, result: artifact.result as VisualResult, inverted });
+				} else {
+					const result = artifact.result as DemoResult;
 					push({ kind: "demo", key: demoItemKey(message.id), name: result.title, messageId: message.id, result, inverted });
 				}
 			}
@@ -247,9 +322,13 @@ export function figureWindowItems({ record, view, figureLanguages, streamingMess
 				}
 			} else if (isShownImage(part)) {
 				push({ kind: "image", key: imageItemKey(part.toolCallId), name: imageItemName(part.output), toolCallId: part.toolCallId, details: part.output });
+			} else if (part.toolCallId && drawings.has(part.toolCallId)) {
+				push(drawings.get(part.toolCallId)!);
+				drawings.delete(part.toolCallId);
 			}
 		}
 	}
+	for (const drawing of drawings.values()) push(drawing);
 	return items;
 }
 
@@ -286,14 +365,14 @@ const EDGE = 8;
 const INSET = 12;
 
 /** Keep the frame inside the viewport: the viewport wins over the minimum size. */
-export function fitFigureWindowFrame(frame: FigureWindowFrame, viewport: SideThreadViewport): FigureWindowFrame {
+export function fitFigureWindowFrame(frame: FigureWindowFrame, viewport: FloatViewport): FigureWindowFrame {
 	const width = Math.max(0, Math.min(viewport.width - 2 * EDGE, Math.max(FIGURE_WINDOW_MIN_WIDTH, frame.width)));
 	const height = Math.max(0, Math.min(viewport.height - 2 * EDGE, Math.max(FIGURE_WINDOW_MIN_HEIGHT, frame.height)));
 	return { ...clampDragged(frame, { width, height }, viewport), width, height };
 }
 
 /** The first frame: the top right of the session area. */
-export function defaultFigureWindowFrame(area: { top: number; right: number }, viewport: SideThreadViewport): FigureWindowFrame {
+export function defaultFigureWindowFrame(area: { top: number; right: number }, viewport: FloatViewport): FigureWindowFrame {
 	return fitFigureWindowFrame({
 		x: area.right - FIGURE_WINDOW_WIDTH - INSET,
 		y: area.top + INSET,
@@ -303,7 +382,7 @@ export function defaultFigureWindowFrame(area: { top: number; right: number }, v
 }
 
 /** Each handle keeps its opposite edge fixed, down to the minimum size. */
-export function resizeFigureWindow(frame: FigureWindowFrame, edge: FigureWindowResizeEdge, travel: { x: number; y: number }, viewport: SideThreadViewport): FigureWindowFrame {
+export function resizeFigureWindow(frame: FigureWindowFrame, edge: FigureWindowResizeEdge, travel: { x: number; y: number }, viewport: FloatViewport): FigureWindowFrame {
 	const start = fitFigureWindowFrame(frame, viewport);
 	const minWidth = Math.min(FIGURE_WINDOW_MIN_WIDTH, Math.max(0, viewport.width - 2 * EDGE));
 	const minHeight = Math.min(FIGURE_WINDOW_MIN_HEIGHT, Math.max(0, viewport.height - 2 * EDGE));

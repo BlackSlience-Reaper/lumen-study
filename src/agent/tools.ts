@@ -32,6 +32,7 @@ import { withQuestionAttachments, type QuestionAttachmentContext } from "./tools
 import { offerPracticeToolFor } from "./tools/practice-offer.ts";
 import { healToolRecord } from "./tools/heal.ts";
 import { tutorTools, type TutorToolContext } from "./tools/tutor.ts";
+import { pauseTool } from "./tools/pause.ts";
 import type { GraphStore } from "../core/ports.ts";
 
 export { jobTools };
@@ -390,6 +391,8 @@ export function createProberTools(
 					: {}),
 				...(ctx.memory ? { memory_read: memoryReadTool(ctx.memory) } : {}),
 				...(ctx.tutor ? tutorTools(ctx.tutor) : {}),
+				// An explanation in parts ends its turn after each part (core/segments.ts).
+				pause: pauseTool,
 				...done,
 			},
 				withoutMechanics(enabled),
@@ -528,6 +531,8 @@ export function createTeacherTools(
 			offer_practice: offerPracticeToolFor(ctx),
 			...jobTools({ chatId: ctx.chatId, jobStore: ctx.jobStore, spawn: ctx.spawn, searchAvailable: ctx.searchAvailable }),
 			...(ctx.tutor ? tutorTools(ctx.tutor) : {}),
+			// An explanation in parts ends its turn after each part (core/segments.ts).
+			pause: pauseTool,
 		},
 		withoutMechanics(enabled),
 		),

@@ -33,6 +33,11 @@ export const INSTRUCTIONS: Record<Family, string> = {
     "Write explanations outside the block. Author notation, not raw SVG, JavaScript, or external resources.",
   ].join("\n\n"),
 };
+/** Every agent that writes learner-facing text gets the enabled families'
+ *  instructions: the lesson agents, ask and auto sessions, and the helper
+ *  that answers fork questions, so any of them can draw in place instead of
+ *  waiting for a background figure. */
+export const INSTRUCTION_AGENTS = ["prober", "teacher", "practice", "ask", "auto", "side-question"] as const;
 export const SOURCE_LIMITS: Record<Language, number> = { smiles: 2 * 1024, abc: 16 * 1024, tikz: 32 * 1024 };
 export const SVG_LIMIT = 2 * 1024 * 1024;
 export const TEX_TIMEOUT_MS = 10_000;

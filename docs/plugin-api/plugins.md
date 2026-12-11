@@ -240,8 +240,14 @@ views?: string[];
 
 Public SDK type, exported as `PluginAgentKind`. Import with `import type`; the SDK has no runtime exports.
 
+The agents a contribution can target. prober, teacher and practice are the
+lesson agents; ask answers a question session (and an auto turn in ask
+mode); auto is an auto session's turn before it loads a mode;
+side-question is the helper that answers a learner's fork questions — a
+single tool-less call, so it takes instructions only and never tools.
+
 ```ts
-export type PluginAgentKind = "prober" | "teacher" | "practice";
+export type PluginAgentKind = "prober" | "teacher" | "practice" | "ask" | "auto" | "side-question";
 ```
 
 ## PluginBackendContext

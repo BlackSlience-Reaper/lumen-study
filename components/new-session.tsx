@@ -447,7 +447,7 @@ export function NewSession({ initialConfigured, mode: initialMode = DEFAULT_SESS
 				setBusy(false);
 				setStartError(true);
 			});
-	}, [router, configured, zeroKeys, catalog, mode, projectId, draftImages.read, locked, openCheck]);
+	}, [router, configured, zeroKeys, catalog, mode, pacing, projectId, draftImages.read, locked, openCheck]);
 
 	return (
 		<>

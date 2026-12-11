@@ -25,6 +25,7 @@ import {
 	measuredContextTokens,
 	newAnswerResult,
 	newNextMessage,
+	newSegmentContinueMessage,
 	newMockQuizMessage,
 	newProblemDismissedMarker,
 	newThinkingMessage,
@@ -1046,6 +1047,9 @@ export class SessionModel {
 			// The move-on signal (owner round 16): the NEXT PROBLEM line
 			// renders the instant the chip/Enter fires.
 			optimistic.push({ ...newNextMessage(), id: localId() });
+		} else if (input.type === "continue-segment") {
+			// The go-ahead after a part: its divider draws at once.
+			optimistic.push({ ...newSegmentContinueMessage(), id: localId() });
 		} else if (input.type === "mock-quiz") {
 			// The mock request's line (finals-week plan #13) renders at once.
 			optimistic.push({ ...newMockQuizMessage(input), id: localId() });

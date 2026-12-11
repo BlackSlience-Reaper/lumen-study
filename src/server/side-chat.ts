@@ -1,5 +1,7 @@
 /** Combined side-question service: #487's durable, server-owned lifecycle
- * behind #451's floating companion. One thread per explanation/check segment.
+ * behind the transcript's inline forks. One thread per question (a fork),
+ * anchored to the explanation/check segment it was asked about; threads from
+ * before 2026-12-11 hold every question of their segment.
  * Every main request captures new raw activity across all threads. Delivery
  * is append-only; a live helper never delays the teacher. */
 import { emit } from "../core/events.ts";
@@ -22,6 +24,7 @@ import { effectiveSettings, stores } from "./stores.ts";
 import { providerKeyPresent } from "./keys.ts";
 import { refreshConnectionCatalog } from "./model-catalog.ts";
 import { awaitCompaction } from "./compaction.ts";
+import { pluginInstructionsNow } from "./plugins.ts";
 import { callUsageSteps } from "../core/fallback-usage.ts";
 
 export type SideStreamEvent =
@@ -131,10 +134,15 @@ export function createSideChatService(deps: SideChatDeps): SideChatService {
 		let target = input.threadId ? threads.find((thread) => thread.id === input.threadId) : undefined;
 		if (input.threadId && !target) return Response.json({ error: "Unknown side conversation" }, { status: 404 });
 		if (!target && input.anchor) {
+			// One fork per question (2026-12-11): a first question always opens
+			// its own thread under its segment. A resend of the same first
+			// question (its request id) finds the thread it already opened.
+			const prior = input.requestId ? threads.find((thread) => thread.messages.some((message) => message.id === input.requestId)) : undefined;
+			if (prior) return responseFor(chatId, prior, runs.get(runKey(chatId, prior.id)));
 			const segment = sideSegmentId(record.messages, input.anchor.messageId);
 			const failedOutputs = failedOutputCallIds(record.messages);
 			if (!segment) return Response.json({ error: "The source is not a teaching segment in this session" }, { status: 400 });
-			target = threads.find((thread) => thread.anchor.messageId === segment) ?? newSideThread({
+			target = newSideThread({
 				...input.anchor, messageId: segment, partId: `${segment}-t0`, blockIndex: 0,
 				// The client chooses a segment, not what the tutor allegedly said.
 				blockText: userFacingTextOf(record.messages.find((message) => message.id === segment && message.role === "assistant")?.content ?? [], failedOutputs, segment ? recapTextBlocks(record.messages, failedOutputs).get(segment) : undefined).join("\n\n").slice(0, 4_000) || "This teaching segment and its associated question.",
@@ -277,5 +285,5 @@ async function productionEngineFor(record: ChatRecord): Promise<SideEngine | Res
 interface SideChatGlobal { __lhSideChatService?: SideChatService }
 export const sideChats: SideChatService = ((globalThis as typeof globalThis & SideChatGlobal).__lhSideChatService ??= createSideChatService({
 	chatStore: stores.chatStore, engineFor: productionEngineFor, beforeAsk: awaitCompaction,
-	instructions: () => composeSideChatInstructions(effectiveSettings().agent.prompts),
+	instructions: () => composeSideChatInstructions(effectiveSettings().agent.prompts, pluginInstructionsNow("side-question")),
 }));

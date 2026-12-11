@@ -394,10 +394,20 @@ export function createKeepWarmScheduler(deps: KeepWarmDeps): KeepWarmScheduler {
  *  another provider. Mirrors Pi's own env resolution at request time. */
 export function anthropicApiKeyRoute(model: Model<Api>, env: Readonly<Record<string, string | undefined>> = process.env): boolean {
 	if (model.provider !== "anthropic" || model.api !== "anthropic-messages") return false;
-	if (!model.baseUrl.startsWith("https://api.anthropic.com")) return false;
+	if (!isAnthropicApiOrigin(model.baseUrl)) return false;
 	if (env.ANTHROPIC_OAUTH_TOKEN || env.ANTHROPIC_AUTH_TOKEN) return false;
 	const key = env.ANTHROPIC_API_KEY;
 	return !!key && !key.includes("sk-ant-oat");
+}
+
+/** The origin itself, not a prefix: "https://api.anthropic.com.example" is
+ *  someone else's host. */
+function isAnthropicApiOrigin(baseUrl: string): boolean {
+	try {
+		return new URL(baseUrl).origin === "https://api.anthropic.com";
+	} catch {
+		return false;
+	}
 }
 
 function lastAssistantId(messages: readonly LhMessage[]): string | undefined {

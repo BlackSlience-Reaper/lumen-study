@@ -53,6 +53,7 @@ import {
 	pluginQuestionCallsOf,
 	pendingProblemDismissalOf,
 } from "./native-messages.ts";
+import { newSegmentContinueMessage, pendingPauseOf } from "./segments.ts";
 import { QUESTION_TOOLS, toolQuestionKind } from "./pending.ts";
 import { isPluginQuestionJson, type JsonValue, type PluginQuestionOccurrence } from "./plugin-questions.ts";
 import { preparePluginProblemSubmissionImages, type PluginProblemSubmissionImages } from "./plugin-submissions.ts";
@@ -94,7 +95,11 @@ export type ChatInput =
 	| { type: "next" }
 	/** The learner asks for a mock quiz (finals-week plan #13): 5–10
 	 *  questions as one set, optionally against a countdown in minutes. */
-	| { type: "mock-quiz"; count: number; minutes?: number };
+	| { type: "mock-quiz"; count: number; minutes?: number }
+	/** The learner read the part the teacher paused after and wants the
+	 *  next one (core/segments.ts): the 继续 button or Enter on an empty
+	 *  composer. Only while that pause is still waiting on him. */
+	| { type: "continue-segment" };
 
 /** A wake-pipeline steer delivery — same turn composition, server-origin.
  *  Wave C (2026-09-26): the idle wake carries EVERY queued marker as its
@@ -340,6 +345,8 @@ export function parseChatInput(input: unknown): ChatInput {
 		}
 		case "next":
 			return { type: "next" };
+		case "continue-segment":
+			return { type: "continue-segment" };
 		case "mock-quiz": {
 			const request = readMockQuizRequest(i);
 			if (!request) throw new ChatInputError("mock-quiz input requires a count of 5–10 and an optional limit in whole minutes");
@@ -416,6 +423,10 @@ export function inputAppends(
 			}
 			return [...dismissalConclusion(record), newNextMessage()];
 		}
+		case "continue-segment":
+			// The client offers it only under a pause still waiting on him.
+			if (!pendingPauseOf(record.messages)) throw new ChatInputError("continue-segment input requires a paused explanation");
+			return [...dismissalConclusion(record), newSegmentContinueMessage()];
 		case "mock-quiz": {
 			// The client offers it only in teaching and auto sessions, with
 			// nothing open; these are the honest 400s behind that.

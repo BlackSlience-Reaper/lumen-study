@@ -87,7 +87,7 @@ function scanSideSegments(messages: readonly LhMessage[]) {
 	for (const [index, message] of messages.entries()) {
 		if (message.role === "user" || pluginResults.has(message) || sidePluginSubmission(messages, index) || (message.role === "toolResult" &&
 			(QUESTION_TOOLS as readonly string[]).includes(message.toolName) && !message.isError) ||
-			(message.role === "custom" && ["practice-thinking", "practice-next", "mock-quiz"].includes(message.customType))) {
+			(message.role === "custom" && ["practice-thinking", "practice-next", "segment-continue", "mock-quiz"].includes(message.customType))) {
 			segment = null;
 		} else if (message.role === "assistant") {
 			segment ??= message.id;
@@ -308,8 +308,10 @@ export function newSideThreadId(): string {
 	return `side_${Date.now().toString(36)}_${crypto.randomUUID().slice(0, 8)}`;
 }
 
+/** A new fork. Its id is its own (several forks share a segment); threads
+ *  saved before 2026-12-11 keep their `side_<segment>` ids. */
 export function newSideThread(anchor: SideChatAnchor, at = new Date().toISOString()): SideChatThread {
-	return { id: `side_${anchor.messageId}`, anchor, open: true, createdAt: at, messages: [] };
+	return { id: newSideThreadId(), anchor, open: true, createdAt: at, messages: [] };
 }
 
 export function newSideQuestion(text: string, quotes: readonly string[], at = new Date().toISOString()): SideChatMessage {

@@ -379,13 +379,19 @@ describe("side instructions", () => {
 		assert.match(prompt, /## Voice/);
 		assert.match(prompt, /## Accuracy/);
 		assert.match(prompt, /## Formatting/);
-		assert.match(prompt, /normally one or two short sentences in plain prose/);
-		assert.ok(prompt.indexOf("## Side-answer brevity") > prompt.indexOf("## Formatting"), "side-specific brevity wins over the shared appendix");
+		assert.match(prompt, /as fully as it needs, and no further/);
+		assert.match(prompt, /a `mermaid` fence renders right where you write it/, "a fork may draw inline");
+		assert.ok(prompt.indexOf("## Side-answer length") > prompt.indexOf("## Formatting"), "the side-specific length rule wins over the shared appendix");
 		assert.match(prompt, /Use the supplied context; don't claim to have inspected files or images that weren't provided/);
 		assert.doesNotMatch(prompt, /one to three|You have no tools/);
 		assert.doesNotMatch(prompt, /probe_done|plan_init/, "no teaching base or tool doctrine");
 	});
-	it("keeps side brevity last while still honoring enabled shared overrides", async () => {
+	it("composes the plugins' side-question instructions after the shared appendix", () => {
+		const prompt = composeSideChatInstructions({}, ["PLUGIN FENCE DOCTRINE"]);
+		assert.ok(prompt.indexOf("PLUGIN FENCE DOCTRINE") > prompt.indexOf("## Formatting"));
+		assert.doesNotMatch(composeSideChatInstructions(), /PLUGIN FENCE DOCTRINE/);
+	});
+	it("keeps the side length rule last while still honoring enabled shared overrides", async () => {
 		const { PROMPTS_OVERRIDE_DIR } = await import("../config.ts");
 		assert.ok(PROMPTS_OVERRIDE_DIR.startsWith(TMP_DATA + path.sep));
 		const file = path.join(PROMPTS_OVERRIDE_DIR, "shared", "10-voice.md");
@@ -394,7 +400,7 @@ describe("side instructions", () => {
 		try {
 			const prompt = composeSideChatInstructions({ "shared/10-voice.md": true });
 			assert.match(prompt, /OVERRIDE VOICE/);
-			assert.ok(prompt.indexOf("## Side-answer brevity") > prompt.indexOf("OVERRIDE VOICE"));
+			assert.ok(prompt.indexOf("## Side-answer length") > prompt.indexOf("OVERRIDE VOICE"));
 			assert.doesNotMatch(composeSideChatInstructions(), /OVERRIDE VOICE/);
 		} finally { fs.rmSync(file); }
 	});
@@ -506,21 +512,33 @@ describe("side chat service", () => {
 		assert.equal(service.list(chatId)!.threads.length, 1);
 	});
 
-	it("two selections and follow-ups in the same teaching segment share one conversation", async () => {
+	it("each question in a teaching segment is its own fork; follow-ups stay in theirs", async () => {
 		const { service, chatId, anchor, answer, contexts } = setup();
 		answer("one");
 		const first = (await readAll(await service.ask(chatId, { anchor, text: "q1", quotes: ["first selection"] }))).at(-1)!.thread!;
 		answer("two");
 		const second = (await readAll(await service.ask(chatId, { anchor, text: "q2", quotes: ["second selection"] }))).at(-1)!.thread!;
-		assert.equal(second.id, first.id, "same segment, same conversation");
+		assert.notEqual(second.id, first.id, "a second question opens a second fork");
+		assert.equal(second.anchor.messageId, first.anchor.messageId, "under the same segment");
+		for (const id of [first.id, second.id]) assert.match(id, /^side_[a-z0-9]+_[0-9a-f]{8}$/);
 		answer("three");
 		await readAll(await service.ask(chatId, { threadId: first.id, text: "q3", quotes: [] }));
 		const threads = chatStore.getChat(chatId)!.sideChats!;
-		assert.deepEqual(threads.map((t) => t.id), [first.id]);
-		assert.deepEqual(threads[0]!.messages.map((m) => m.text), ["q1", "one", "q2", "two", "q3", "three"]);
-		assert.deepEqual(contexts.at(-1)!.messages.map((m) => m.role), ["system", "user", "assistant", "user", "assistant", "user"]);
+		assert.deepEqual(threads.map((t) => t.id), [first.id, second.id]);
+		assert.deepEqual(threads[0]!.messages.map((m) => m.text), ["q1", "one", "q3", "three"]);
+		assert.deepEqual(threads[1]!.messages.map((m) => m.text), ["q2", "two"]);
+		assert.deepEqual(contexts.at(-1)!.messages.map((m) => m.role), ["system", "user", "assistant", "user"]);
 		assert.match(JSON.stringify(contexts.at(-1)!.messages), /first selection/);
-		assert.match(JSON.stringify(contexts.at(-1)!.messages), /second selection/);
+		assert.doesNotMatch(JSON.stringify(contexts.at(-1)!.messages), /second selection/, "a fork's helper sees only its own exchange");
+	});
+
+	it("a resent first question (its request id) finds the fork it already opened", async () => {
+		const { service, chatId, anchor, answer } = setup();
+		answer("one");
+		const first = (await readAll(await service.ask(chatId, { anchor, text: "q1", quotes: [], requestId: "ask_resent" }))).at(-1)!.thread!;
+		const again = (await readAll(await service.ask(chatId, { anchor, text: "q1", quotes: [], requestId: "ask_resent" }))).at(-1)!.thread!;
+		assert.equal(again.id, first.id);
+		assert.equal(chatStore.getChat(chatId)!.sideChats!.length, 1);
 	});
 
 	it("refuses bad anchors, unknown threads and a busy thread; refusals save nothing", async () => {
