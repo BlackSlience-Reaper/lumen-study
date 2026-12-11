@@ -99,9 +99,11 @@ const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v ===
 const operationId = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 // Common native provider subset: no punctuation, leading digit, or >64-char names.
 const nativeToolName = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/;
-const agentKinds: readonly PluginAgentKind[] = ["prober", "teacher", "practice"];
-function targets(agents: PluginAgentKind[]): Set<PluginAgentKind> {
-	if (!Array.isArray(agents) || !agents.length || !agents.every(agent => agentKinds.includes(agent))) throw new Error("Plugin contributions require explicit nonempty prober/teacher/practice targets");
+const agentKinds: readonly PluginAgentKind[] = ["prober", "teacher", "practice", "ask", "auto", "side-question"];
+/** The side-question helper is one tool-less call: instructions reach it, tools never do. */
+const toolAgentKinds: readonly PluginAgentKind[] = agentKinds.filter(agent => agent !== "side-question");
+function targets(agents: PluginAgentKind[], allowed: readonly PluginAgentKind[] = agentKinds): Set<PluginAgentKind> {
+	if (!Array.isArray(agents) || !agents.length || !agents.every(agent => allowed.includes(agent))) throw new Error(`Plugin contributions require explicit nonempty ${allowed.join("/")} targets`);
 	return new Set(agents);
 }
 
@@ -220,7 +222,7 @@ export function createPluginHost(deps: PluginHostDependencies) {
 					},
 					registerTools(contribution: PluginTools) {
 						requireLive();
-						const agents = targets(contribution?.agents);
+						const agents = targets(contribution?.agents, toolAgentKinds);
 						if (typeof contribution.create !== "function") throw new Error("Plugin tools require a native tool factory");
 						const registered = { agents, create: contribution.create.bind(contribution) };
 						activation.tools.add(registered);
@@ -365,7 +367,7 @@ export function createPluginHost(deps: PluginHostDependencies) {
 	function agentContributions(context: PluginToolContext, reservedToolNames: readonly string[]): PluginAgentContributions {
 		assertOpen();
 		if (!initialized) throw new PluginHostError(503, "Plugin host is not initialized");
-		if (!context || typeof context.chatId !== "string" || !context.chatId.trim() || !agentKinds.includes(context.agent)) throw new PluginHostError(400, "Invalid plugin tool context");
+		if (!context || typeof context.chatId !== "string" || !context.chatId.trim() || !toolAgentKinds.includes(context.agent)) throw new PluginHostError(400, "Invalid plugin tool context");
 		const turn = Object.freeze({ chatId: context.chatId, agent: context.agent });
 		const names = new Set(reservedToolNames);
 		const result: PluginAgentContributions = { instructions: [], tools: [] };
@@ -469,9 +471,23 @@ export function createPluginHost(deps: PluginHostDependencies) {
 		return result;
 	}
 
+	/** The instructions enabled plugins give one agent, in package order: for
+	 *  an agent that takes no tools (the side-question helper). */
+	function agentInstructions(agent: PluginAgentKind): string[] {
+		assertOpen();
+		if (!initialized) throw new PluginHostError(503, "Plugin host is not initialized");
+		if (!agentKinds.includes(agent)) throw new PluginHostError(400, "Invalid plugin agent");
+		return [...packages.keys()].sort().flatMap(id => {
+			const pkg = packages.get(id)!, activation = pkg.activation;
+			if (!pkg.info.enabled || !activation?.ready || !live(pkg, activation)) return [];
+			return [...activation.instructions].filter(item => item.agents.has(agent)).map(item => item.text);
+		});
+	}
+
 	return {
 		initialize: () => enqueue(initializeInternal),
 		agentContributions,
+		agentInstructions,
 		resolveQuestionType(pluginId: string, typeId: string, contractVersion: number): PluginQuestionResolution {
 			assertOpen();
 			if (!initialized) throw new PluginHostError(503, "Plugin host is not initialized");

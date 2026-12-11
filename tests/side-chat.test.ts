@@ -385,6 +385,11 @@ describe("side instructions", () => {
 		assert.doesNotMatch(prompt, /one to three|You have no tools/);
 		assert.doesNotMatch(prompt, /probe_done|plan_init/, "no teaching base or tool doctrine");
 	});
+	it("composes the plugins' side-question instructions after the shared appendix", () => {
+		const prompt = composeSideChatInstructions({}, ["PLUGIN FENCE DOCTRINE"]);
+		assert.ok(prompt.indexOf("PLUGIN FENCE DOCTRINE") > prompt.indexOf("## Formatting"));
+		assert.doesNotMatch(composeSideChatInstructions(), /PLUGIN FENCE DOCTRINE/);
+	});
 	it("keeps side brevity last while still honoring enabled shared overrides", async () => {
 		const { PROMPTS_OVERRIDE_DIR } = await import("../config.ts");
 		assert.ok(PROMPTS_OVERRIDE_DIR.startsWith(TMP_DATA + path.sep));

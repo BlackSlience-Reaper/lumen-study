@@ -46,13 +46,16 @@ function readSource(file: string): string {
 }
 
 /** The side model's system prompt, composed fresh per call (an override
- *  switched on between questions lands on the next one). */
-export function composeSideChatInstructions(switches: Record<string, boolean> = {}): string {
+ *  switched on between questions lands on the next one). `pluginTexts` are
+ *  the enabled plugins' instructions for the side-question helper (the
+ *  diagram fences it may write), placed before the side style. */
+export function composeSideChatInstructions(switches: Record<string, boolean> = {}, pluginTexts: readonly string[] = []): string {
 	const segments = [readSource(SIDE_BASE)];
 	for (const key of SIDE_SHARED_FRAGMENTS) {
 		const override = switches[key] === true ? readPromptOverride(key) : null;
 		segments.push(override ?? readSource(path.join(PROMPTS_DIR, ...key.split("/"))));
 	}
+	segments.push(...pluginTexts);
 	segments.push(readSource(SIDE_STYLE));
 	return segments
 		.map((s) => s.trim())

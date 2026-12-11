@@ -128,15 +128,16 @@ describe("the ask agent", () => {
 		assert.equal(systems.length, 1, "the run stops at the open question");
 	});
 
-	it("is not a plugin target: contributions are never requested for it", async () => {
+	it("is the ask plugin target: its turn asks for ask contributions and composes their instructions", async () => {
 		const id = chatStore.createChat("ask", "ask").id;
-		const { engine } = scripted([fauxAssistantMessage([fauxText("Hello.")])]);
-		let asked = 0;
+		const { engine, systems } = scripted([fauxAssistantMessage([fauxText("Hello.")])]);
+		const asked: string[] = [];
 		await createAskAgent({ chatId: id }, {
 			engine, chatId: id,
-			pluginContributions: () => { asked++; return { instructions: ["plugin text"], tools: [] }; },
+			pluginContributions: (context) => { asked.push(context.agent); return { instructions: ["plugin text"], tools: [] }; },
 		}).prompt("Hi.");
-		assert.equal(asked, 0);
+		assert.deepEqual(asked, ["ask"]);
+		assert.ok(systems[0]!.content.endsWith("plugin text"), "the plugin's instructions close the system prompt");
 	});
 });
 

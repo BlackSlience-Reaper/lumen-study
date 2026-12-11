@@ -180,6 +180,21 @@ describe("the auto agent", () => {
 		assert.deepEqual(result.details, { ok: true, mode: "ask", alreadyLoaded: true });
 	});
 
+	it("a turn extends the plugin target of the mode it starts in: auto on the base, ask in ask mode", async () => {
+		const asked: string[] = [];
+		const pluginContributions = (context: { agent: string }) => { asked.push(context.agent); return { instructions: [`for ${context.agent}`], tools: [] }; };
+		const base = chatStore.createChat("auto", "auto").id;
+		const first = scripted([fauxAssistantMessage([fauxText("Hello.")])]);
+		await createAutoAgent(contexts(base), { engine: first.engine, chatId: base, pluginContributions }).prompt("Hi.");
+		assert.ok(first.requests[0]!.system.endsWith("for auto"));
+		const asking = chatStore.createChat("auto", "auto").id;
+		chatStore.saveMessages(asking, loaded("l-0", "ask"));
+		const second = scripted([fauxAssistantMessage([fauxText("Answer.")])]);
+		await createAutoAgent(contexts(asking), { engine: second.engine, chatId: asking, pluginContributions }).prompt("Why?");
+		assert.ok(second.requests[0]!.system.endsWith("for ask"));
+		assert.deepEqual(asked, ["auto", "ask"]);
+	});
+
 	it("reloading the loaded mode after a compaction cut sends its instructions again", async () => {
 		const id = chatStore.createChat("auto", "auto").id;
 		chatStore.saveMessages(id, [...loaded("l-0", "teach"), userMsg("u-1"), compaction("c-1", "u-1")]);

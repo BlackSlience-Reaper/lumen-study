@@ -382,9 +382,9 @@ interface AutoRuntime {
 /** The plugin agent a session's turn extends: auto sessions extend the
  *  agent of the mode loaded when the turn starts (none on the base or in
  *  ask); intake and ask are never plugin targets. */
-function pluginAgentOf(kind: AgentKind, mode: AutoMode | null): "prober" | "teacher" | "practice" | null {
-	if (kind === "auto") return mode === "probe" ? "prober" : mode === "teach" ? "teacher" : mode === "practice" ? "practice" : null;
-	return kind === "intake" || kind === "ask" ? null : kind;
+function pluginAgentOf(kind: AgentKind, mode: AutoMode | null): "prober" | "teacher" | "practice" | "ask" | "auto" | null {
+	if (kind === "auto") return mode === "probe" ? "prober" : mode === "teach" ? "teacher" : mode === "practice" ? "practice" : mode === "ask" ? "ask" : "auto";
+	return kind === "intake" ? null : kind;
 }
 
 function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: AgentTool<any, any>[], nodeExists?: (nodeId: string) => boolean,
@@ -417,9 +417,9 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 		];
 	};
 	const builtinTools = bindBuiltins(tools);
-	// Intake and ask are not plugin targets: the plugin API names prober,
-	// teacher and practice only, and neither session is a lesson to extend.
-	// An auto turn extends the mode it starts in (pluginAgentOf).
+	// Intake is not a plugin target: it is about the learner, not a lesson
+	// to extend. An auto turn extends the mode it starts in, and "auto"
+	// before it has loaded one (pluginAgentOf).
 	const startMode = auto?.gate.mode ?? null;
 	const pluginAgent = pluginAgentOf(kind, startMode);
 	const contributions = pluginAgent && opts.tools === undefined && opts.chatId && opts.pluginContributions
