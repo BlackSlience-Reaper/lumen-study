@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { dropSeenMarks, isUnread, markSeen, mergeSeenMarks, parseSeenMarks, reconcileSeenMarks } from "../components/session-seen.ts";
+import { dropSeenMarks, isUnread, markSeen, mergeSeenMarks, parseManualUnread, parseSeenMarks, reconcileSeenMarks, setManualUnread } from "../components/session-seen.ts";
 
 const T1 = "2026-12-04T10:00:00.000Z";
 const T2 = "2026-12-04T11:00:00.000Z";
@@ -111,5 +111,33 @@ describe("dropSeenMarks", () => {
 	it("nothing to remove: the same object back", () => {
 		const marks = { a: T1 };
 		assert.equal(dropSeenMarks(marks, ["b"]), marks);
+	});
+});
+
+describe("Mark as unread (hand marks)", () => {
+	it("reads a stored id list; anything else reads as none", () => {
+		assert.deepEqual([...parseManualUnread(JSON.stringify(["a", 3, "b"]))], ["a", "b"]);
+		assert.equal(parseManualUnread(null).size, 0);
+		assert.equal(parseManualUnread("{").size, 0);
+		assert.equal(parseManualUnread(JSON.stringify({ a: 1 })).size, 0);
+	});
+
+	it("a hand mark makes a session unread whatever its read mark says — except while it is open", () => {
+		const manual = new Set(["a"]);
+		const chat = { id: "a", updatedAt: T1 };
+		assert.equal(isUnread(chat, { a: T3 }, null, manual), true, "seen after its last change, still unread by hand");
+		assert.equal(isUnread(chat, {}, null, manual), true, "no read mark yet");
+		assert.equal(isUnread(chat, { a: T3 }, "a", manual), false, "the open session");
+		assert.equal(isUnread({ id: "b", updatedAt: T1 }, { b: T3 }, null, manual), false, "another session");
+	});
+
+	it("adds and removes marks; nothing changed gives the same set back", () => {
+		const none = new Set<string>();
+		const one = setManualUnread(none, ["a"], true);
+		assert.deepEqual([...one], ["a"]);
+		assert.equal(setManualUnread(one, ["a"], true), one);
+		assert.equal(setManualUnread(one, ["b"], false), one);
+		assert.deepEqual([...setManualUnread(one, ["a", "b"], false)], []);
+		assert.deepEqual([...none], [], "the input is never changed");
 	});
 });

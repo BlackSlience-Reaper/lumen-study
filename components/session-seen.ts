@@ -26,11 +26,42 @@ export function parseSeenMarks(raw: string | null): SeenMarks {
 	}
 }
 
-/** Changed since it was last seen, and not the open session. A session with
- *  no mark yet is not unread: first sight reads as read. */
-export function isUnread(chat: SeenChat, marks: SeenMarks, openId: string | null): boolean {
+/** Changed since it was last seen (or marked unread by hand), and not the
+ *  open session. A session with no mark yet is not unread: first sight reads
+ *  as read. */
+export function isUnread(chat: SeenChat, marks: SeenMarks, openId: string | null, manual: ManualUnread = NO_MANUAL_UNREAD): boolean {
+	if (chat.id === openId) return false;
+	if (manual.has(chat.id)) return true;
 	const mark = marks[chat.id];
-	return chat.id !== openId && mark !== undefined && chat.updatedAt > mark;
+	return mark !== undefined && chat.updatedAt > mark;
+}
+
+/* Mark as unread (the session menu): the sessions marked unread by hand, per
+   device like the read marks. A hand mark holds until the session is opened
+   or marked read again; it never depends on updatedAt. */
+export const SESSION_UNREAD_KEY = "lh:session-unread";
+
+export type ManualUnread = ReadonlySet<string>;
+const NO_MANUAL_UNREAD: ManualUnread = new Set();
+
+/** The stored hand marks (a JSON array of ids); anything unreadable reads as none. */
+export function parseManualUnread(raw: string | null): ManualUnread {
+	if (!raw) return NO_MANUAL_UNREAD;
+	try {
+		const parsed: unknown = JSON.parse(raw);
+		if (!Array.isArray(parsed)) return NO_MANUAL_UNREAD;
+		return new Set(parsed.filter((id): id is string => typeof id === "string"));
+	} catch {
+		return NO_MANUAL_UNREAD;
+	}
+}
+
+/** Add or remove hand marks. Returns `manual` itself when nothing changes. */
+export function setManualUnread(manual: ManualUnread, ids: readonly string[], unread: boolean): ManualUnread {
+	if (ids.every((id) => manual.has(id) === unread)) return manual;
+	const next = new Set(manual);
+	for (const id of ids) if (unread) next.add(id); else next.delete(id);
+	return next;
 }
 
 /** Mark one session seen at `at`; a mark never moves backwards. */

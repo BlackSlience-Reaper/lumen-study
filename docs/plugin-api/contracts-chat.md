@@ -764,6 +764,7 @@ export interface ChatRecord {
     flow?: ChatFlow;
     projectInstructions?: ProjectInstructionsSnapshot;
     archivedAt?: string;
+    pinnedAt?: string;
     sideChats?: SideChatThread[];
     questionAssists?: QuestionAssistEntry[];
     questionAttachments?: QuestionAttachmentRecords;
@@ -794,6 +795,7 @@ export interface ChatRecord {
 - [flow](#chatrecord-flow)
 - [projectInstructions](#chatrecord-projectinstructions)
 - [archivedAt](#chatrecord-archivedat)
+- [pinnedAt](#chatrecord-pinnedat)
 - [sideChats](#chatrecord-sidechats)
 - [questionAssists](#chatrecord-questionassists)
 - [questionAttachments](#chatrecord-questionattachments)
@@ -948,6 +950,15 @@ moves the session to the sidebar's Archived tab.
 archivedAt?: string;
 ```
 
+### ChatRecord pinnedAt
+
+When the session was pinned; absent means not pinned. Pinned sessions
+sit in the sidebar's Pinned group, above the folders.
+
+```ts
+pinnedAt?: string;
+```
+
 ### ChatRecord sideChats
 
 Durable clarification threads. Each explanation and associated check
@@ -1085,6 +1096,7 @@ export interface ChatSummary {
     kind: ChatKind;
     projectId: string;
     archivedAt?: string;
+    pinnedAt?: string;
     flow?: ChatFlow;
     messageCount: number;
     phase: Phase3;
@@ -1108,6 +1120,7 @@ export interface ChatSummary {
 - [kind](#chatsummary-kind)
 - [projectId](#chatsummary-projectid)
 - [archivedAt](#chatsummary-archivedat)
+- [pinnedAt](#chatsummary-pinnedat)
 - [flow](#chatsummary-flow)
 - [messageCount](#chatsummary-messagecount)
 - [phase](#chatsummary-phase)
@@ -1165,6 +1178,14 @@ Copied from the record; absent means not archived.
 
 ```ts
 archivedAt?: string;
+```
+
+### ChatSummary pinnedAt
+
+Copied from the record; absent means not pinned.
+
+```ts
+pinnedAt?: string;
 ```
 
 ### ChatSummary flow

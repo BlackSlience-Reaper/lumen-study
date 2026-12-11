@@ -53,6 +53,9 @@ const en = {
 	moveOutsideFolders: "Move outside folders",
 
 	archiveFailed: (archived: boolean, failed: number) => `Could not ${archived ? "archive" : "unarchive"} ${failed === 1 ? "the session" : `${failed} sessions`}. Try again.`,
+	pinFailed: (pinned: boolean) => `Could not ${pinned ? "pin" : "unpin"} the session. Try again.`,
+	// The heading over the pinned sessions, above the folders.
+	pinned: "Pinned",
 	folderDeleteFailed: (status: number) => `Could not delete the folder (${status}).`,
 	folderDeleteNetwork: "Could not delete the folder — network error.",
 
@@ -60,6 +63,14 @@ const en = {
 	batchArchive: (n: number) => `Archive ${n} sessions`,
 	batchUnarchive: (n: number) => `Unarchive ${n} sessions`,
 	batchMove: (n: number) => `Move ${n} sessions to project`,
+	batchMoveToFolder: (n: number) => `Move ${n} sessions to folder`,
+	pin: "Pin",
+	unpin: "Unpin",
+	markUnread: "Mark as unread",
+	markRead: "Mark as read",
+	moveToFolder: "Move to folder",
+	// The move submenus' first choice: out of every folder.
+	topLevel: "Top level",
 	rename: "Rename",
 	regenerateTitle: "Regenerate title",
 	exportMarkdown: "Export as Markdown…",
@@ -142,12 +153,21 @@ const zh: SidebarStrings = {
 	moveOutsideFolders: "移出所有文件夹",
 
 	archiveFailed: (archived, failed) => `${failed === 1 ? "这个会话" : `有 ${failed} 个会话`}没能${archived ? "归档" : "取消归档"}，请重试。`,
+	pinFailed: (pinned) => `这个会话没能${pinned ? "置顶" : "取消置顶"}，请重试。`,
+	pinned: "已置顶",
 	folderDeleteFailed: (status) => `文件夹删除失败（${status}）。`,
 	folderDeleteNetwork: "文件夹删除失败：网络错误。",
 
 	batchArchive: (n) => `归档 ${n} 个会话`,
 	batchUnarchive: (n) => `取消归档 ${n} 个会话`,
 	batchMove: (n) => `把 ${n} 个会话移到项目`,
+	batchMoveToFolder: (n) => `把 ${n} 个会话移到文件夹`,
+	pin: "置顶",
+	unpin: "取消置顶",
+	markUnread: "标记为未读",
+	markRead: "标记为已读",
+	moveToFolder: "移到文件夹",
+	topLevel: "顶层",
 	rename: "重命名",
 	regenerateTitle: "重新生成标题",
 	exportMarkdown: "导出为 Markdown…",

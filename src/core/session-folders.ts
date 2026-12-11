@@ -35,13 +35,16 @@ const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: tr
  *   (`include`) hides is hidden, unless it still leads to a shown folder.
  * - `hideEmptyFolders` (the Archived tab) hides every folder without shown
  *   sessions, as search does.
+ * - `lift` takes shown sessions out of the tree (the Pinned group shows them
+ *   above it): a lifted session neither appears in its folder nor keeps that
+ *   folder from showing as empty.
  * `sessions` is every session; `include` is the existing type filter;
  * `query` scores titles exactly like the flat list did.
  */
 export function buildSessionTree<T extends SidebarSession>(
 	sessions: readonly T[],
 	organization: SourceOrganization | undefined,
-	options: { query: string; include?: (session: T) => boolean; hideEmptyFolders?: boolean },
+	options: { query: string; include?: (session: T) => boolean; hideEmptyFolders?: boolean; lift?: (session: T) => boolean },
 ): SessionTreeNode<T>[] {
 	const query = options.query.trim();
 	const folders = organization?.folders ?? [];
@@ -49,10 +52,12 @@ export function buildSessionTree<T extends SidebarSession>(
 	const sessionsByFolder = new Map<string | null, SessionTreeNode<T>[]>();
 	const occupied = new Set<string>(); // folders directly holding any session
 	for (const session of sessions) {
+		const shown = !options.include || options.include(session);
+		if (shown && options.lift?.(session)) continue;
 		const placed = organization ? placementOf(organization, session.id)?.folderId ?? null : null;
 		const parent = placed !== null && folderIds.has(placed) ? placed : null;
 		if (parent !== null) occupied.add(parent);
-		if (options.include && !options.include(session)) continue;
+		if (!shown) continue;
 		const score = query ? fuzzyScore(query, session.title) : 0;
 		if (score === null) continue;
 		const list = sessionsByFolder.get(parent) ?? [];
@@ -95,6 +100,36 @@ export function buildSessionTree<T extends SidebarSession>(
 		return children.sort(compare);
 	};
 	return build(null, new Set());
+}
+
+/** The sidebar's Pinned group: the shown sessions that carry a pin, newest
+ * activity first (the list's own order). */
+export function pinnedSessions<T extends SidebarSession & { pinnedAt?: string }>(
+	sessions: readonly T[],
+	include?: (session: T) => boolean,
+): T[] {
+	return sessions
+		.filter((s) => s.pinnedAt !== undefined && (!include || include(s)))
+		.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
+}
+
+/** The folders a "Move to folder" submenu lists: the whole folder tree,
+ * depth-first, A–Z within a level. `excludeSubtree` leaves out a folder and
+ * everything under it (a folder cannot move into itself). */
+export function folderChoices(organization: SourceOrganization, excludeSubtree?: string): { folder: SourceFolder; depth: number }[] {
+	const out: { folder: SourceFolder; depth: number }[] = [];
+	const ids = new Set(organization.folders.map((f) => f.id));
+	const walk = (parentId: string | null, depth: number, seen: Set<string>) => {
+		const level = organization.folders
+			.filter((f) => (f.parentId !== null && ids.has(f.parentId) ? f.parentId : null) === parentId && !seen.has(f.id) && f.id !== excludeSubtree)
+			.sort((a, b) => collator.compare(a.name, b.name) || a.id.localeCompare(b.id));
+		for (const folder of level) {
+			out.push({ folder, depth });
+			walk(folder.id, depth + 1, new Set([...seen, folder.id]));
+		}
+	};
+	walk(null, 0, new Set());
+	return out;
 }
 
 export type SessionTreeRow<T extends SidebarSession> =

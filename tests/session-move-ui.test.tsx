@@ -19,7 +19,6 @@ import { dragSessionIds, isSessionDrag, parseSessionDrag, sourceDragPayload, SES
 import { SESSION_MOVED_EVENT, announceSessionMoved } from "../components/session-moved.ts";
 import type { MoveOutcome } from "../components/move-session.ts";
 import { SessionProjectMenuBody } from "../components/session-project-chip.tsx";
-import { MoveToProjectItems } from "../components/move-to-project-menu.tsx";
 import { ProjectMenuBody } from "../components/project-switcher.tsx";
 import { SourceDragRow, SOURCE_DRAG_TYPE } from "../components/source-folder-tree.tsx";
 import type { ProjectSummary } from "../components/project-context.tsx";
@@ -261,16 +260,7 @@ describe("project chip menu", () => {
 	});
 });
 
-describe("batch menu item", () => {
-	it("names how many sessions move, and still lists only the other projects", () => {
-		const html = renderToStaticMarkup(
-			<MoveToProjectItems projects={[DEFAULT, PHYSICS]} sessionProjectId="default" expanded onToggle={noop} onMove={noop} label="Move 3 sessions to project" />);
-		assert.match(html, /Move 3 sessions to project/);
-		assert.match(html, /aria-label="Move 3 sessions to project"/);
-		assert.match(html, /data-testid="ctx-move-p-physics"/);
-		assert.doesNotMatch(html, /data-testid="ctx-move-default"/);
-	});
-});
+// The batch menu's Move N sessions to project row: tests/context-menu.test.tsx.
 
 describe("session moved announcement", () => {
 	it("is a window event carrying the session, target, revision and who moved it", () => {

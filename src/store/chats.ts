@@ -322,6 +322,17 @@ function setChatArchived(id: string, archived: boolean): ChatRecord | null {
 	return record;
 }
 
+function setChatPinned(id: string, pinned: boolean): ChatRecord | null {
+	const record = getChat(id);
+	if (!record) return null;
+	if (pinned === (record.pinnedAt !== undefined)) return record;
+	if (pinned) record.pinnedAt = new Date().toISOString();
+	else delete record.pinnedAt;
+	writeChat(record);
+	emit("chats-changed", {});
+	return record;
+}
+
 /** The title model's write: one synchronous compare-and-set against what the
  * run started from, so a rename (or a second writer) during the model call
  * wins. Not conversation activity: updatedAt stays put. */
@@ -429,6 +440,7 @@ export const chatStore: ChatStore = {
 	moveChat,
 	renameChat,
 	setChatArchived,
+	setChatPinned,
 	setChatPacing,
 	setGeneratedTitle,
 	deleteChat,
