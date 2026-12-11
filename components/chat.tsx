@@ -59,8 +59,8 @@ import { createDockMorph, createDockWidthMorph } from "@/components/dock-morph";
 import { useAppearance } from "@/components/settings/appearance";
 import { dockContainerMax, layoutFontKey, questionCardGeometry, rootRem, type QuestionLayout } from "@/components/question-layout";
 import { QueuedSteersBody, type QueuedSteerLine } from "@/components/queued-steers";
-import { TodoPanel } from "@/components/todo-panel";
-import { latestTodo, type TodoItem } from "@/src/core";
+import { SessionTodoRail } from "@/components/todo-panel";
+import { latestTodo } from "@/src/core";
 import { pendingPauseOf } from "@/src/core";
 import { activeAutoMode, effectiveKindOf, effectiveKindOfMode } from "@/src/core";
 import { pacingApplies, type ChatPacing } from "@/src/core";
@@ -735,10 +735,6 @@ export function Chat({
 	// replaces the composer. Computed from the NATIVE record (the fold is
 	// the gate the tools themselves read), not the projected view.
 	const activeProblem = activeProblemOf(nativeMessages);
-	// While he answers (a question or a problem owns the dock), the todo list
-	// leaves the dock's top, where it would crowd the answer, and sits at the
-	// end of the transcript instead (owner, 2026-12-06).
-	const todoAtTail = !!(pending || pluginOwnsDock || activeProblem) && !!todoItems;
 	const activeProblemOccurrence = activeProblemOccurrenceOf(nativeMessages);
 	const activeProblemRef = useRef(activeProblem);
 	activeProblemRef.current = activeProblem;
@@ -2922,7 +2918,6 @@ ${draft}` : item.text);
 									onReply={(text) => { void prepareText(text); }}
 								/>
 							)}
-							{todoAtTail && <div className="mt-3"><TodoPanel items={todoItems} /></div>}
 							{compacting && (
 								<span className="flex items-center gap-2 font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground">
 									<BrailleSpinner label={str.compactingContext} />
@@ -3037,7 +3032,6 @@ ${draft}` : item.text);
 					dictationCancel={dictation.cancel}
 					dictationActive={dictation.active}
 					queuedSteers={visibleQueuedSteers(steerQueue, nativeMessages)}
-					todo={todoAtTail ? null : todoItems}
 					// The line's actions need the plain composer (a question
 					// owning the dock leaves the lines read-only).
 					onEditQueuedSteer={sendAllowed ? editQueuedSteer : undefined}
@@ -3135,6 +3129,8 @@ ${draft}` : item.text);
 					}}
 				/>
 				</Conversation>
+				{/* The teacher's task list, at the area's left edge above the dock. */}
+				<SessionTodoRail items={todoItems} bottomClearance={dockReserve} />
 				{outline && (
 					<SessionOutlineDrawer
 						outline={outline}
@@ -3444,7 +3440,6 @@ export function DockOverlay({
 	setupCta,
 	composerLock,
 	queuedSteers,
-	todo,
 	onEditQueuedSteer,
 	onSendQueuedSteerNow,
 	selectionActions,
@@ -3536,8 +3531,6 @@ export function DockOverlay({
 	/** The queued-steer indicator's lines (composer steering, 2026-10-03):
 	 *  already filtered by visibleQueuedSteers — only undrained steers. */
 	queuedSteers: QueuedSteerLine[];
-	/** The teacher's latest working list (the todo tool), or null. */
-	todo?: TodoItem[] | null;
 	/** The line's Edit and Send now (2026-12-05); absent while the plain
 	 *  composer is not usable — the lines are then read-only. */
 	onEditQueuedSteer?: (id: string) => void;
@@ -4102,7 +4095,6 @@ export function DockOverlay({
 					    one-liners above the shell - right-aligned to where its corner
 					    rounding starts, truncated, no background, no container. A
 					    line dies when its card lands (visibleQueuedSteers). */}
-					<TodoPanel items={todo ?? null} />
 					<QueuedSteersBody steers={queuedSteers} onEdit={onEditQueuedSteer} onSendNow={onSendQueuedSteerNow} />
 					{/* Question attachments, inline (owner 2026-12-02): when the flank
 					    is too narrow for them, they sit above the card instead. */}

@@ -166,7 +166,7 @@ export function ToolPartRenderer({ part }: { part: LhViewPart }) {
 	// validator error text, including when the renderer is missing.
 	if (part.pluginQuestion) return <p role="status" className="text-xs text-muted-foreground">{t.questionUnavailable}</p>;
 	const toolName = part.type.slice("tool-".length);
-	// The teacher's working list shows in the panel above the composer
+	// The teacher's working list shows at the session area's left edge
 	// (components/todo-panel.tsx), never in the transcript.
 	if (toolName === "todo") return null;
 	// A pause (core/segments.ts) draws its buttons under the part, not here.

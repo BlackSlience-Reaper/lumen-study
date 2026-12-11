@@ -16,7 +16,7 @@ import { AppLocaleProvider } from "../components/app-locale.tsx";
 import { AnsweredCard } from "../components/answered-card.tsx";
 import { QuestionDock, QuestionDockBar, questionCardLabel } from "../components/question-dock.tsx";
 import { QuestionSetHeldView } from "../components/question-set-nav.tsx";
-import { TodoPanel } from "../components/todo-panel.tsx";
+import { TodoRail } from "../components/todo-panel.tsx";
 import { ASK_BOX_PLACEHOLDER } from "../components/question-ask-box.tsx";
 import { ASK_BROKEN_QUESTION_FIRST, ASK_WAIT_FOR_TEACHER } from "../components/ask-teacher-popover.tsx";
 import { CHALLENGE_HINT_UNAVAILABLE, CHECK_UNAVAILABLE } from "../components/use-answer-assist.ts";
@@ -99,10 +99,14 @@ describe("the answered card in Chinese", () => {
 });
 
 describe("the task list and the side question in Chinese", () => {
-	it("a finished list folds to its count", () => {
-		const html = zh(<TodoPanel items={[{ content: "One", status: "completed" }, { content: "Two", status: "completed" }]} />);
-		assert.match(html, /已完成 2 项任务/);
-		assert.match(html, /aria-label="展开任务列表"/);
+	it("the list's name and its fold buttons", () => {
+		const items = [{ content: "One", status: "completed" as const }, { content: "Two", status: "in_progress" as const }];
+		const open = zh(<TodoRail items={items} folded={false} onFold={() => {}} />);
+		assert.match(open, /aria-label="老师的任务清单"/);
+		assert.match(open, /aria-label="收起任务列表"/);
+		const folded = zh(<TodoRail items={items} folded onFold={() => {}} />);
+		assert.match(folded, /aria-label="展开任务列表"/);
+		assert.match(folded, /aria-label="进行中: Two"/);
 	});
 	it("a fork's button, label and reply count", () => {
 		const zhStrings = sideThreadStrings("zh");
