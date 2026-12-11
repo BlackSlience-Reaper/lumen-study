@@ -570,6 +570,16 @@ function projectMarker(marker: LhMarkerMessage, out: LhViewMessage[]): void {
 			});
 			return;
 		}
+		case "segment-continue": {
+			// The learner's go-ahead after a part (core/segments.ts): no
+			// bubble, only a faint divider between the parts it joins.
+			out.push({
+				id: marker.id,
+				role: "user",
+				parts: [{ type: "data-segment-continue", id: `sc_${marker.id}`, data: null }],
+			});
+			return;
+		}
 		case "mock-quiz": {
 			// The learner's mock-quiz request (finals-week plan #13): a
 			// centered line drawn off the details (count, minutes); the

@@ -169,6 +169,8 @@ export function ToolPartRenderer({ part }: { part: LhViewPart }) {
 	// The teacher's working list shows in the panel above the composer
 	// (components/todo-panel.tsx), never in the transcript.
 	if (toolName === "todo") return null;
+	// A pause (core/segments.ts) draws its buttons under the part, not here.
+	if (toolName === "pause") return null;
 	const Builtin = Object.hasOwn(artifactRenderers, toolName) ? artifactRenderers[toolName] : undefined;
 	const reserved = Builtin || toolName === "plan_init" || (QUESTION_TOOLS as readonly string[]).includes(toolName);
 	if (reserved && part.state === "input-streaming") return <LiveToolCard part={part as ArtifactPartProps["part"]} />;

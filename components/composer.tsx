@@ -37,7 +37,9 @@ export function enterAction(state: {
 	/** The between-problems pause is live: practice session, nothing
 	 *  active, no turn/compaction in flight (the caller's fold). */
 	nextProblem?: boolean;
-}): "stop" | "send" | "next" | "none" {
+	/** The teacher paused after a part of an explanation (core/segments.ts). */
+	continueSegment?: boolean;
+}): "stop" | "send" | "next" | "continue" | "none" {
 	// Composer steering (owner arc 2026-10-03): while a turn runs, typed
 	// text makes Enter a STEER (or a no-op if sending is momentarily gated,
 	// never an accidental Stop — M6); Enter with an empty composer stays the
@@ -46,6 +48,7 @@ export function enterAction(state: {
 	if (state.busy) return hasContent ? (state.canSend ? "send" : "none") : "stop";
 	if (state.canSend) return "send";
 	if (state.nextProblem && !hasContent) return "next";
+	if (state.continueSegment && !hasContent) return "continue";
 	return "none";
 }
 
@@ -69,6 +72,8 @@ export function ChatSessionComposer({
 	placeholder,
 	nextProblem,
 	onNext,
+	continueSegment,
+	onContinue,
 	pendingInput = false,
 	images,
 	onPasteImages,
@@ -88,6 +93,8 @@ export function ChatSessionComposer({
 	placeholder?: string;
 	nextProblem?: boolean;
 	onNext?: () => void;
+	continueSegment?: boolean;
+	onContinue?: () => void;
 	pendingInput?: boolean;
 	/** Pasted images waiting to be sent with the message (the page owns them). */
 	images?: readonly DraftImage[];
@@ -118,6 +125,8 @@ export function ChatSessionComposer({
 			placeholder={placeholder}
 			nextProblem={nextProblem}
 			onNext={onNext}
+			continueSegment={continueSegment}
+			onContinue={onContinue}
 			images={images}
 			onPasteImages={onPasteImages}
 			onRemoveImage={onRemoveImage}
@@ -139,6 +148,8 @@ export function Composer({
 	placeholder: placeholderProp,
 	nextProblem = false,
 	onNext,
+	continueSegment = false,
+	onContinue,
 	defaultDropTarget = true,
 	fileInsertion = true,
 	images,
@@ -175,6 +186,11 @@ export function Composer({
 	/** The signal's dispatcher (send({type:"next"})) — the chip and the
 	 *  empty-Enter share it. */
 	onNext?: () => void;
+	/** The teacher paused after a part (core/segments.ts): Enter on the
+	 *  empty composer continues. The send button stays as it is; 继续 shows
+	 *  under the part. */
+	continueSegment?: boolean;
+	onContinue?: () => void;
 	/** Neutral plugin composers opt out without changing core defaults. */
 	defaultDropTarget?: boolean;
 	fileInsertion?: boolean;
@@ -198,10 +214,11 @@ export function Composer({
 	const effectiveHasContent = hasContent ?? canSend;
 	const showStop = busy && !effectiveHasContent;
 	const act = () => {
-		const action = enterAction({ busy, canSend, hasContent: effectiveHasContent, nextProblem });
+		const action = enterAction({ busy, canSend, hasContent: effectiveHasContent, nextProblem, continueSegment });
 		if (action === "stop") onStop();
 		else if (action === "send") onSend();
 		else if (action === "next") onNext?.();
+		else if (action === "continue") onContinue?.();
 	};
 	const ownInputRef = useRef<HTMLDivElement>(null);
 	const editorRef = inputRef ?? ownInputRef;

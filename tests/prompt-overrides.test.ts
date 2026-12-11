@@ -188,6 +188,7 @@ describe("the source-derived segment list", () => {
 				"shared/30-learner-files.md",
 				"shared/35-side-conversations.md",
 				"shared/40-formatting.md",
+				"shared/42-segments.md",
 				"shared/45-tools.md",
 				"shared/46-todo.md",
 				"shared/47-skills.md",

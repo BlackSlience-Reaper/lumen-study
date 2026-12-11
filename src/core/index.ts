@@ -124,6 +124,9 @@ export * from "./pacing.ts";
 // The mock quiz (finals-week plan #13): the request marker, the set it
 // starts, and the facts each of its answers carries.
 export * from "./mock-quiz.ts";
+// segments.ts (2026-12-11): explanations in parts — the pause tool's name,
+// the continue marker and the pause still waiting on the learner. Pure.
+export * from "./segments.ts";
 // mistakes.ts (finals-week plan #6): the mistakes book read out of the
 // transcripts, its order and filters. Pure, browser-safe.
 export * from "./mistakes.ts";

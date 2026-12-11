@@ -61,6 +61,7 @@ import { dockContainerMax, layoutFontKey, questionCardGeometry, rootRem, type Qu
 import { QueuedSteersBody, type QueuedSteerLine } from "@/components/queued-steers";
 import { TodoPanel } from "@/components/todo-panel";
 import { latestTodo, type TodoItem } from "@/src/core";
+import { pendingPauseOf } from "@/src/core";
 import { activeAutoMode, effectiveKindOf, effectiveKindOfMode } from "@/src/core";
 import { pacingApplies, type ChatPacing } from "@/src/core";
 import { mockQuizApplies, mockQuizFor, type MockQuizAnswerMeta } from "@/src/core";
@@ -134,6 +135,7 @@ import { SideThreadBody, SideThreadPanel, SideThreadPopover } from "@/components
 import { SessionOutlineButton, SessionOutlineDrawer, revealOutlineTarget } from "@/components/session-outline";
 import { SessionPacingMenu } from "@/components/pacing-menu";
 import { MockQuizBar, MockQuizLauncher, MockQuizRequestLine, useMockQuizRun, usePracticeMockMistakes } from "@/components/mock-quiz";
+import { SegmentDivider, SegmentPauseOffer } from "@/components/segment-pause";
 import { outlineKeyOfPart, sessionOutline, type OutlineSideEntry, type OutlineTarget } from "@/components/session-outline-model";
 import { FigureWindowContext, diagramLanguages, useFigureWindowState } from "@/components/figure-window-context";
 import { FigureWindow } from "@/components/figure-window";
@@ -1558,6 +1560,12 @@ export function Chat({
 					(b, contentIndex) => b.type === "toolCall" && !!practiceProblemForCall(nativeMessages, { messageId: m.id, contentIndex, toolCallId: b.id, toolName: b.name }),
 				),
 		);
+	/* AN EXPLANATION IN PARTS (core/segments.ts): the teacher paused after a
+	 * part and nothing has come in since. 继续 and the teacher's quick
+	 * replies show under the part; Enter on an empty composer continues. */
+	const segmentPause = useMemo(() => pendingPauseOf(nativeMessages), [nativeMessages]);
+	const continueReady = !!segmentPause && !nextReady && sendAllowed && !busy && !pendingTextInput;
+
 	/* ASKING THE TEACHER DURING A QUESTION (plan 6): the box under the card
 	 * and the highlight Ask both pause the open builtin question and send his
 	 * words as a message; Hint asks the cheap helper for a nudge instead.
@@ -1781,6 +1789,12 @@ export function Chat({
 		if (pendingTextInput) { void prepareText(); return; }
 		void send({ type: "next" });
 	}, [nextReady, send, submissionRunner, pendingTextInput]);
+	const sendContinue = useCallback(() => {
+		if (!continueReady || submissionRunner.occupied) return;
+		void send({ type: "continue-segment" });
+	}, [continueReady, send, submissionRunner]);
+	/** Enter away from any typing surface: the practice go-ahead or the next part. */
+	const sendGoAhead = useCallback(() => { if (nextReady) sendNext(); else sendContinue(); }, [nextReady, sendNext, sendContinue]);
 
 	/* ENTER FROM ANYWHERE (owner round 16 refinement, 2026-10-06 —
 	 * keyboard-first): the move-on must not require composer focus. The
@@ -1790,7 +1804,7 @@ export function Chat({
 	 * self-guards on nextReady, so the listener is inert outside the
 	 * pause — the dock-mounted listeners are gone by then (docks unmount
 	 * when nothing is active; the two never overlap). */
-	useEnterSubmits(sendNext, sessionFindScopeRef);
+	useEnterSubmits(sendGoAhead, sessionFindScopeRef);
 
 	const syncFromServer = useCallback(async () => {
 		const record = await readRecord().catch(() => undefined);
@@ -2690,6 +2704,8 @@ ${draft}` : item.text);
 												return <ThinkingCard key={pi} data={part.data as PracticeThinkingData} />;
 											case "data-mock-quiz":
 												return <MockQuizRequestLine key={pi} data={part.data} />;
+											case "data-segment-continue":
+												return <SegmentDivider key={pi} />;
 											case "data-practice-next":
 												// The learner's move-on signal (owner round 16): a compact
 												// centered mono-caps line — chrome, the dismissal register.
@@ -2895,6 +2911,13 @@ ${draft}` : item.text);
 						    the summarizer holds the model gate. Mutually exclusive with
 						    the THINKING placeholder by construction (the gate sits
 						    BEFORE beginTurn; the settle kick runs after endTurn). */}
+							{continueReady && segmentPause && (
+								<SegmentPauseOffer
+									replies={segmentPause.replies}
+									onContinue={sendContinue}
+									onReply={(text) => { void prepareText(text); }}
+								/>
+							)}
 							{todoAtTail && <div className="mt-3"><TodoPanel items={todoItems} /></div>}
 							{compacting && (
 								<span className="flex items-center gap-2 font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -3079,7 +3102,9 @@ ${draft}` : item.text);
 							// applies.
 							nextProblem={nextReady}
 							onNext={sendNext}
-							placeholder={nextReady ? str.nextReadyPlaceholder : undefined}
+							continueSegment={continueReady}
+							onContinue={sendContinue}
+							placeholder={nextReady ? str.nextReadyPlaceholder : continueReady ? str.continueReadyPlaceholder : undefined}
 						/>
 					)}
 					onSubmitAnswer={(output) => {

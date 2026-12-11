@@ -33,6 +33,7 @@ import { pluginProblemTools, isPluginProblemPoseAcknowledgment, type NativePlugi
 import { healToolRecord, withArgumentHeal } from "./tools/heal.ts";
 import { endTurnAfterToolCall, sendToUserApplies, sendToUserTool } from "./tools/send-to-user.ts";
 import { makeNarrationGuard, narrationGuardApplies, SEND_TO_USER_DELIVERY_RULE } from "./narration-guard.ts";
+import { PAUSE_TOOL } from "../core/segments.ts";
 import { createReadTool, readTool } from "./tools/read.ts";
 import { withBatchTool } from "./tools/batch.ts";
 import { BATCH_TOOL } from "../core/batch.ts";
@@ -77,7 +78,7 @@ export type AgentKind = "prober" | "teacher" | "practice" | "intake" | "ask" | "
  * New builtin names must join this catalog; actual turn tools are reserved too. */
 export const CONVERSATION_TOOL_NAMES = Object.freeze([
 	...QUESTION_TOOLS, ...TOGGLEABLE_TOOLS, "probe_done", "read", "ls", "find", "grep",
-	"plan_init", "plan_cancel", "list_sessions", "list_propositions", "problem", "conclude", "memory_read", "memory_commit", "offer_practice", BATCH_TOOL, sendToUserTool.name,
+	"plan_init", "plan_cancel", "list_sessions", "list_propositions", "problem", "conclude", "memory_read", "memory_commit", "offer_practice", BATCH_TOOL, sendToUserTool.name, PAUSE_TOOL,
 	...AUTO_MODES.map((mode) => LOAD_TOOL_NAMES[mode]), LOAD_SKILL_TOOL,
 ] as const);
 

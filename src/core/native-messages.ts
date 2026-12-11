@@ -85,6 +85,7 @@ export interface LhMarkerMessage {
 		| "practice-thinking"
 		| "plugin-problem-submission"
 		| "practice-next"
+		| "segment-continue"
 		| "mock-quiz"
 		| "problem-dismissed"
 		| "compaction"
@@ -178,6 +179,8 @@ function tailIgnoringSideQuestions<T>(messages: readonly T[]): readonly T[] {
 // ─── explicit learner-facing output ─────────────────────────────────────────
 
 export const SEND_TO_USER_TOOL = "send_to_user";
+/** The tool that ends a turn after one part of an explanation (core/segments.ts). */
+export const PAUSE_TOOL = "pause";
 
 /** Read the output tool's message without changing the native call. Also
  * accepts partial arguments while streaming; malformed/empty inputs carry
@@ -1134,7 +1137,7 @@ export function nativeInputCause(message: AgentMessage, history: readonly AgentM
 	if (message.role === "system" || message.role === "assistant") return "neutral";
 	if (message.role === "custom") {
 		if (["probe-handoff", "subagent-steer", "subagent-abort", "assistant-check"].includes(message.customType)) return "automatic";
-		if (["practice-thinking", "plugin-problem-submission", "practice-next", "mock-quiz"].includes(message.customType)) return "learner";
+		if (["practice-thinking", "plugin-problem-submission", "practice-next", "segment-continue", "mock-quiz"].includes(message.customType)) return "learner";
 		return ["graph-context", "plan-block", "problem-dismissed", "compaction", "side-question", "side-question-told", "todo-reminder"].includes(message.customType) ? "neutral" : "unrecognizable";
 	}
 	if (message.role === "toolResult") {
@@ -1236,6 +1239,15 @@ export function needsContinuation(record: readonly LhMessage[]): boolean {
 		(m) => !m.isError && m.toolName === "probe_done" && (m.details as { ok?: unknown } | null)?.ok !== false,
 	);
 	if (concludedProbe) return false;
+	// DELIBERATE ENDS (2026-12-11): a clean `pause` (an explanation in parts
+	// waiting on the learner, core/segments.ts) or a clean final send_to_user
+	// (end_turn) ended its turn on purpose. Nothing is owed until the
+	// learner says something; a continuation here would write the next part
+	// unasked, or a phantom closing turn, on every reload. A failed call
+	// still owes its retry.
+	const endedOnPurpose = results.some((m) => !m.isError && (m.toolName === PAUSE_TOOL || (m.toolName === SEND_TO_USER_TOOL &&
+		(content as AssistantMessage["content"]).some((call) => call.type === "toolCall" && call.id === m.toolCallId && (call.arguments as { end_turn?: unknown } | undefined)?.end_turn === true))));
+	if (endedOnPurpose) return false;
 	const answered = new Set(results.map((m) => m.toolCallId));
 	const calls = (content as Array<{ type?: string; id?: string; name?: string }>).filter(
 		(b) => b.type === "toolCall" && typeof b.id === "string",

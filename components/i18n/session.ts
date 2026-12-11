@@ -88,6 +88,9 @@ const en = {
 	dismissQuestion: "Dismiss question",
 	optionsCorrected: "The options were corrected — choose again.",
 	nextReadyPlaceholder: "Ask anything, or press Enter for the next one.",
+	/** The button under a part the teacher paused after. */
+	continueSegment: "Continue",
+	continueReadyPlaceholder: "Ask about this part, or press Enter to continue.",
 	hint: "Hint",
 	hintOnSelection: "Ask for a hint on this selection",
 	shortenSelection: "Shorten selection",
@@ -191,6 +194,8 @@ const zh: SessionStrings = {
 	dismissQuestion: "跳过这道题",
 	optionsCorrected: "选项已更正，请重新选择。",
 	nextReadyPlaceholder: "有问题随时问，或按 Enter 进入下一题。",
+	continueSegment: "继续",
+	continueReadyPlaceholder: "对这一段有疑问就直接问，或按 Enter 继续。",
 	hint: "提示",
 	hintOnSelection: "针对选中的内容要一个提示",
 	shortenSelection: "请缩短选区",

@@ -96,6 +96,7 @@ describe("the auto prompt", () => {
 			"shared/30-learner-files.md",
 			"shared/35-side-conversations.md",
 			"shared/40-formatting.md",
+			"shared/42-segments.md",
 			"shared/45-tools.md",
 			"shared/47-skills.md",
 		]);
@@ -144,7 +145,7 @@ describe("the auto agent", () => {
 		const { engine, requests } = scripted([fauxAssistantMessage([fauxText("Hello.")])]);
 		await createAutoAgent(contexts(id), { engine, chatId: id }).prompt("Hi.");
 		assert.equal(requests[0]!.system, composeInstructions("auto"));
-		assert.deepEqual(requests[0]!.tools, ["ask_user_question", "batch", "find", "grep", ...LOADS, "ls", "read"].sort());
+		assert.deepEqual(requests[0]!.tools, ["ask_user_question", "batch", "find", "grep", ...LOADS, "ls", "pause", "read"].sort());
 	});
 
 	it("a load returns the instructions and swaps the mode's tools in, then out on the next load", async () => {

@@ -93,6 +93,8 @@ export function runRole(part: LhViewPart, index: number, ctx: RunContext): RunRo
 	const tool = part.type.slice("tool-".length);
 	// The working list renders above the composer, not here: it never breaks a run.
 	if (tool === "todo") return "glue";
+	// A pause draws its buttons under the transcript's last part, never a row.
+	if (tool === "pause") return "glue";
 	if (QUIET_TOOLS.has(tool)) return "tool";
 	if (tool === "plan_init") return "plan";
 	if (tool === "probe_done") return "assessment";
