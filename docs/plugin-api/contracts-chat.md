@@ -667,8 +667,8 @@ fallbackDeclined?: true;
 ### CallUsage speed
 
 The fast-mode speed the call was sent at (core/fast-mode.ts); absent = standard speed, and on
-calls recorded before 2026-12-11. Cost is read at that speed's official price, as of the
-record's date (`speedPriceMultiplier`).
+calls recorded before the app tracked speeds. Cost is read at that speed's official price, as
+of the record's date (`speedPriceMultiplier`).
 
 ```ts
 speed?: FastSpeed;
