@@ -11,6 +11,7 @@ import React from "react";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { parseHTML } from "linkedom";
 import type { ReactNode } from "react";
 import { AppLocaleProvider } from "../components/app-locale.tsx";
 import { MarkdownTable } from "../components/md-blocks.tsx";
@@ -28,8 +29,8 @@ import type { LhViewPart } from "../src/core/index.ts";
 
 const zh = (node: ReactNode) => renderToStaticMarkup(<AppLocaleProvider initialLanguage="zh">{node}</AppLocaleProvider>);
 const en = (node: ReactNode) => renderToStaticMarkup(<AppLocaleProvider initialLanguage="en">{node}</AppLocaleProvider>);
-/** The text React writes, without its text-node separators. */
-const text = (html: string) => html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, "");
+/** The text React writes (its text-node separators are comments, so they drop out). */
+const text = (html: string) => parseHTML(`<main>${html}</main>`).document.querySelector("main")!.textContent ?? "";
 
 const PNG = { type: "image" as const, data: "iVBORw0KGgo=", mimeType: "image/png" };
 

@@ -10,6 +10,7 @@ import React from "react";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { parseHTML } from "linkedom";
 import type { ReactNode } from "react";
 import { AppLocaleProvider } from "../components/app-locale.tsx";
 import { AnsweredCard } from "../components/answered-card.tsx";
@@ -88,7 +89,7 @@ describe("the answered card in Chinese", () => {
 		assert.match(html, /— 不对/);
 		assert.match(html, /提示：/);
 		assert.match(html, /答案：/);
-		assert.equal(/correct|Attempt|The answer/.test(html.replace(/<[^>]*>/g, "")), false, "no English words left in the text");
+		assert.equal(/correct|Attempt|The answer/.test(parseHTML(`<main>${html}</main>`).document.querySelector("main")!.textContent ?? ""), false, "no English words left in the text");
 	});
 	it("a skipped question in a set", () => {
 		const answer = dismissedAnswer("explain", CHALLENGE.question);
