@@ -112,7 +112,7 @@ const streamSnapshots = () => [...streams.values()].map(({ buffered, chunks, ...
 // Loopback OpenAI protocol fixture, not a replacement plugin or host module.
 // Responses stay held until the real app has subscribed to its native stream.
 const mock = http.createServer((req, res) => {
-  const fail = error => { fixtureError = error; res.writeHead(400, { "content-type": "application/json" }); res.end(JSON.stringify({ error: { message: String(error) } })); };
+  const fail = error => { fixtureError = error; res.writeHead(400, { "content-type": "application/json" }); res.end(JSON.stringify({ error: { message: "loopback fixture rejected the request" } })); }; // the error itself is rethrown from fixtureError
   try {
     assert.ok([undefined, "Bearer not-needed"].includes(req.headers.authorization), "No real provider credentials may reach fixture");
     if (req.method === "GET" && req.url === "/v1/models") {

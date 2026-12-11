@@ -76,6 +76,8 @@ test("plan 3.1: only an Anthropic first-party API key route is eligible", () => 
 	assert.equal(anthropicApiKeyRoute(fable(), { ...env, ANTHROPIC_OAUTH_TOKEN: "t" }), false, "Pi prefers the OAuth token");
 	assert.equal(anthropicApiKeyRoute(fable(), { ...env, ANTHROPIC_AUTH_TOKEN: "t" }), false);
 	assert.equal(anthropicApiKeyRoute({ ...fable(), baseUrl: "https://proxy.example" }, env), false);
+	assert.equal(anthropicApiKeyRoute({ ...fable(), baseUrl: "https://api.anthropic.com.proxy.example" }, env), false, "a lookalike host is not the first-party API");
+	assert.equal(anthropicApiKeyRoute({ ...fable(), baseUrl: "not a url" }, env), false);
 	assert.equal(anthropicApiKeyRoute({ ...fable(), provider: "openrouter" }, env), false);
 	assert.equal(anthropicApiKeyRoute(piModels().getModel("openai", "gpt-4o-mini")!, env), false);
 });

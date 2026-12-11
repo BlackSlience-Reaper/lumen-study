@@ -34,7 +34,7 @@ export async function POST(request: Request) {
 	// running flags track progress; the promise never blocks the response.
 	// An unknown chat runs nowhere (the pipeline refuses it before any batch).
 	void extractionFor(projectIdOf(getChat(chatId))).runExtraction(chatId).catch((err: unknown) => {
-		console.error(`[chat ${chatId}] manual extraction failed:`, err);
+		console.error("[chat %s] manual extraction failed:", chatId, err); // the id from the body stays out of the format string
 	});
 	// The run registers before its first await, so the registry already
 	// tells whether it started. `registered: false` = it never did: refused

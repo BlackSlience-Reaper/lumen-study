@@ -11,7 +11,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { PATHS } from "../../config.ts";
+import { PATHS, pathInside } from "../../config.ts";
 import { emit } from "../core/events.ts";
 import type { JobStore } from "../core/ports.ts";
 import type { CreateJobInit, JobPatch } from "../core/ports.ts";
@@ -27,7 +27,7 @@ const jobCache = new Map<string, { mtimeMs: number; size: number; record: JobRec
 
 function jobFile(id: string): string {
 	if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new Error(`Invalid job id: ${id}`);
-	return path.join(/* turbopackIgnore: true */ JOBS_DIR, `${id}.json`);
+	return pathInside(JOBS_DIR, `${id}.json`);
 }
 
 /** Use the shared retry/cleanup law, but never truncate a plugin-linked job.

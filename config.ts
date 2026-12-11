@@ -129,11 +129,22 @@ export interface GraphPaths {
 	format: string;
 }
 
+/** `name` resolved inside `dir`, or a throw when it would land anywhere
+ *  else. Callers still validate their ids first; this is the backstop for
+ *  an id that reaches a path without it, and the check CodeQL's path
+ *  injection query recognizes (resolve, then startsWith the folder). */
+export function pathInside(dir: string, name: string): string {
+	const base = path.resolve(/* turbopackIgnore: true */ dir);
+	const full = path.resolve(/* turbopackIgnore: true */ base, name);
+	if (!full.startsWith(base + path.sep)) throw new Error(`Path leaves ${base}: ${name}`);
+	return full;
+}
+
 /** A project's own directory (data/projects/<id>); the default project has
  *  none — its data predates projects and stays where it was. */
 export function projectDir(projectId: string): string {
 	if (!isProjectId(projectId) || projectId === DEFAULT_PROJECT_ID) throw new Error(`No project directory for: ${projectId}`);
-	return path.join(/* turbopackIgnore: true */ PROJECTS_DIR, projectId);
+	return pathInside(PROJECTS_DIR, projectId);
 }
 
 /** Where a project's graph lives: data/graph for the default project,

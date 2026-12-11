@@ -44,16 +44,41 @@ test("plugin runtime and background capture paths never become deployment assets
 	}
 });
 
-test("independent plugin-data and provider-debug filename producers retain their opt-outs", () => {
+test("independent plugin-data filename producers retain their opt-outs", () => {
 	for (const [relative, matches, count] of [
 		["src/store/plugin-data-paths.ts", (_call: ts.CallExpression) => true, 3],
 		["src/store/plugin-task-records.ts", (call: ts.CallExpression) => call.arguments.length === 2 && ts.isStringLiteral(call.arguments[1]!) && call.arguments[1]!.text === "tasks", 2],
 		["src/server/plugin-inference.ts", (call: ts.CallExpression) => call.arguments.length === 2 && ts.isStringLiteral(call.arguments[1]!) && call.arguments[1]!.text === "usage.jsonl", 1],
-		["src/agent/provider-events.ts", (call: ts.CallExpression, file: ts.SourceFile) => call.arguments[0]?.getText(file) === "providerEventsDir.current", 1],
 	] as const) {
-		const { file, calls, ignored } = paths(relative);
-		const matched = calls.filter(call => matches(call, file));
+		const { calls, ignored } = paths(relative);
+		const matched = calls.filter(call => matches(call));
 		assert.equal(matched.length, count, `${relative}: expected independently traced runtime producers`);
 		for (const call of matched) assert.ok(ignored(call), `${relative}: runtime data must not be traced`);
 	}
+});
+
+test("provider-debug filenames go through pathInside, whose own resolves carry the opt-out", () => {
+	const events = fs.readFileSync(new URL("../src/agent/provider-events.ts", import.meta.url), "utf8");
+	const eventsFile = ts.createSourceFile("provider-events.ts", events, ts.ScriptTarget.Latest, true);
+	const helperCalls: ts.CallExpression[] = [];
+	const visit = (node: ts.Node) => {
+		if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "pathInside"
+			&& node.arguments[0]?.getText(eventsFile) === "providerEventsDir.current") helperCalls.push(node);
+		ts.forEachChild(node, visit);
+	};
+	visit(eventsFile);
+	assert.equal(helperCalls.length, 1, "the provider-events filename is built by pathInside");
+	assert.equal(paths("src/agent/provider-events.ts").calls.filter(call => call.arguments[0]?.getText() === "providerEventsDir.current").length, 0,
+		"no direct path call on the directory that would need its own opt-out");
+
+	const { file, calls, ignored } = paths("config.ts");
+	const insideHelper = (call: ts.Node): boolean => {
+		for (let node: ts.Node | undefined = call.parent; node; node = node.parent) {
+			if (ts.isFunctionDeclaration(node)) return node.name?.text === "pathInside";
+		}
+		return false;
+	};
+	const resolves = calls.filter(insideHelper);
+	assert.equal(resolves.length, 2);
+	for (const call of resolves) assert.ok(ignored(call), `pathInside must not trace runtime data: ${call.getText(file)}`);
 });
