@@ -2001,7 +2001,6 @@ export function Chat({
 		() => diagramLanguages(pluginDiagramLanguageKey ? pluginDiagramLanguageKey.split(" ") : []),
 		[pluginDiagramLanguageKey],
 	);
-	const figureWindow = useFigureWindowState({ record: nativeMessages, view: messages, languages: figureLanguages, streamingMessageId });
 
 	// Overlay mirrors for the layered-Esc gate (owner 2026-10-04): the
 	// lh:kbd-abort-turn handler reads these at EVENT time — declared here
@@ -2147,6 +2146,8 @@ export function Chat({
 	// (duplicate message ids). So: a settle during a busy turn defers the
 	// sync; the next idle fetch adopts the finished record.
 	const [jobs, setJobs] = useState<JobRecord[]>([]);
+	// The figure window (above): a figure or demo being made shows there as a drawing.
+	const figureWindow = useFigureWindowState({ record: nativeMessages, view: messages, languages: figureLanguages, streamingMessageId, jobs });
 	const questionAttachmentRecords = useQuestionAttachmentRecords(chatId);
 	const localStreamRef = useRef(false);
 	localStreamRef.current = localStream;

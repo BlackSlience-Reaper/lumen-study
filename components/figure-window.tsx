@@ -9,6 +9,7 @@ import { VisualWindowBody } from "@/components/artifacts/visual-card";
 import { DemoWindowBody } from "@/components/artifacts/demo-card";
 import { ImageWindowBody } from "@/components/artifacts/image-card";
 import { DiagramWindowBody } from "@/components/md-blocks";
+import { DrawingWindowBody } from "@/components/artifacts/drawing-window";
 import {
 	FIGURE_WINDOW_BUTTON,
 	FIGURE_WINDOW_ICONS,
@@ -38,8 +39,11 @@ import { useFigureStrings } from "@/components/i18n/figures";
  * is remembered on this device. ‹ › step through the lesson's items in
  * transcript order; × (or Esc inside it) closes it.
  *
- * Rendered as session content, like the side thread's floating window: the
- * session's full-screen views and app dialogs cover it without closing it.
+ * A figure or demo still being made shows as its 「正在画」 drawing until
+ * the result replaces it (artifacts/drawing-window.tsx).
+ *
+ * Rendered as session content: the session's full-screen views and app
+ * dialogs cover it without closing it.
  */
 
 const RESIZE_HANDLES: { edge: FigureWindowResizeEdge; className: string }[] = [
@@ -160,7 +164,7 @@ function FigureWindowShell({ api, item, areaRef }: { api: FigureWindowApi; item:
 		(direction < 0 ? nextRef : previousRef).current?.focus();
 	}, [item.key]);
 	const Icon = FIGURE_WINDOW_ICONS[item.kind];
-	const tag = (t.tags ?? FIGURE_WINDOW_TAGS)[item.kind];
+	const tag = item.kind === "drawing" && item.error !== undefined ? t.drawingFailedTag : (t.tags ?? FIGURE_WINDOW_TAGS)[item.kind];
 
 	// The title bar belongs to the window, not to the item: stepping to
 	// another item keeps it (and the focused ‹ › button) in place. Each
@@ -239,5 +243,6 @@ function FigureWindowBody({ item, stage, layout }: FigureWindowBodyProps<FigureW
 		case "demo": return <DemoWindowBody item={item} stage={stage} layout={layout} />;
 		case "image": return <ImageWindowBody item={item} stage={stage} layout={layout} />;
 		case "diagram": return <DiagramWindowBody item={item} stage={stage} layout={layout} />;
+		case "drawing": return <DrawingWindowBody item={item} stage={stage} layout={layout} />;
 	}
 }
