@@ -231,10 +231,31 @@ export function ContextMenuSubmenu({ id, testid, listTestid, label, disabled = f
 	children: ReactNode;
 }) {
 	const level = useContext(LevelContext);
+	const interactions = useInteractionLayers();
 	const rowRef = useRef<HTMLButtonElement>(null);
 	const [align, setAlign] = useState<MenuAlign>("left");
+	const open = level?.openSubmenu === id;
+	const closeRef = useRef<() => void>(() => {});
+	// ← goes back to the row from anywhere in the open submenu. It is heard
+	// on the document: on open, focus lands on the submenu shell's body,
+	// which wraps the rows' panel, so a handler on the panel missed the first
+	// ← until an arrow had moved focus onto a row.
+	useEffect(() => {
+		if (!open) return;
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (e.key !== "ArrowLeft" || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+			const panel = document.querySelector<HTMLElement>(`[data-testid="${listTestid}"]`);
+			const focused = document.activeElement;
+			if (!panel || !(focused instanceof Element) || !panel.contains(focused)) return;
+			if (focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement) return;
+			if (!interactions.isElementEligible(panel)) return;
+			e.preventDefault();
+			closeRef.current();
+		};
+		document.addEventListener("keydown", onKeyDown);
+		return () => document.removeEventListener("keydown", onKeyDown);
+	}, [open, listTestid, interactions]);
 	if (!level) return null;
-	const open = level.openSubmenu === id;
 	const mainMenu = () => document.querySelector<HTMLElement>(`[data-testid="${level.menuTestid}"]`);
 	const openIt = () => {
 		if (disabled || open) return;
@@ -247,6 +268,7 @@ export function ContextMenuSubmenu({ id, testid, listTestid, label, disabled = f
 		level.setOpenSubmenu(null);
 		rowRef.current?.focus();
 	};
+	closeRef.current = closeIt;
 	// The submenu's virtual anchor: a zero-height line just above the row's
 	// top, past the main menu's side.
 	const submenuRect = () => {
@@ -269,7 +291,10 @@ export function ContextMenuSubmenu({ id, testid, listTestid, label, disabled = f
 				aria-expanded={open}
 				data-testid={testid}
 				disabled={disabled}
-				onClick={() => (open ? closeIt() : openIt())}
+				// Click only opens: a pointer's hover has already opened the
+				// submenu by the time it clicks, and a toggle closed it again.
+				// ← and Esc are the ways back.
+				onClick={openIt}
 				onMouseEnter={openIt}
 				onKeyDown={(e) => { if (e.key === "ArrowRight") { e.preventDefault(); openIt(); } }}
 				className={cn(ROW, "text-popover-foreground", open && "bg-accent")}
@@ -287,12 +312,7 @@ export function ContextMenuSubmenu({ id, testid, listTestid, label, disabled = f
 					onClose={() => { closeIt(); return "closed"; }}
 					menuClass={SUBMENU_CLASS}
 				>
-					<div
-						role="menu"
-						data-lh-context-submenu={level.menuTestid}
-						className="flex flex-col"
-						onKeyDown={(e) => { if (e.key === "ArrowLeft") { e.preventDefault(); closeIt(); } }}
-					>
+					<div role="menu" data-lh-context-submenu={level.menuTestid} className="flex flex-col">
 						<LevelContext.Provider value={inner}>{children}</LevelContext.Provider>
 					</div>
 				</MenuShell>

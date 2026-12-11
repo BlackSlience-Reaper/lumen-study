@@ -187,8 +187,15 @@ describe("the right-click menu", () => {
 	it("← in a submenu closes it and focuses its row; hovering another row closes it too", async () => withDom(async (controller, render) => {
 		await render(<Fixture picks={[]} />);
 		await click("move");
-		const list = q("move-list")!;
-		await key(controller(), list.querySelector("[role=menu]")!, "ArrowLeft");
+		// Right after opening, focus sits on the submenu shell itself, not a row.
+		assert.equal(document.activeElement, q("move-list"));
+		await key(controller(), document.activeElement!, "ArrowLeft");
+		assert.equal(q("move-list"), null);
+		assert.equal(document.activeElement, q("move"));
+		// And from a row inside it.
+		await click("move");
+		await act(async () => { q("move-b")!.focus(); });
+		await key(controller(), q("move-b")!, "ArrowLeft");
 		assert.equal(q("move-list"), null);
 		assert.equal(document.activeElement, q("move"));
 		await click("move");
@@ -196,6 +203,15 @@ describe("the right-click menu", () => {
 		await act(async () => { q("pin")!.dispatchEvent(new window.Event("mouseover", { bubbles: true })); });
 		assert.equal(q("move-list"), null);
 		assert.ok(q("menu"));
+	}));
+
+	it("a click on a row whose submenu the hover already opened keeps it open", async () => withDom(async (_controller, render) => {
+		await render(<Fixture picks={[]} />);
+		await act(async () => { q("move")!.dispatchEvent(new window.Event("mouseover", { bubbles: true })); });
+		assert.ok(q("move-list"), "hover opens it");
+		await click("move");
+		assert.ok(q("move-list"), "the click does not close it");
+		assert.equal(q("move")!.getAttribute("aria-expanded"), "true");
 	}));
 
 	it("Escape closes the submenu first, then the menu", async () => withDom(async (controller, render) => {
