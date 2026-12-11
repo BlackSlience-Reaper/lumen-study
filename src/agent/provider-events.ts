@@ -27,7 +27,7 @@
 
 import * as fs from "node:fs";
 import path from "node:path";
-import { PATHS } from "../../config.ts";
+import { PATHS, pathInside } from "../../config.ts";
 
 /** Max bytes per chat's JSONL before recording stops (with a marker). */
 const CAP_BYTES = 20 * 1024 * 1024;
@@ -53,7 +53,7 @@ function fileFor(chatId: string): string {
 	// chat ids are app-minted (chat_<base36>) — sanitize against any future
 	// id scheme putting path-hostile characters in here.
 	const safe = chatId.replace(/[^a-zA-Z0-9_-]/g, "_");
-	return path.join(/* turbopackIgnore: true */ providerEventsDir.current, `${safe}.jsonl`);
+	return pathInside(providerEventsDir.current, `${safe}.jsonl`); // cannot throw: `safe` has no dots or separators
 }
 
 function writeLine(file: string, line: Record<string, unknown>): void {

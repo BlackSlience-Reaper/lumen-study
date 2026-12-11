@@ -1118,7 +1118,7 @@ export function createExtractionPipeline(deps: ExtractionPipelineDeps): Extracti
 			if (err instanceof Error && err.name === "AbortError") aborted = true;
 			else {
 				failed++;
-				console.error(`[extraction ${sourceId}] job failed (isolated):`, err);
+				console.error("[extraction %s] job failed (isolated):", sourceId, err);
 			}
 		}
 		if (aborted)
@@ -1265,7 +1265,7 @@ export function createExtractionPipeline(deps: ExtractionPipelineDeps): Extracti
 			// and job-level failures are absorbed at the fan-out site, per
 			// job — merged batches stay covered, partial usage persists per
 			// job, the aggregate returns what actually merged.
-			console.error(`[extraction ${chatId}] pipeline failed (${Math.round(performance.now() - t0)}ms):`, err);
+			console.error("[extraction %s] pipeline failed (%dms):", chatId, Math.round(performance.now() - t0), err);
 			throw err;
 		} finally {
 			inFlight.delete(keyOf(chatId));
@@ -1440,7 +1440,7 @@ export function createExtractionPipeline(deps: ExtractionPipelineDeps): Extracti
 			);
 			return stats;
 		} catch (err) {
-			console.error(`[extraction ${id}] notes pipeline failed (${Math.round(performance.now() - t0)}ms):`, err);
+			console.error("[extraction %s] notes pipeline failed (%dms):", id, Math.round(performance.now() - t0), err);
 			if (err instanceof NotesImportError || err instanceof ModelsNotConfiguredError || err instanceof ProviderKeyMissingError) throw err;
 			throw new NotesImportError(err instanceof Error && err.name === "AbortError" ? "aborted" : "failed", mergedStats,
 				err instanceof Error ? err.message : String(err), { cause: err });

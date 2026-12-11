@@ -85,7 +85,7 @@ for (const [name, surface] of Object.entries(surfaces)) describe(`streaming math
 	it("still removes script/event attributes and blocks javascript links", () => {
 		const document = documentFor(surface('before <script>alert(1)</script> <b onclick="alert(1)">bold</b> [unsafe](javascript:alert) TAIL'));
 		assert.equal(document.querySelectorAll("script, [onclick]").length, 0);
-		assert.ok(![...document.querySelectorAll("[href]")].some(node => node.getAttribute("href")?.startsWith("javascript:")));
+		assert.ok(![...document.querySelectorAll("[href]")].some(node => /^\s*(?:javascript|data|vbscript):/i.test(node.getAttribute("href") ?? "")));
 		assert.ok(!document.body.textContent.includes("alert(1)"));
 		assert.ok(document.body.textContent.includes("TAIL"));
 		assert.ok(document.body.textContent.includes("[blocked]"));

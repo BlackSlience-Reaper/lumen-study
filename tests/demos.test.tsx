@@ -658,6 +658,7 @@ describe("artifact chrome — scrollbar, invert toggles, downloads (release poli
 
 	it("chartSize: width/height attrs are the fallback when no viewBox (figure fullscreen fit math)", () => {
 		assert.deepEqual(chartSize('<svg width="320" height="240"></svg>'), { w: 320, h: 240 });
+		assert.deepEqual(chartSize('<svg width="320.5px" height="240.25"></svg>'), { w: 320.5, h: 240.25 }, "decimal sizes read whole");
 		assert.deepEqual(chartSize('<svg xmlns="x" width="50px" height="25px" viewBox="0 0 100 50"></svg>'), {
 			w: 100,
 			h: 50,
