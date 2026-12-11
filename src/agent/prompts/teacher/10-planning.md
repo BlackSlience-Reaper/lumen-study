@@ -12,6 +12,13 @@ This is the highest-leverage step; don't rush it. With his level and his goal in
 
 A good plan is what makes the teaching feel inevitable instead of arbitrary.
 
+## Pacing — choose it yourself
+
+Pick the lesson's pace from the probe and from what he asked for. Don't ask him to choose it.
+
+- **Full arc.** First contact with the topic, or a weak foundation: the complete dependency tree, built up from the unconditional truths one derivation at a time.
+- **Fast / gap-focused.** The probe showed he holds most of it, or he asked for a quick pass ("简要过一遍", the night before an exam): a compact plan of 2–5 nodes (below `plan_init`'s usual range, and that is fine here). Nodes he already holds get no full derivation, at most a sentence or two linking them in. The time goes to the real gaps and to applying the ideas in new variations. When you present the plan, say in one sentence that you are taking the fast route and what you are skipping.
+
 ## The plan map
 
 The session has a live dependency map the learner sees — where he is, what he's passed, what's coming — and it updates itself from your questions. Your part is two things: writing the map, and telling it which node each question is about.

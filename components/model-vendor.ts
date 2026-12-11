@@ -73,7 +73,8 @@ export function modelFamily(id: string): ModelFamily {
 			continue;
 		}
 		if (run === "in") run = "after";
-		if (/^\d+$/.test(token)) continue; // a date
+		// A date: the numbers after it are its month and day (gpt-4o-2024-11-20), not a version.
+		if (/^\d+$/.test(token)) { run = "after"; continue; }
 		if (DROPPED_TAGS.has(token)) continue;
 		if (UNSTABLE_TAGS.has(token)) { stable = false; continue; }
 		const oSeries = /^o(\d+(?:\.\d+)*)$/.exec(token);
@@ -97,17 +98,39 @@ function compareNewest(a: ModelFamily, b: ModelFamily): number {
 	return Number(b.stable) - Number(a.stable);
 }
 
-/** How many rows the quick menu lists for a provider (owner, 2026-12-08). */
+/** How many rows the quick menu computes for a maker the user has not edited (owner, 2026-12-08). */
 export const VENDOR_TOP_LIMIT = 4;
 
+/** How many models the user can keep in one maker's quick menu rows: one per 1–9 key (owner, 2026-12-11). */
+export const QUICK_MENU_MAX = 9;
+
+/** Specialty families (owner, 2026-12-11): a family with one of these words
+ *  stays out of the computed rows. More models still lists it, and the user
+ *  can tick it into the quick menu. */
+const SPECIALTY_WORDS = new Set(["healthcare", "cyber", "safeguard", "robotics", "image", "imagine", "audio", "voice", "customtools"]);
+
+function isSpecialtyFamily(family: ModelFamily): boolean {
+	return family.family.split("-").some((word) => SPECIALTY_WORDS.has(word));
+}
+
+type QuickModel = { provider: string; id: string; cost: { output: number } | null };
+
+/** The quick menu's row order (owner, 2026-12-11): newest version first,
+ *  then the more expensive (unpriced last), then id. */
+export function compareQuickRows(a: QuickModel, b: QuickModel): number {
+	return compareNewest(modelFamily(a.id), modelFamily(b.id))
+		|| (b.cost?.output ?? -1) - (a.cost?.output ?? -1)
+		|| a.id.localeCompare(b.id);
+}
+
 /**
- * The quick menu's rows for one maker (owner, 2026-12-08): the newest model
- * of each family, one row per family even when several routes serve it —
- * the maker's own connection (provider id equal to the maker key) wins,
- * else the catalog's order — then the most expensive families first (by
- * output price, unpriced last), at most `VENDOR_TOP_LIMIT`.
+ * The quick menu's computed rows for one maker (owner, 2026-12-08, order
+ * 2026-12-11): the newest model of each family, one row per family even when
+ * several routes serve it — the maker's own connection (provider id equal to
+ * the maker key) wins, else the catalog's order — specialty families left
+ * out, newest first (`compareQuickRows`), at most `VENDOR_TOP_LIMIT`.
  */
-export function vendorTopModels<M extends { provider: string; id: string; cost: { output: number } | null }>(
+export function vendorTopModels<M extends QuickModel>(
 	models: readonly M[],
 	vendorKey: string,
 	limit = VENDOR_TOP_LIMIT,
@@ -116,6 +139,7 @@ export function vendorTopModels<M extends { provider: string; id: string; cost: 
 	models.forEach((model, index) => {
 		if (modelVendor(model).key !== vendorKey) return;
 		const family = modelFamily(model.id);
+		if (isSpecialtyFamily(family)) return;
 		const held = best.get(family.family);
 		const own = (m: M) => Number(m.provider === vendorKey);
 		if (!held || (compareNewest(family, held.family) || own(held.model) - own(model) || index - held.index) < 0) {
@@ -124,6 +148,6 @@ export function vendorTopModels<M extends { provider: string; id: string; cost: 
 	});
 	return [...best.values()]
 		.map((entry) => entry.model)
-		.sort((a, b) => (b.cost?.output ?? -1) - (a.cost?.output ?? -1) || a.id.localeCompare(b.id))
+		.sort(compareQuickRows)
 		.slice(0, limit);
 }

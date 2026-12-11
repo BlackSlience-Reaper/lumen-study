@@ -12,7 +12,7 @@ building or exercising it: plugins are trusted local code, not sandboxed extensi
 | [Hello plugin](../examples/plugins/hello-plugin/README.md) | Minimal starter; no build | Frontend activation, a view, explicit action placements, a host button/dialog and per-mount cleanup |
 | [UI Showcase](../plugins/ui-showcase/README.md) | Runnable Community developer gallery | All 15 public UI methods, controlled values, family-local Reset and overlay ownership |
 | [Flashcards](../plugins/flashcards/README.md) | Core source reference | A complete feature: knowledge/document input, durable worker outcomes, plugin-owned storage, tree, review surfaces and settings |
-| [Coding questions](../plugins/coding-questions/README.md) | Core source reference | Teaching questions and repeated practice submissions, controlled editors, processing observations and saved-result rendering |
+| [Coding questions](../plugins/coding-questions/README.md) | Core source reference | Teaching questions and repeated practice submissions, controlled editors, processing observations and saved-result rendering; a settings page, runtime detection, try runs and a learner-approved teacher tool |
 | [Drawing Pad](../plugins/drawing-pad/README.md) | Core source reference | Session-context actions, shortcuts, surfaces, learner-submission image attachment and acknowledgment-aware draft consumption |
 | [Rich code blocks](../plugins/rich-code-blocks/README.md) | Core source reference | Conditional fence renderers, additive instructions, settings synchronization, local assets and bounded rendering |
 
@@ -164,7 +164,13 @@ Read the [README](../plugins/coding-questions/README.md),
    [`src/solution-view.ts`](../plugins/coding-questions/src/solution-view.ts) and
    [`src/disclosure.ts`](../plugins/coding-questions/src/disclosure.ts): saved prompts,
    output badges, teaching solutions and bounded mount cleanup.
-5. [`tests/`](../plugins/coding-questions/tests/) and
+5. [`src/settings-view.ts`](../plugins/coding-questions/src/settings-view.ts),
+   [`src/runtimes.ts`](../plugins/coding-questions/src/runtimes.ts) and
+   [`src/commands.ts`](../plugins/coding-questions/src/commands.ts) with
+   [`src/command-card.ts`](../plugins/coding-questions/src/command-card.ts): public
+   settings rows, runtime detection fed into agent instructions, and a `registerTools`
+   tool whose card waits for the learner's approval.
+6. [`tests/`](../plugins/coding-questions/tests/) and
    [`scripts/build.mjs`](../plugins/coding-questions/scripts/build.mjs): real local
    process tests, isolated browser fixture, bundles and dependency-license collection.
 

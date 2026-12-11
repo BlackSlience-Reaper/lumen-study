@@ -35,7 +35,7 @@ after(() => {
 	fs.rmSync(scratch, { recursive: true, force: true });
 });
 
-const { sendToUserTool } = await import("../src/agent/tools/send-to-user.ts");
+const { endTurnAfterToolCall, SEND_TO_USER_ACK, SEND_TO_USER_END_ACK, sendToUserTool } = await import("../src/agent/tools/send-to-user.ts");
 const { practiceTools } = await import("../src/agent/tools/practice.ts");
 const { NARRATION_BLOCK_REASON, NARRATION_GUARD_MAX_BLOCKS, SEND_TO_USER_DELIVERY_RULE } = await import("../src/agent/narration-guard.ts");
 const { bareQuestionTools, createProberAgent, createTeacherAgent, createPracticeAgent, composeInstructions } = await import("../src/agent/teacher-agent.ts");
@@ -67,6 +67,9 @@ const factories = {
 
 function outputCall(message: string | number | null = "An explanation.", id = "send-1") {
 	return { type: "toolCall" as const, id, name: SEND_TO_USER_TOOL, arguments: { message } };
+}
+function finalCall(message = "The final explanation.", id = "send-final") {
+	return { type: "toolCall" as const, id, name: SEND_TO_USER_TOOL, arguments: { message, end_turn: true } };
 }
 function assistant(content: unknown[], id = "a1"): LhMessage {
 	return { ...fauxAssistantMessage(""), content, id } as LhMessage;
@@ -150,6 +153,31 @@ describe("send_to_user mechanics", () => {
 		assert.ok(!result.terminate);
 		assert.ok(!JSON.stringify(result).includes(message));
 		assert.deepEqual(result.content, [{ type: "text", text: "Delivered to the learner. Don't repeat, summarize, or translate it; when your turn is done, end it with no further text." }]);
+		assert.equal(SEND_TO_USER_ACK, "Delivered to the learner. Don't repeat, summarize, or translate it; when your turn is done, end it with no further text.");
+	});
+
+	it("end_turn: true terminates with the final acknowledgement; only a boolean is accepted", async () => {
+		const message = "The last explanation of the turn.";
+		assert.equal(Value.Check(sendToUserTool.parameters, { message, end_turn: true }), true);
+		assert.equal(Value.Check(sendToUserTool.parameters, { message, end_turn: false }), true);
+		assert.equal(Value.Check(sendToUserTool.parameters, { message, end_turn: "yes" }), false);
+		const final = await sendToUserTool.execute("send-final", { message, end_turn: true });
+		assert.equal(final.terminate, true);
+		assert.deepEqual(final.content, [{ type: "text", text: SEND_TO_USER_END_ACK }]);
+		const notFinal = await sendToUserTool.execute("send-2", { message, end_turn: false });
+		assert.ok(!notFinal.terminate);
+		assert.deepEqual(notFinal.content, [{ type: "text", text: SEND_TO_USER_ACK }]);
+		assert.match(sendToUserTool.description, /On your final message of the turn, set `end_turn: true`/);
+	});
+
+	it("a final output's clean siblings terminate; failed ones and other batches do not", () => {
+		const finalMessage = { content: [finalCall(), fauxToolCall("calculate", { expressions: ["1+1"] }, { id: "calc-1" })] };
+		const plainMessage = { content: [outputCall(), fauxToolCall("calculate", { expressions: ["1+1"] }, { id: "calc-1" })] };
+		const sibling = { result: { isError: false }, isError: false };
+		assert.deepEqual(endTurnAfterToolCall({ ...sibling, assistantMessage: finalMessage }), { terminate: true });
+		assert.equal(endTurnAfterToolCall({ ...sibling, assistantMessage: plainMessage }), undefined);
+		assert.equal(endTurnAfterToolCall({ ...sibling, assistantMessage: finalMessage, isError: true }), undefined);
+		assert.equal(endTurnAfterToolCall({ ...sibling, assistantMessage: finalMessage, result: { isError: true } }), undefined);
 	});
 
 	it("only extracts the output tool's nonblank message, without modifying it", () => {
@@ -285,6 +313,61 @@ describe("send_to_user native flow (offline)", () => {
 			},
 		]);
 		const agent = createTeacherAgent(undefined, { engine });
+		await agent.prompt("Synthetic request.");
+		assert.equal(faux.state.callCount, 2);
+	});
+
+	it("a final output (end_turn) ends the turn with no closing call", async () => {
+		const { engine, faux } = scripted("anthropic", "claude-opus-5-5", [
+			fauxAssistantMessage([finalCall()], { stopReason: "toolUse" }),
+			fauxAssistantMessage([fauxThinking("I'm ending the turn here."), fauxText("Recap.")]),
+		]);
+		const agent = createTeacherAgent(undefined, { engine });
+		await agent.prompt("Synthetic request.");
+		assert.equal(faux.state.callCount, 1);
+		const last = agent.state.messages.at(-1);
+		assert.ok(last?.role === "toolResult" && last.toolName === SEND_TO_USER_TOOL && !last.isError);
+	});
+
+	for (const finalFirst of [true, false]) {
+		it(`a final output alongside a clean call ends the turn too (${finalFirst ? "final first" : "final last"})`, async () => {
+			const first = outputCall("A first part.", "send-first");
+			const { engine, faux } = scripted("anthropic", "claude-opus-5-5", [
+				fauxAssistantMessage(finalFirst ? [finalCall(), first] : [first, finalCall()], { stopReason: "toolUse" }),
+				fauxAssistantMessage("Closing step must not run."),
+			]);
+			const agent = createTeacherAgent(undefined, { engine });
+			await agent.prompt("Synthetic request.");
+			assert.equal(faux.state.callCount, 1);
+			assert.equal(agent.state.messages.filter((m) => m.role === "toolResult" && m.toolName === SEND_TO_USER_TOOL && !m.isError).length, 2);
+		});
+	}
+
+	it("a failed sibling or a failed final output keeps the turn going", async () => {
+		for (const batch of [[finalCall(), fauxToolCall("no_such_tool", {}, { id: "missing-1" })], [finalCall(" \n ")]]) {
+			const { engine, faux } = scripted("anthropic", "claude-opus-5-5", [
+				fauxAssistantMessage(batch, { stopReason: "toolUse" }),
+				fauxAssistantMessage([finalCall("Repaired.", "send-repaired")], { stopReason: "toolUse" }),
+			]);
+			const agent = createTeacherAgent(undefined, { engine });
+			await agent.prompt("Synthetic request.");
+			assert.equal(faux.state.callCount, 2);
+		}
+	});
+
+	it("a learner message queued during the turn is still answered after a final output", async () => {
+		let agent: ReturnType<typeof createTeacherAgent> | undefined;
+		const { engine, faux } = scripted("anthropic", "claude-opus-5-5", [
+			() => {
+				agent!.steer({ role: "user", content: "A queued question.", timestamp: 2 });
+				return fauxAssistantMessage([finalCall()], { stopReason: "toolUse" });
+			},
+			(context) => {
+				assert.ok(context.messages.some((m) => m.role === "user" && m.content === "A queued question."));
+				return fauxAssistantMessage([finalCall("The queued answer.", "send-queued")], { stopReason: "toolUse" });
+			},
+		]);
+		agent = createTeacherAgent(undefined, { engine });
 		await agent.prompt("Synthetic request.");
 		assert.equal(faux.state.callCount, 2);
 	});

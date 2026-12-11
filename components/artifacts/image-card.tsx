@@ -4,6 +4,8 @@ import { DownloadIcon, MaximizeIcon } from "lucide-react";
 import { useSessionMermaid } from "@/components/session-overlay";
 import { downloadFile } from "@/components/artifacts/download";
 import { ToolCallCard } from "@/components/artifacts/tool-call-card";
+import { FIGURE_WINDOW_BUTTON, FigureWindowRow, useFigureWindow, type FigureWindowBodyProps } from "@/components/figure-window-context";
+import { containSize, imageBaseName as baseName, imageItemKey, imageItemName, isShowImageDetails, type FigureWindowImage } from "@/components/figure-window-items";
 import type { ArtifactPartProps, ImageSnapshot, ShowImageDetails } from "@/src/core";
 import { useImageSnapshot } from "./use-image-snapshot";
 
@@ -12,25 +14,10 @@ import { useImageSnapshot } from "./use-image-snapshot";
  * document material like a figure — the picture, then a caption row with
  * "Image" + the teacher's caption left and the controls right. No invert
  * switch (owner decision: a photo inverts to a negative). A failed or
- * still-running call keeps the quiet tool-call card.
+ * still-running call keeps the quiet tool-call card. In a session's
+ * transcript the picture is one line, and the figure window shows it
+ * (figure-window-items.ts).
  */
-
-function isShowImageDetails(value: unknown): value is ShowImageDetails {
-	const v = value as Partial<ShowImageDetails> | null | undefined;
-	return (
-		typeof v?.snapshotId === "string" &&
-		/^[a-f0-9]{64}$/.test(v.snapshotId) &&
-		(v.mimeType === "image/png" || v.mimeType === "image/jpeg") &&
-		typeof v.path === "string" &&
-		typeof v.width === "number" &&
-		typeof v.height === "number"
-	);
-}
-
-/** The learner's file name, without its directory. Pure. */
-function baseName(path: string): string {
-	return path.split(/[\\/]/).pop() || "image";
-}
 
 /** The download name: the file's stem with the STORED format's extension
  *  (a converted or shrunk image is no longer the original bytes). Pure. */
@@ -47,6 +34,7 @@ export function imageSvgDocument(image: ImageSnapshot): string {
 }
 
 export function ImageCard({ part }: ArtifactPartProps) {
+	const windowApi = useFigureWindow();
 	if (part.state !== "output-available") return <ToolCallCard part={part} />;
 	const image = part.output;
 	if (!isShowImageDetails(image)) {
@@ -56,7 +44,64 @@ export function ImageCard({ part }: ArtifactPartProps) {
 			</div>
 		);
 	}
+	if (windowApi && part.toolCallId) {
+		return (
+			<FigureWindowRow
+				testId="image-card-row"
+				item={{ kind: "image", key: imageItemKey(part.toolCallId), name: imageItemName(image), toolCallId: part.toolCallId, details: image }}
+			/>
+		);
+	}
 	return <StoredImageCard details={image} />;
+}
+
+/** The picture in the figure window: scaled to fit, never past its own
+ *  pixels; download and fullscreen ride the title bar. */
+export function ImageWindowBody({ item, stage, layout }: FigureWindowBodyProps<FigureWindowImage>) {
+	const { image, failed } = useImageSnapshot(item.details.snapshotId);
+	const overlay = useSessionMermaid();
+	if (!image) {
+		return layout({
+			body: <div className="p-4 text-sm text-muted-foreground" role="status">{failed ? "Image snapshot could not be loaded." : "Loading image…"}</div>,
+		});
+	}
+	const save = () => {
+		const bytes = Uint8Array.from(atob(image.data), (c) => c.charCodeAt(0));
+		downloadFile(imageDownloadName(item.details), bytes, image.mimeType);
+	};
+	const size = containSize({ w: image.width, h: image.height }, { w: stage.w - 16, h: stage.h - 16 }, 1);
+	return layout({
+		controls: (
+			<>
+				<button type="button" aria-label="Download image" title="Download image" data-testid="image-download" onClick={save} className={FIGURE_WINDOW_BUTTON}>
+					<DownloadIcon className="size-3.5" />
+				</button>
+				{overlay && (
+					<button type="button" aria-label="Open image fullscreen" title="Open fullscreen" data-testid="image-open"
+						onClick={() => overlay.openFigure(imageSvgDocument(image), false)} className={FIGURE_WINDOW_BUTTON}>
+						<MaximizeIcon className="size-3.5" />
+					</button>
+				)}
+			</>
+		),
+		body: (
+			<div className="flex h-full w-full items-center justify-center" data-testid="image-card">
+				{size.width > 0 && (
+					// An in-memory image from the record; no Next image optimization.
+					// eslint-disable-next-line @next/next/no-img-element
+					<img
+						src={`data:${image.mimeType};base64,${image.data}`}
+						alt={item.details.caption ?? baseName(item.details.path)}
+						width={size.width}
+						height={size.height}
+						className="block rounded-lg"
+						style={{ width: size.width, height: size.height }}
+						draggable={false}
+					/>
+				)}
+			</div>
+		),
+	});
 }
 
 function StoredImageCard({ details }: { details: ShowImageDetails }) {

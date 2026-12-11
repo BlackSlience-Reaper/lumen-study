@@ -1,41 +1,54 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Compile } from "typebox/compile";
-import type { PluginBackendContext, PluginQuestionTypeDefinition } from "lumen-study-plugin-api";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { activate } from "../src/backend.ts";
-import { definition, instructions, practiceInstructions, problemDefinition, isReady, normalizeLineEndings, readTests } from "../src/contract.ts";
+import { buildPracticeInstructions, buildTeacherInstructions, definition, problemDefinition, isReady, normalizeLineEndings, readTests } from "../src/contract.ts";
 import { findLanguage } from "../src/editor.ts";
+import { describeRuntimes } from "../src/runtimes.ts";
+import { DEFAULT_SETTINGS } from "../src/settings.ts";
+import { fakeContext } from "./fake-context.ts";
 
 const question = Compile(definition.questionSchema);
 const answer = Compile(definition.answerSchema);
 const tests = { program: "node", args: ["-"], code: "process.exit(0);" };
 const modelSolution = "```python\ndef example():\n    return 42\n```\n\nReturn the requested value.";
 
-test("teacher question and practice problem register separately with role-scoped instructions and cleanup", () => {
-  const calls: unknown[] = [];
-  const cleanup = activate({
-    registerQuestionType(value) { calls.push(value); return () => { calls.push("question disposed"); }; },
-    registerProblemType(value) { calls.push(value); return () => { calls.push("problem disposed"); }; },
-    registerInstructions(value) { calls.push(value); return () => { calls.push("instructions disposed"); }; },
-  } as PluginBackendContext);
-  const registered = calls[0] as PluginQuestionTypeDefinition;
+const instructions = buildTeacherInstructions(DEFAULT_SETTINGS, "");
+const practiceInstructions = buildPracticeInstructions(DEFAULT_SETTINGS, "");
+
+test("teacher question and practice problem register separately with role-scoped instructions, the command tool and cleanup", async (t) => {
+  const dataDirectory = await mkdtemp(path.join(os.tmpdir(), "coding-contract-test-"));
+  t.after(() => rm(dataDirectory, { recursive: true, force: true }));
+  const fake = fakeContext(dataDirectory);
+  const cleanup = activate(fake.ctx);
+  const registered = fake.question;
   assert.equal(typeof registered.gradeAnswer, "function");
   const { gradeAnswer: _grader, ...rest } = registered;
   assert.deepEqual(rest, definition);
-  const problem = calls[1] as typeof problemDefinition & { processSubmission: unknown };
-  const { processSubmission, ...problemRest } = problem;
+  const { processSubmission, ...problemRest } = fake.problem as typeof problemDefinition & { processSubmission: unknown };
   assert.equal(typeof processSubmission, "function");
   assert.deepEqual(problemRest, problemDefinition);
   assert.equal(problemDefinition.tool.toolName, "coding_problem");
-  assert.deepEqual(calls[2], { agents: ["practice"], text: practiceInstructions });
-  assert.deepEqual(calls[3], { agents: ["teacher"], text: instructions });
+  // Before the first detection pass, the agents hear runtimes are still being detected.
+  assert.deepEqual(fake.instructionsFor("practice"), [buildPracticeInstructions(DEFAULT_SETTINGS, describeRuntimes(undefined))]);
+  assert.deepEqual(fake.instructionsFor("teacher"), [buildTeacherInstructions(DEFAULT_SETTINGS, describeRuntimes(undefined))]);
+  assert.deepEqual(fake.instructionsFor("prober"), []);
+  assert.deepEqual(fake.toolsFor("teacher").map(tool => tool.name), ["run_command"]);
+  assert.deepEqual(fake.toolsFor("practice"), []);
+  assert.deepEqual(fake.toolsFor("prober"), []);
   assert.equal(definition.teach.toolName, "coding_question");
   assert.equal("probe" in definition, false);
   assert.equal("execute" in definition, false);
   assert.equal(definition.showThinking, true);
   assert.equal("validateAnswer" in definition, false);
   cleanup();
-  assert.deepEqual(calls.slice(4), ["instructions disposed", "instructions disposed", "problem disposed", "question disposed"]);
+  assert.deepEqual(fake.instructionsFor("teacher"), []);
+  assert.deepEqual(fake.instructionsFor("practice"), []);
+  assert.deepEqual(fake.toolsFor("teacher"), []);
+  assert.equal(fake.hasHandler("get-state"), false);
 });
 
 test("practice requires language and tests, shares the code schema and keeps the solution in host common fields", () => {

@@ -6,7 +6,12 @@
 # install must not ship another session's unfinished edits. The build runs
 # in one reused folder beside the repo, <repo>-desktop-build: a git worktree
 # of this repository kept for this script only (anything edited there is
-# discarded on the next run). Runs are serialized by <repo>-desktop-build.lock.
+# discarded on the next run). Runs are serialized by <repo>-desktop-build.lock
+# (owner, 2026-12-11): a run that finds another in progress waits its turn,
+# then reads HEAD as it stands at that moment; when the installed copy is
+# already that commit (the run before it built the same HEAD) it builds
+# nothing. -Force builds and installs again anyway
+# (npm run desktop:local -- -Force).
 #
 #   1. check that worktree out at HEAD and clean it (its node_modules, the
 #      plugins' generated .sdk and the .next cache are kept)
@@ -26,13 +31,20 @@
 #      PDM:Trojan.Win32.Generic, the install fails with exit 5, and its
 #      cleanup rolls back the files the installer wrote. Windows' installed-
 #      apps entry therefore keeps the version of the last real install.
-#   7. confirm the installed copy carries the local-build stamp
+#   7. confirm the installed copy carries the local-build stamp and HEAD's
+#      commit (lhLocalCommit, which the next run compares against)
 #   8. delete dist\ (kept when any step fails, for inspection)
 #   9. open the installed app, through Explorer (the user's normal environment)
 #
 # The app's data (%APPDATA%\Lumen Study) is never touched here. On its first
 # launch the app copies an existing LearnHarness's data into it once
 # (electron/inherit-data.cjs); %APPDATA%\LearnHarness itself is only read.
+
+param(
+	# Build and install even when the installed copy is already HEAD (say,
+	# after antivirus removed files from it).
+	[switch]$Force
+)
 
 $ErrorActionPreference = 'Stop'
 # git and npm print UTF-8; read them as such (a commit subject in Chinese
@@ -66,16 +78,70 @@ function Get-GitCommonDir([string]$path) {
 	return [IO.Path]::GetFullPath($dir.Trim()).TrimEnd('\', '/')
 }
 
-# One run at a time: two runs would reset the same build folder under each
-# other and race to install. The handle is held until this process exits.
-$lockPath = "$buildDir.lock"
-try { $lock = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None') }
-catch { throw "Another desktop:local run is in progress ($lockPath is held); wait for it to finish." }
+# The installed app's stamp, read from its app.asar: version, whether it is a
+# local build, and the commit it was built from ('' when it carries none).
+# Null when there is no installed copy or it cannot be read.
+function Get-InstalledStamp {
+	$asar = Join-Path $installDir 'resources\app.asar'
+	if (-not (Test-Path $asar)) { return $null }
+	# @electron/asar resolves from the repo's own node_modules.
+	Push-Location $repo
+	try {
+		$json = node -e "const a=require('@electron/asar');const p=JSON.parse(a.extractFile(process.argv[1],'package.json').toString());console.log(JSON.stringify({version:p.version,local:p.lhLocalBuild===true||p.lhLocalBuild==='true',commit:String(p.lhLocalCommit??'')}))" $asar
+		if ($LASTEXITCODE -ne 0) { return $null }
+		return $json | ConvertFrom-Json
+	} finally { Pop-Location }
+}
 
+# Through Explorer, so the app starts with the user's normal environment and
+# not this shell's: a redirected APPDATA would give it an empty data
+# directory, and an agent session's own variables would leak into it.
+function Open-App { Start-Process -FilePath explorer.exe -ArgumentList "`"$installedExe`"" }
+
+# One run at a time: two runs would reset the same build folder under each
+# other and race to install. A run that finds the lock held waits its turn
+# (owner, 2026-12-11), up to an hour; the handle is held until this process
+# exits.
+$lockPath = "$buildDir.lock"
+$lock = $null
+$waitStart = Get-Date
+$lastNote = $null
+while (-not $lock) {
+	try { $lock = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None') }
+	catch [IO.IOException] {
+		$waited = (Get-Date) - $waitStart
+		if ($waited.TotalMinutes -ge 60) { throw "Another desktop:local run has held $lockPath for an hour; giving up." }
+		if (-not $lastNote) {
+			Write-Host "Another desktop:local run is in progress; waiting for it to finish ($lockPath)" -ForegroundColor Yellow
+			$lastNote = Get-Date
+		} elseif (((Get-Date) - $lastNote).TotalMinutes -ge 1) {
+			Write-Host "still waiting ($([int]$waited.TotalMinutes) min)"
+			$lastNote = Get-Date
+		}
+		Start-Sleep -Seconds 5
+	}
+}
+if ($lastNote) { Write-Host 'the other run finished; this run goes on' }
+
+# HEAD as it stands now that this run has its turn: a run that waited builds
+# every commit made while it waited.
 $commit = (git -C $repo rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0) { throw "Could not read HEAD in $repo." }
 $short = $commit.Substring(0, 8)
 $subject = (git -C $repo log -1 --format=%s $commit).Trim()
+
+# The run before this one may already have installed this very commit.
+$installed = Get-InstalledStamp
+if (-not $Force -and $installed -and $installed.local -and $installed.commit -eq $commit) {
+	Write-Host "already installed: $($installed.version) (local build of $short $subject) at $installDir; nothing to build (-Force builds it again)"
+	if (-not (Get-Process -Name $appName -ErrorAction SilentlyContinue)) {
+		Step "Opening $appName"
+		Open-App
+	}
+	Write-Host "`nDone." -ForegroundColor Green
+	exit 0
+}
+
 if (git -C $repo status --porcelain --untracked-files=no) {
 	Write-Host "note: uncommitted changes in $repo are not part of this build" -ForegroundColor Yellow
 }
@@ -138,7 +204,7 @@ Step 'Curating the server payload'
 Invoke-Checked 'build-server' { node scripts/build-server.mjs }
 
 Step 'Packaging (local build: auto-update off)'
-Invoke-Checked 'electron-builder' { npx electron-builder --win --x64 --dir --publish never '-c.extraMetadata.lhLocalBuild=true' }
+Invoke-Checked 'electron-builder' { npx electron-builder --win --x64 --dir --publish never '-c.extraMetadata.lhLocalBuild=true' "-c.extraMetadata.lhLocalCommit=$commit" }
 
 $unpacked = Join-Path $buildDir 'dist\win-unpacked'
 if (-not (Test-Path (Join-Path $unpacked "$appName.exe"))) { throw "No unpacked app found in $unpacked; $kept" }
@@ -177,19 +243,15 @@ if ($missing.Count -gt 0) { throw "$($missing.Count) file(s) keep disappearing f
 if (-not (Test-Path $installedExe)) { throw "Installed app not found at $installedExe; $kept" }
 
 Step 'Checking the installed copy'
-$asar = Join-Path $installDir 'resources\app.asar'
-$stamp = node -e "const a=require('@electron/asar');const p=JSON.parse(a.extractFile(process.argv[1],'package.json').toString());console.log(p.version+' '+(p.lhLocalBuild===true||p.lhLocalBuild==='true'))" $asar
-if ($LASTEXITCODE -ne 0) { throw "Could not read the installed app.asar; $kept" }
-$version, $isLocal = $stamp -split ' '
-if ($isLocal -ne 'true') { throw "Installed $version is missing the local-build stamp; $kept" }
-Write-Host "installed $version (local build of $short $subject) at $installDir"
+$installed = Get-InstalledStamp
+if (-not $installed) { throw "Could not read the installed app.asar; $kept" }
+if (-not $installed.local) { throw "Installed $($installed.version) is missing the local-build stamp; $kept" }
+if ($installed.commit -ne $commit) { throw "Installed $($installed.version) carries commit '$($installed.commit)', not $commit; $kept" }
+Write-Host "installed $($installed.version) (local build of $short $subject) at $installDir"
 
 Step 'Deleting dist\'
 Remove-Item -Recurse -Force dist
 
 Step "Opening $appName"
-# Through Explorer, so the app starts with the user's normal environment and
-# not this shell's: a redirected APPDATA would give it an empty data
-# directory, and an agent session's own variables would leak into it.
-Start-Process -FilePath explorer.exe -ArgumentList "`"$installedExe`""
+Open-App
 Write-Host "`nDone." -ForegroundColor Green

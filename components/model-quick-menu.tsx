@@ -18,10 +18,12 @@
  */
 
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { XIcon } from "lucide-react";
 import type { ModelCatalogEntry } from "@/src/core";
 import { MenuShell, type MenuAlign } from "@/components/menu-shell";
 import { ModelMenuList, ThinkingMenuList } from "@/components/settings/model-menu";
-import { compareVendors, modelVendor, vendorTopModels, type ModelVendor } from "@/components/model-vendor";
+import { compareQuickRows, compareVendors, modelVendor, QUICK_MENU_MAX, vendorTopModels, type ModelVendor } from "@/components/model-vendor";
+import { useQuickMenuRows, type QuickMenuRef } from "@/components/model-quick-menu-rows";
 import { THINKING_LABEL } from "@/components/thinking-default";
 import { shortModelName } from "@/components/usage-format";
 import { MenuRowHint } from "@/components/menu-row-hint";
@@ -42,6 +44,8 @@ const HINT_W = 256; // MenuRowHint's max-w-64
 // lit beside the row actually under the cursor; arrow keys still light it.
 const ROW =
 	"flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-left text-card-foreground transition-colors hover:bg-accent focus-visible:bg-accent disabled:cursor-not-allowed disabled:opacity-50";
+
+const sameModel = (a: QuickMenuRef, b: QuickMenuRef) => a.provider === b.provider && a.id === b.id;
 
 export function ModelQuickMenu({
 	anchorRef,
@@ -107,15 +111,27 @@ export function ModelQuickMenu({
 		?? (currentVendor !== undefined && vendors.has(currentVendor) ? currentVendor : vendorList[0]?.vendor.key);
 	const viewed = viewedKey === undefined ? undefined : vendors.get(viewedKey)?.vendor;
 	const vendorModels = models && viewedKey !== undefined ? models.filter((m) => modelVendor(m).key === viewedKey) : models;
-	// The viewed provider's newest model per family, plus the one in use when
-	// it belongs here but is not among them.
-	const top = models
-		? (() => {
-			const rows = viewedKey === undefined ? [] : vendorTopModels(models, viewedKey);
-			if (current && modelVendor(current).key === viewedKey && !rows.includes(current)) rows.push(current);
-			return rows;
-		})()
-		: undefined;
+	// The viewed provider's rows (owner, 2026-12-11): the user's edited list
+	// when there is one (the models of it the catalog serves, newest first, at
+	// most QUICK_MENU_MAX), else its computed newest models.
+	const { vendors: edited, setVendor, resetVendor } = useQuickMenuRows();
+	const editedRefs = viewedKey === undefined ? undefined : edited?.get(viewedKey);
+	const computed = vendorModels && viewedKey !== undefined ? vendorTopModels(vendorModels, viewedKey) : [];
+	const listed = !vendorModels || edited === undefined ? undefined
+		: editedRefs === undefined ? computed
+		: vendorModels.filter((m) => editedRefs.some((r) => sameModel(r, m))).sort(compareQuickRows).slice(0, QUICK_MENU_MAX);
+	// Plus the one in use when it belongs here but is not among them.
+	const top = listed && current && modelVendor(current).key === viewedKey && !listed.includes(current)
+		? [...listed, current]
+		: listed;
+	// An edit starts from the rows on screen: the saved list (refs the catalog
+	// does not serve now included), or the computed rows on a maker's first edit.
+	const editRows = (next: (refs: readonly QuickMenuRef[]) => QuickMenuRef[]) => {
+		if (viewedKey === undefined) return;
+		setVendor(viewedKey, next(editedRefs ?? computed));
+	};
+	const removeRow = (m: ModelCatalogEntry) => editRows((refs) => refs.filter((r) => !sameModel(r, m)));
+	const isListed = (m: ModelCatalogEntry) => listed?.includes(m) ?? false;
 
 	const mainMenu = () => document.querySelector<HTMLElement>(`[data-testid="${MAIN_TESTID}"]`);
 
@@ -186,32 +202,54 @@ export function ModelQuickMenu({
 			{top === undefined ? (
 				<div className="px-2.5 py-1.5 text-muted-foreground">Loading models…</div>
 			) : top.length === 0 ? (
-				<div className="px-2.5 py-1.5 text-muted-foreground">No models — add a provider key in Keys</div>
+				<div className="px-2.5 py-1.5 text-muted-foreground">
+					{vendorModels?.length ? "Nothing here — tick models in More models" : "No models — add a provider key in Keys"}
+				</div>
 			) : (
-				top.map((m, i) => (
-					<MenuRowHint
-						key={`${m.provider}/${m.id}`}
-						title={shortModelName(m.name, m.id)}
-						text={modelFamilyHint(m.id, m.name)}
-						detail={modelRouteDetail(m)}
-						side={hintSide}
-					>
-					<button
-						type="button"
-						data-testid={`model-quick-${m.id.replace(/[^a-z0-9-]/gi, "_")}`}
-						onClick={() => onPickModel(m)}
-						onMouseEnter={(e) => { if (flyout) { setFlyout(null); e.currentTarget.focus(); } }}
-						className={ROW}
-					>
-						<span className="min-w-0 truncate">{shortModelName(m.name, m.id)}</span>
-						{isSelected(m) ? (
-							<span aria-label="current model" className="shrink-0 text-(--lh-accent)">✓</span>
-						) : i < 9 ? (
-							<span aria-hidden className="shrink-0 text-xs tabular-nums text-muted-foreground">{i + 1}</span>
-						) : null}
-					</button>
-					</MenuRowHint>
-				))
+				top.map((m, i) => {
+					// Rows the user can remove show × in the ✓ / number slot on hover.
+					const removable = isListed(m);
+					const mark = removable ? " group-hover:invisible" : "";
+					return (
+						<div key={`${m.provider}/${m.id}`} className={removable ? "group relative" : undefined}>
+							<MenuRowHint
+								title={shortModelName(m.name, m.id)}
+								text={modelFamilyHint(m.id, m.name)}
+								detail={modelRouteDetail(m)}
+								side={hintSide}
+							>
+							<button
+								type="button"
+								data-testid={`model-quick-${m.id.replace(/[^a-z0-9-]/gi, "_")}`}
+								onClick={() => onPickModel(m)}
+								onMouseEnter={(e) => { if (flyout) { setFlyout(null); e.currentTarget.focus(); } }}
+								className={ROW}
+							>
+								<span className="min-w-0 truncate">{shortModelName(m.name, m.id)}</span>
+								{isSelected(m) ? (
+									<span aria-label="current model" className={`shrink-0 text-(--lh-accent)${mark}`}>✓</span>
+								) : i < 9 ? (
+									<span aria-hidden className={`shrink-0 text-xs tabular-nums text-muted-foreground${mark}`}>{i + 1}</span>
+								) : null}
+							</button>
+							</MenuRowHint>
+							{removable && (
+								<button
+									type="button"
+									data-arrow-skip
+									tabIndex={-1}
+									data-testid={`model-quick-remove-${m.id.replace(/[^a-z0-9-]/gi, "_")}`}
+									aria-label={`Remove ${shortModelName(m.name, m.id)} from the quick menu`}
+									title="Remove from the quick menu"
+									onClick={() => removeRow(m)}
+									className="invisible absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded text-muted-foreground transition-colors group-hover:visible hover:bg-background/60 hover:text-foreground"
+								>
+									<XIcon aria-hidden className="size-3.5" />
+								</button>
+							)}
+						</div>
+					);
+				})
 			)}
 			<div aria-hidden className="mx-1 my-1 border-t" />
 			<button
@@ -324,6 +362,15 @@ export function ModelQuickMenu({
 						footer={moreFooter}
 						shortlist={false}
 						sections={false}
+						quickTicks={listed && viewedKey !== undefined ? {
+							isTicked: isListed,
+							canTick: listed.length < QUICK_MENU_MAX,
+							max: QUICK_MENU_MAX,
+							toggle: (m) => editRows((refs) => isListed(m)
+								? refs.filter((r) => !sameModel(r, m))
+								: refs.some((r) => sameModel(r, m)) ? [...refs] : [...refs, { provider: m.provider, id: m.id }]),
+							reset: editedRefs !== undefined ? () => resetVendor(viewedKey) : undefined,
+						} : undefined}
 					/>
 				</MenuShell>
 			)}

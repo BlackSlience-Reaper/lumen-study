@@ -651,6 +651,15 @@ export interface ModelShortlistSettings {
 	models?: { provider: string; id: string }[];
 }
 
+/** The model quick menu's rows per maker (owner, 2026-12-11). VIEW ONLY,
+ *  separate from the shortlist. A maker key (model-vendor.ts: "openai",
+ *  "provider:<id>"…) that is present means the user edited that maker's rows,
+ *  so its list — even an empty one — is all the menu shows; an absent key
+ *  means the menu computes the newest models itself. */
+export interface ModelQuickMenuSettings {
+	vendors?: Record<string, { provider: string; id: string }[]>;
+}
+
 /** THE record. Every section optional (delta); unknown top-level keys are
  *  preserved verbatim by the sanitizer (forward-compat with newer records). */
 export interface UserSettings {
@@ -673,6 +682,8 @@ export interface UserSettings {
 	memory?: MemorySettings;
 	/** The model menu's ticked models (a view filter only). */
 	modelShortlist?: ModelShortlistSettings;
+	/** The model quick menu's edited rows per maker (a view filter only). */
+	modelQuickMenu?: ModelQuickMenuSettings;
 	[key: string]: unknown;
 }
 
@@ -1098,8 +1109,29 @@ function sanitizeMemory(raw: Record<string, unknown>): MemorySettings {
  *  the key (absent = nothing ticked). */
 function sanitizeModelShortlist(raw: unknown): ModelShortlistSettings {
 	if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return {};
-	const list = (raw as Record<string, unknown>).models;
-	if (!Array.isArray(list)) return {};
+	const models = sanitizeModelRefs((raw as Record<string, unknown>).models);
+	return models?.length ? { models } : {};
+}
+
+/** The modelQuickMenu section: per maker key, well-formed {provider, id}
+ *  entries (same rules as the shortlist). An empty list is KEPT — it means
+ *  the user removed every row of that maker; a malformed list drops the key. */
+function sanitizeModelQuickMenu(raw: unknown): ModelQuickMenuSettings {
+	if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return {};
+	const vendors = (raw as Record<string, unknown>).vendors;
+	if (vendors === null || typeof vendors !== "object" || Array.isArray(vendors)) return {};
+	const out: Record<string, { provider: string; id: string }[]> = {};
+	for (const [key, list] of Object.entries(vendors)) {
+		const models = key ? sanitizeModelRefs(list) : undefined;
+		if (models) out[key] = models;
+	}
+	return Object.keys(out).length ? { vendors: out } : {};
+}
+
+/** A list of model refs: malformed entries dropped, refs canonicalized,
+ *  duplicates dropped, order kept. undefined when `list` is not an array. */
+function sanitizeModelRefs(list: unknown): { provider: string; id: string }[] | undefined {
+	if (!Array.isArray(list)) return undefined;
 	const seen = new Set<string>();
 	const models: { provider: string; id: string }[] = [];
 	for (const entry of list) {
@@ -1112,7 +1144,7 @@ function sanitizeModelShortlist(raw: unknown): ModelShortlistSettings {
 		seen.add(key);
 		models.push({ provider, id });
 	}
-	return models.length ? { models } : {};
+	return models;
 }
 
 /**
@@ -1181,6 +1213,7 @@ export function sanitizeUserSettings(raw: unknown): UserSettings | null {
 	// A malformed section resolves to {} (nothing ticked) instead of riding
 	// along raw — readers index into it.
 	if (r.modelShortlist !== undefined) out.modelShortlist = sanitizeModelShortlist(r.modelShortlist);
+	if (r.modelQuickMenu !== undefined) out.modelQuickMenu = sanitizeModelQuickMenu(r.modelQuickMenu);
 	// Unknown top-level keys ride along untouched (forward-compat). One
 	// known-DEAD key is stripped instead of riding: `chat` (the old
 	// default-settings section) died with per-session models (owner,

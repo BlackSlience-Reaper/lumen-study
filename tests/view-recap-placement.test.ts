@@ -66,8 +66,8 @@ describe("a recap written in a later message", () => {
 		assert.deepEqual(rows(messages), [["|", "text:One.", "|", "reasoning:Recap.", "text:Two."]]);
 	});
 
-	it("the real thinking of the recap's message stays in its own step", () => {
-		assert.deepEqual(rows(lesson(thinking("hm"), text("Recap."))), [["|", "reasoning:Recap.", "text:Lesson.", "|", "tool-offer_practice:", "|", "reasoning:hm"]]);
+	it("the real thinking of the recap's closing step joins it above the prose, in written order (owner, 2026-12-11)", () => {
+		assert.deepEqual(rows(lesson(thinking("hm"), text("Recap."))), [["|", "reasoning:hm", "reasoning:Recap.", "text:Lesson.", "|", "tool-offer_practice:"]]);
 	});
 
 	it("while it streams, the working row stays at the bottom and takes the next id", () => {
@@ -91,5 +91,47 @@ describe("recaps that do not move", () => {
 			teacher("m2", [text("Next.")]),
 		];
 		assert.deepEqual(rows(messages), [["|", "text:Lesson."], ["text:ok"], ["|", "text:Next."]]);
+	});
+});
+
+describe("the thinking of a closing step (owner, 2026-12-11)", () => {
+	const closing = (...last: unknown[]): LhMessage[] => [
+		teacher("m1", [thinking("plan"), deliver("c1", "Lesson.")]),
+		result("r1", "c1", "send_to_user"),
+		teacher("m2", last),
+	];
+
+	it("renders above the delivered prose, below the delivering step's own thinking, and leaves no trailing step", () => {
+		assert.deepEqual(rows(closing(thinking("I'm ending the turn here."))), [["|", "reasoning:plan", "reasoning:I'm ending the turn here.", "text:Lesson."]]);
+	});
+
+	it("keeps its own id and is not marked a recap", () => {
+		const row = projectView(closing(thinking("Done.")))[0]!.parts[2]!;
+		assert.deepEqual([row.id, row.recap], ["m2-r0", undefined]);
+	});
+
+	it("stays at the bottom while it streams: a tool call may still arrive", () => {
+		const live: LiveTurnState = { executions: new Map(), inFlight: true, streamingIds: new Set(["m2"]) };
+		assert.deepEqual(rows(closing(thinking("Still")), live), [["|", "reasoning:plan", "text:Lesson.", "|", "reasoning:Still"]]);
+	});
+
+	it("a step after the delivery that calls a tool keeps its thinking", () => {
+		assert.deepEqual(rows(closing(thinking("One more figure."), call("c2", "visual"))), [["|", "reasoning:plan", "text:Lesson.", "|", "reasoning:One more figure.", "tool-visual:"]]);
+	});
+
+	it("thinking after the learner spoke stays where it is", () => {
+		const messages = [
+			teacher("m1", [deliver("c1", "Lesson.")]),
+			result("r1", "c1", "send_to_user"),
+			{ id: "u1", role: "user", content: "ok", timestamp: 0 } as LhMessage,
+			teacher("m2", [thinking("Their reply.")]),
+		];
+		assert.deepEqual(rows(messages), [["|", "text:Lesson."], ["text:ok"], ["|", "reasoning:Their reply."]]);
+	});
+
+	it("a failed closing step keeps its thinking in its own step", () => {
+		const failed = { ...closing(thinking("Partial."))[2]!, stopReason: "error", errorMessage: "overloaded" } as LhMessage;
+		const messages = [...closing().slice(0, 2), failed];
+		assert.deepEqual(rows(messages), [["|", "reasoning:plan", "text:Lesson.", "|", "reasoning:Partial."]]);
 	});
 });

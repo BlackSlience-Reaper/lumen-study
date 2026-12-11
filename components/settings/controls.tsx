@@ -75,19 +75,32 @@ export function SettingsGroup({
 	children,
 	testid,
 	cardClassName,
+	action,
 }: {
 	label: string;
 	hint?: ReactNode;
 	children: React.ReactNode;
 	testid?: string;
 	cardClassName?: string;
+	/** A control at the right end of the label line (Memory's project picker). */
+	action?: ReactNode;
 }) {
+	const heading = (
+		<>
+			<p className="text-xs font-medium tracking-[0.01em] text-muted-foreground">{label}</p>
+			{hint && <p className="mt-0.5 text-[12.5px] leading-snug text-muted-foreground/80">{hint}</p>}
+		</>
+	);
 	return (
 		<div data-testid={testid} className="font-prose">
-			<div className="mb-2 px-1">
-				<p className="text-xs font-medium tracking-[0.01em] text-muted-foreground">{label}</p>
-				{hint && <p className="mt-0.5 text-[12.5px] leading-snug text-muted-foreground/80">{hint}</p>}
-			</div>
+			{action ? (
+				<div className="mb-2 flex items-end justify-between gap-3 px-1">
+					<div className="min-w-0">{heading}</div>
+					{action}
+				</div>
+			) : (
+				<div className="mb-2 px-1">{heading}</div>
+			)}
 			<SettingsCard className={cardClassName}>{children}</SettingsCard>
 		</div>
 	);

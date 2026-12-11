@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DownloadIcon, Maximize2Icon, Minimize2Icon } from "lucide-react";
 import { useOptionalInteractionLayers } from "@/components/interaction-layers";
 import { Toggle } from "@/components/settings/controls";
@@ -8,6 +8,9 @@ import { InvertDiscIcon } from "@/components/artifacts/invert-disc";
 import { ChatActionsContext } from "@/components/chat";
 import { downloadFile, slugFilename } from "@/components/artifacts/download";
 import { DispatchCard } from "@/components/artifacts/dispatch-card";
+import { FIGURE_WINDOW_BUTTON, FigureWindowRow, useFigureWindow, type FigureWindowBodyProps, type FigureWindowSlots } from "@/components/figure-window-context";
+import { demoItemKey, type FigureWindowDemo } from "@/components/figure-window-items";
+import { usePersistedInvert } from "./invert-state";
 import {
 	composeDemoDocument,
 	DEMO_INITIAL_HEIGHT,
@@ -125,7 +128,9 @@ export function DemoCard({ part }: ArtifactPartProps) {
 
 /** The demo artifact — exported: the steer card renders the delivered
  *  result. `messageId` + `initialInverted` carry the PERSISTED invert
- *  switch (details.ui.inverted via the artifact-ui route, owner 2026-10-07). */
+ *  switch (details.ui.inverted via the artifact-ui route, owner 2026-10-07).
+ *  In a session's transcript it is one line, and the figure window runs it
+ *  (figure-window-items.ts). */
 export function DemoOutputCard({
 	output,
 	messageId,
@@ -135,6 +140,7 @@ export function DemoOutputCard({
 	messageId?: string;
 	initialInverted?: boolean;
 }) {
+	const windowApi = useFigureWindow();
 	const result = output as DemoResult | undefined;
 	if (!result || typeof result.html !== "string" || typeof result.title !== "string") {
 		return (
@@ -155,9 +161,24 @@ export function DemoOutputCard({
 			</div>
 		);
 	}
+	if (windowApi && messageId) {
+		return (
+			<FigureWindowRow
+				testId="demo-card-row"
+				item={{ kind: "demo", key: demoItemKey(messageId), name: result.title, messageId, result, inverted: initialInverted }}
+			/>
+		);
+	}
 	return (
 		<DemoFrame title={result.title} html={result.html} messageId={messageId} initialInverted={initialInverted} />
 	);
+}
+
+/** The demo in the figure window: it fills the window's width and is
+ *  scaled down to show whole (the expanded view's fit); its buttons ride
+ *  the title bar, and expanding still covers the whole app window. */
+export function DemoWindowBody({ item, layout }: FigureWindowBodyProps<FigureWindowDemo>) {
+	return <DemoFrame title={item.result.title} html={item.result.html} messageId={item.messageId} initialInverted={item.inverted} layout={layout} />;
 }
 
 function DemoFrame({
@@ -165,32 +186,24 @@ function DemoFrame({
 	html,
 	messageId,
 	initialInverted = false,
+	layout,
 }: {
 	title: string;
 	html: string;
 	messageId?: string;
 	initialInverted?: boolean;
+	/** Set in the figure window: the window lays the demo out. */
+	layout?: (slots: FigureWindowSlots) => ReactNode;
 }) {
 	const actions = useContext(ChatActionsContext);
 	const iframeRef = useRef<HTMLIFrameElement | null>(null);
 	const [state, setState] = useState<DemoBridgeState>(INITIAL_DEMO_BRIDGE_STATE);
-	// Brightness inversion (owner, 2026-10-07): the switch state PERSISTS on
-	// the steer record (details.ui.inverted) — seeded here, written through
-	// the silent artifact-ui route on toggle. Without a chat page (tests,
-	// previews) the toggle stays local-only. The filter rides the iframe
-	// element, which carries the card's white backing, so one filter flips
-	// page + content together while hue-rotate(180deg) undoes invert's hue
-	// flip.
-	const [inverted, setInverted] = useState(initialInverted);
-	const toggleInverted = (next: boolean) => {
-		setInverted(next);
-		if (!actions?.chatId || !messageId) return;
-		void fetch(`/api/chats/${actions.chatId}/artifact-ui`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ input: { messageId, inverted: next } }),
-		}).catch(() => {});
-	};
+	// Brightness inversion (owner, 2026-10-07): persisted on the steer
+	// record (invert-state.ts). The filter rides the iframe element, which
+	// carries the card's white backing, so one filter flips page + content
+	// together while hue-rotate(180deg) undoes invert's hue flip.
+	const [inverted, toggleInverted] = usePersistedInvert(messageId, initialInverted);
+	const windowed = layout !== undefined;
 	// The formula runtime loads lazily, once per app session. The frame stays
 	// empty until it is settled, so the demo starts once, with its math; a
 	// failed load runs the demo without math, and the next mount retries.
@@ -252,9 +265,12 @@ function DemoFrame({
 		};
 	}, [expanded]);
 
+	// The window's demo is always fitted: to the window, or, expanded, to
+	// the whole app window.
+	const fitting = expanded || windowed;
 	useIsoLayoutEffect(() => {
 		const el = stageRef.current;
-		if (!expanded || !el) { setStage(null); return; }
+		if (!fitting || !el) { setStage(null); return; }
 		const measure = () => setStage((prev) => {
 			const next = { width: el.clientWidth, height: el.clientHeight };
 			return prev && prev.width === next.width && prev.height === next.height ? prev : next;
@@ -264,7 +280,7 @@ function DemoFrame({
 		const observer = new ResizeObserver(measure);
 		observer.observe(el);
 		return () => observer.disconnect();
-	}, [expanded]);
+	}, [fitting, expanded]);
 
 	// A new stage size starts over at full size; within one, only shrink.
 	useEffect(() => { setScale(1); }, [stage]);
@@ -286,117 +302,154 @@ function DemoFrame({
 		return () => window.removeEventListener("keydown", onKeyDown, true);
 	}, [expanded, layers]);
 
-	const fit = expanded && stage && state.height ? expandedDemoFit(stage, state.height, scale) : null;
+	const fit = fitting && stage && state.height ? expandedDemoFit(stage, state.height, scale) : null;
+	const buttonClass = windowed && !expanded
+		? FIGURE_WINDOW_BUTTON
+		: "rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground";
+
+	const controls = (
+		<>
+			<Toggle
+				checked={inverted}
+				onChange={toggleInverted}
+				label="Invert demo brightness"
+				title="Invert colors"
+				discIcon={<InvertDiscIcon className="size-3" />}
+			/>
+			<button
+				type="button"
+				aria-label="Download demo as HTML"
+				title="Download as HTML"
+				// The file carries the formula runtime (no bridge): its math
+				// renders offline, like the card.
+				onClick={async () => {
+						// Still loading (or a failed load): wait for the runtime.
+						const runtime = mathRuntime ?? (await loadDemoMathRuntime());
+						downloadFile(`${slugFilename(title)}.html`, composeDemoDocument(html, runtime), "text/html");
+					}}
+				data-testid="demo-download"
+				className={buttonClass}
+			>
+				<DownloadIcon className="size-3.5" />
+			</button>
+			<button
+				type="button"
+				aria-label={expanded ? "Exit the expanded demo" : "Expand the demo to the whole window"}
+				aria-pressed={expanded}
+				title={expanded ? (windowed ? "Back to the figure window (Esc)" : "Back to the lesson (Esc)") : "Expand to the whole window"}
+				onClick={() => setExpanded((open) => !open)}
+				data-testid="demo-expand"
+				className={buttonClass}
+			>
+				{expanded ? <Minimize2Icon className="size-3.5" /> : <Maximize2Icon className="size-3.5" />}
+			</button>
+		</>
+	);
+	const errorChip = state.error ? (
+		<DemoErrorChip
+			title={title}
+			message={state.error}
+			onSend={actions ? () => actions.sendText(`The demo "${title}" threw an error: ${state.error}`) : undefined}
+		/>
+	) : null;
+	// The stage: in the lesson a plain wrapper; fitted (the window, or
+	// expanded), the space left — its size is what the demo is fitted to.
+	// It scrolls only when the demo is too tall even at the smallest scale;
+	// never sideways: the frame fills the width, and a fractional stage width
+	// rounded up by clientWidth would otherwise show a needless scrollbar.
+	const stageView = (
+		<div ref={stageRef} data-testid="demo-stage" className={fitting ? "min-h-0 flex-1 overflow-y-auto overflow-x-hidden" : "mt-2"}>
+		{/* A transform leaves the frame's layout box at full size: this box
+		    takes the size the scaled frame is drawn at. */}
+		<div style={fit && state.height ? { width: stage!.width, height: Math.ceil((state.height + 2) * fit.scale), overflow: "hidden" } : undefined}>
+		<iframe
+			ref={iframeRef}
+			title={title}
+			// allow-scripts ONLY — no allow-same-origin: the demo can run code
+			// but never touch the app's storage, cookies, or DOM.
+			sandbox="allow-scripts"
+			srcDoc={srcDoc}
+			// scrolling OFF (owner, 2026-10-07): the bridge auto-sizes the
+			// iframe to its content, so an internal scrollbar can only appear
+			// before the first resize lands — and a scrollable iframe TRAPS
+			// the wheel (session scrolling stalls over the demo). With
+			// scrolling disabled the wheel chains straight to the session.
+			scrolling="no"
+			className={`block rounded-lg border bg-white ${fit ? "max-w-none origin-top-left" : "w-full"}`}
+			// content-box: the bridge reports the CONTENT height — with the
+			// preflight's border-box the 2px border would eat into it and clip
+			// the bottom of the demo (smoke finding, 2026-10-07).
+			style={{
+				height: state.height ?? DEMO_INITIAL_HEIGHT,
+				boxSizing: "content-box",
+				filter: inverted ? "invert(1) hue-rotate(180deg)" : undefined,
+				...(fit ? { width: fit.frameWidth, transform: fit.scale < 1 ? `scale(${fit.scale})` : undefined } : null),
+			}}
+			data-testid="demo-iframe"
+		/>
+		</div>
+		</div>
+	);
+	/* Caption header (owner, 2026-10-07): kind label + title in the
+	   label's size/tracking (title normal-case, foreground) — the
+	   figure card's grammar plus a name. Switch + download far right.
+	   EXPANDED, the header IS the window's title bar (owner, 2026-12-05:
+	   "这个demo放大后没法点到" — the buttons sat under the native
+	   min/max/close and inside the top bar's drag band): a 60px drag
+	   band like TopBar whose buttons carve out automatically, clear of
+	   the native window controls on either side. -mx-3 + px-3 puts the
+	   gutters on the window edge, where TopBar measures them from. */
+	const header = (
+		<div className={expanded
+			? "lh-drag lh-native-window-clearance lh-wco-gutter -mx-3 flex h-15 shrink-0 select-none items-center justify-between gap-2 px-3"
+			: "flex items-center justify-between gap-2"}>
+			<div className="flex min-w-0 items-baseline gap-2">
+				<span className="shrink-0 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+					interactive demo
+				</span>
+				<span className="truncate text-xs font-medium tracking-wide text-foreground">{title}</span>
+			</div>
+			<div className="flex shrink-0 items-center gap-1.5">{controls}</div>
+		</div>
+	);
+	// Over the popover's own defaults (centered, fit-content, inset border).
+	// lh-no-drag: the page's top-bar drag band underneath must not leak
+	// through (drag regions ignore z-order); the header re-adds the window
+	// drag for its own band.
+	const expandedClass = "lh-no-drag fixed inset-0 z-[200] m-0 flex h-dvh max-h-none w-screen max-w-none flex-col overflow-hidden border-0 bg-card px-3 pb-3 pt-0 text-card-foreground";
+
+	if (layout) {
+		// In the figure window its title bar carries the buttons; expanded,
+		// this box is lifted over the whole app window with a header of its
+		// own. Every slot keeps its place, so the iframe never remounts.
+		return layout({
+			controls: expanded ? undefined : controls,
+			notice: expanded ? undefined : errorChip,
+			body: (
+				<div
+					ref={cardRef}
+					data-testid="demo-card"
+					data-expanded={expanded ? "" : undefined}
+					className={expanded ? expandedClass : "flex h-full min-h-0 flex-col p-2"}
+				>
+					{expanded ? header : null}
+					{expanded ? errorChip : null}
+					{stageView}
+				</div>
+			),
+		});
+	}
 
 	return (
 		<div
 			ref={cardRef}
 			data-testid="demo-card"
 			data-expanded={expanded ? "" : undefined}
-			className={expanded
-				// Over the popover's own defaults (centered, fit-content, inset border).
-				// lh-no-drag: the page's top-bar drag band underneath must not
-				// leak through (drag regions ignore z-order); the header below
-				// re-adds the window drag for its own band.
-				? "lh-no-drag fixed inset-0 z-[200] m-0 flex h-dvh max-h-none w-screen max-w-none flex-col overflow-hidden border-0 bg-card px-3 pb-3 pt-0 text-card-foreground"
-				: "rounded-xl border bg-card p-4 text-card-foreground"}
+			className={expanded ? expandedClass : "rounded-xl border bg-card p-4 text-card-foreground"}
 		>
-			{/* Caption header (owner, 2026-10-07): kind label + title in the
-			   label's size/tracking (title normal-case, foreground) — the
-			   figure card's grammar plus a name. Switch + download far right.
-			   EXPANDED, the header IS the window's title bar (owner, 2026-12-05:
-			   "这个demo放大后没法点到" — the buttons sat under the native
-			   min/max/close and inside the top bar's drag band): a 60px drag
-			   band like TopBar whose buttons carve out automatically, clear of
-			   the native window controls on either side. -mx-3 + px-3 puts the
-			   gutters on the window edge, where TopBar measures them from. */}
-			<div className={expanded
-				? "lh-drag lh-native-window-clearance lh-wco-gutter -mx-3 flex h-15 shrink-0 select-none items-center justify-between gap-2 px-3"
-				: "flex items-center justify-between gap-2"}>
-				<div className="flex min-w-0 items-baseline gap-2">
-					<span className="shrink-0 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-						interactive demo
-					</span>
-					<span className="truncate text-xs font-medium tracking-wide text-foreground">{title}</span>
-				</div>
-				<div className="flex shrink-0 items-center gap-1.5">
-					<Toggle
-						checked={inverted}
-						onChange={toggleInverted}
-						label="Invert demo brightness"
-						title="Invert colors"
-						discIcon={<InvertDiscIcon className="size-3" />}
-					/>
-					<button
-						type="button"
-						aria-label="Download demo as HTML"
-						title="Download as HTML"
-						// The file carries the formula runtime (no bridge): its math
-						// renders offline, like the card.
-						onClick={async () => {
-								// Still loading (or a failed load): wait for the runtime.
-								const runtime = mathRuntime ?? (await loadDemoMathRuntime());
-								downloadFile(`${slugFilename(title)}.html`, composeDemoDocument(html, runtime), "text/html");
-							}}
-						data-testid="demo-download"
-						className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-					>
-						<DownloadIcon className="size-3.5" />
-					</button>
-					<button
-						type="button"
-						aria-label={expanded ? "Exit the expanded demo" : "Expand the demo to the whole window"}
-						aria-pressed={expanded}
-						title={expanded ? "Back to the lesson (Esc)" : "Expand to the whole window"}
-						onClick={() => setExpanded((open) => !open)}
-						data-testid="demo-expand"
-						className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-					>
-						{expanded ? <Minimize2Icon className="size-3.5" /> : <Maximize2Icon className="size-3.5" />}
-					</button>
-				</div>
-			</div>
-			{state.error && (
-				<DemoErrorChip
-					title={title}
-					message={state.error}
-					onSend={actions ? () => actions.sendText(`The demo "${title}" threw an error: ${state.error}`) : undefined}
-				/>
-			)}
-			{/* The stage: in the lesson a plain wrapper; expanded, the rest of the
-			    window — its size is what the demo is fitted to. It scrolls only
-			    when the demo is too tall even at the smallest scale. */}
-			<div ref={stageRef} data-testid="demo-stage" className={expanded ? "min-h-0 flex-1 overflow-auto" : "mt-2"}>
-			{/* A transform leaves the frame's layout box at full size: this box
-			    takes the size the scaled frame is drawn at. */}
-			<div style={fit && state.height ? { width: stage!.width, height: Math.ceil((state.height + 2) * fit.scale), overflow: "hidden" } : undefined}>
-			<iframe
-				ref={iframeRef}
-				title={title}
-				// allow-scripts ONLY — no allow-same-origin: the demo can run code
-				// but never touch the app's storage, cookies, or DOM.
-				sandbox="allow-scripts"
-				srcDoc={srcDoc}
-				// scrolling OFF (owner, 2026-10-07): the bridge auto-sizes the
-				// iframe to its content, so an internal scrollbar can only appear
-				// before the first resize lands — and a scrollable iframe TRAPS
-				// the wheel (session scrolling stalls over the demo). With
-				// scrolling disabled the wheel chains straight to the session.
-				scrolling="no"
-				className={`block rounded-lg border bg-white ${fit ? "max-w-none origin-top-left" : "w-full"}`}
-				// content-box: the bridge reports the CONTENT height — with the
-				// preflight's border-box the 2px border would eat into it and clip
-				// the bottom of the demo (smoke finding, 2026-10-07).
-				style={{
-					height: state.height ?? DEMO_INITIAL_HEIGHT,
-					boxSizing: "content-box",
-					filter: inverted ? "invert(1) hue-rotate(180deg)" : undefined,
-					...(fit ? { width: fit.frameWidth, transform: fit.scale < 1 ? `scale(${fit.scale})` : undefined } : null),
-				}}
-				data-testid="demo-iframe"
-			/>
-			</div>
-			</div>
+			{header}
+			{errorChip}
+			{stageView}
 		</div>
 	);
 }

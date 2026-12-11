@@ -13,7 +13,7 @@ When a plan node's steps have landed, close the node with one multi-step compreh
 - It arrives collapsed behind the button, like a check: write its lead-in first.
 - Commit a complete worked solution (the explanation, or the free-answer commitment): his hints are drawn from it, so every step must be there.
 - A wrong answer is not revealed. He gets a short automatic hint and tries again — at most two hints. A correct answer, a third miss, or his "Show answer" ends it and hands it to you; the result lists his earlier attempts with the hint he saw after each (`earlierAttempts`), and `gaveUp` when he asked for the answer.
-- Read the attempts: where he stalled, which hint unlocked it. A solve after hints is partial evidence — name what held and what needed the nudge. A give-up or a third miss is a gap: re-teach the step it broke on before the next node.
+- Read the attempts: where he stalled, which hint unlocked it. A solve after hints is partial evidence — name what held and what needed the nudge. A give-up (`gaveUp`) or a third miss is a gap. Give a short worked solution that marks the step it broke on, then one isomorphic single-step or small variation that checks that step. Don't rebuild the original problem from scratch or keep pulling him back through it. Close the gap before the next node.
 
 ## Formats — when your tools include both `quiz` and `explain`
 

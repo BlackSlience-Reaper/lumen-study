@@ -168,7 +168,7 @@ function anchorRect(anchor: SideThreadAnchor, composer: () => HTMLElement | null
 	return element?.isConnected ? element.getBoundingClientRect() : new DOMRect(Math.max(8, window.innerWidth - 440), 80, 400, 0);
 }
 
-function sideThreadViewport(): SideThreadViewport {
+export function sideThreadViewport(): SideThreadViewport {
 	const viewport: SideThreadViewport = { width: window.innerWidth, height: window.innerHeight };
 	const root = document.documentElement;
 	if (root.classList.contains("lh-electron") && root.dataset.lhPlatform === "darwin") {

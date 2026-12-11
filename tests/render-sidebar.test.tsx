@@ -224,6 +224,12 @@ describe("SessionRow practice badge (practice sessions, 2026-10-04)", () => {
 		assert.doesNotMatch(html, /Practicing…/);
 	});
 
+	it("an auto row carries no mark (owner, 2026-12-11)", () => {
+		const html = render(item({ kind: "auto" }));
+		assert.doesNotMatch(html, /Auto session/);
+		assert.doesNotMatch(html, /<svg/);
+	});
+
 	it("busy teaching rows say the same unified Working", () => {
 		const html = render(item({ busy: true }));
 		assert.match(html, /Working…/);

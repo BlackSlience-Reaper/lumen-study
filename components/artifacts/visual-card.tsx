@@ -1,16 +1,17 @@
 "use client";
 
-import { useContext, useState } from "react";
-import { ChatActionsContext } from "@/components/chat";
 import { DownloadIcon, MaximizeIcon } from "lucide-react";
 import { InvertDiscIcon } from "@/components/artifacts/invert-disc";
 import { Toggle } from "@/components/settings/controls";
-import { useSessionMermaid } from "@/components/session-overlay";
+import { chartSize, useSessionMermaid } from "@/components/session-overlay";
 import { downloadFile } from "@/components/artifacts/download";
 import { DispatchCard } from "@/components/artifacts/dispatch-card";
 import { SvgImage } from "@/components/artifacts/svg-image";
+import { FIGURE_WINDOW_BUTTON, FigureWindowRow, useFigureWindow, type FigureWindowBodyProps } from "@/components/figure-window-context";
+import { containSize, figureItemKey, type FigureWindowFigure } from "@/components/figure-window-items";
 import { embedLearnerImage, type ArtifactPartProps, type VisualResult } from "@/src/core";
 import { useImageSnapshot } from "./use-image-snapshot";
+import { usePersistedInvert } from "./invert-state";
 
 /**
  * Visual artifact card (W6 → ack protocol): the tool part's output is the
@@ -41,8 +42,32 @@ export function VisualCard({ part }: ArtifactPartProps) {
 	return <DispatchCard toolCallId={part.toolCallId} kind="visual" />;
 }
 
-/** The figure itself — exported: the steer card renders the delivered artifact. */
+/** The figure itself — exported: the steer card renders the delivered
+ *  artifact. In a session's transcript it is one line, and the figure
+ *  window shows it (figure-window-items.ts). */
 export function VisualOutputCard({
+	output,
+	messageId,
+	initialInverted = false,
+}: {
+	output: unknown;
+	messageId?: string;
+	initialInverted?: boolean;
+}) {
+	const windowApi = useFigureWindow();
+	const result = output as VisualResult | undefined;
+	if (windowApi && messageId && result && typeof result.svg === "string" && result.svg.length > 0) {
+		return (
+			<FigureWindowRow
+				testId="visual-card-row"
+				item={{ kind: "figure", key: figureItemKey(messageId), name: "Figure", messageId, result, inverted: initialInverted }}
+			/>
+		);
+	}
+	return <VisualInlineCard output={output} messageId={messageId} initialInverted={initialInverted} />;
+}
+
+function VisualInlineCard({
 	output,
 	messageId,
 	initialInverted = false,
@@ -55,22 +80,10 @@ export function VisualOutputCard({
 	const snapshot = useImageSnapshot(result?.image?.snapshotId);
 	const svg = result?.image && snapshot.image ? embedLearnerImage(result.svg, snapshot.image) : result?.svg ?? "";
 	const overlay = useSessionMermaid();
-	const actions = useContext(ChatActionsContext);
-	// Brightness inversion (owner, 2026-10-07): the switch state PERSISTS on
-	// the steer record (details.ui.inverted) — seeded here, written through
-	// the silent artifact-ui route on toggle; without a chat page (tests,
-	// previews) it stays local-only. The toggled state also feeds the
-	// fullscreen overlay (openFigure).
-	const [inverted, setInverted] = useState(initialInverted);
-	const toggleInverted = (next: boolean) => {
-		setInverted(next);
-		if (!actions?.chatId || !messageId) return;
-		void fetch(`/api/chats/${actions.chatId}/artifact-ui`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ input: { messageId, inverted: next } }),
-		}).catch(() => {});
-	};
+	// Brightness inversion (owner, 2026-10-07): persisted on the steer
+	// record (invert-state.ts). The toggled state also feeds the fullscreen
+	// overlay (openFigure).
+	const [inverted, toggleInverted] = usePersistedInvert(messageId, initialInverted);
 	const natural = result && typeof result.svg === "string" ? svgNaturalWidth(result.svg) : null;
 	if (!result || typeof result.svg !== "string") {
 		return (
@@ -179,4 +192,61 @@ export function VisualOutputCard({
 			</div>
 		</div>
 	);
+}
+
+/** The figure in the figure window: the whole figure, scaled to fit the
+ *  window on its white backing (an annotated photo never grows past its
+ *  pixels); the switch, download and fullscreen ride the title bar. */
+export function VisualWindowBody({ item, stage, layout }: FigureWindowBodyProps<FigureWindowFigure>) {
+	const { result, messageId } = item;
+	const snapshot = useImageSnapshot(result.image?.snapshotId);
+	const overlay = useSessionMermaid();
+	const [inverted, toggleInverted] = usePersistedInvert(messageId, item.inverted);
+	const invertible = result.image === undefined;
+	const shownInverted = invertible && inverted;
+	if (result.image && !snapshot.image) {
+		return layout({
+			body: <div className="p-4 text-sm text-muted-foreground" role="status">{snapshot.failed ? "Image snapshot could not be loaded." : "Loading image…"}</div>,
+		});
+	}
+	const svg = result.image && snapshot.image ? embedLearnerImage(result.svg, snapshot.image) : result.svg;
+	const size = containSize(chartSize(svg), { w: stage.w - 16, h: stage.h - 16 }, invertible ? Infinity : 1);
+	return layout({
+		controls: (
+			<>
+				{invertible && (
+					<Toggle
+						checked={inverted}
+						onChange={toggleInverted}
+						label="Invert figure brightness"
+						title="Invert colors"
+						discIcon={<InvertDiscIcon className="size-3" />}
+					/>
+				)}
+				<button type="button" aria-label="Download figure as SVG" title="Download as SVG" data-testid="visual-download"
+					onClick={() => downloadFile("figure.svg", svg, "image/svg+xml")} className={FIGURE_WINDOW_BUTTON}>
+					<DownloadIcon className="size-3.5" />
+				</button>
+				{overlay && (
+					<button type="button" aria-label="Open figure fullscreen" title="Open fullscreen" data-testid="visual-open"
+						onClick={() => overlay.openFigure(svg, shownInverted)} className={FIGURE_WINDOW_BUTTON}>
+						<MaximizeIcon className="size-3.5" />
+					</button>
+				)}
+			</>
+		),
+		body: (
+			<div className="flex h-full w-full items-center justify-center" data-testid="visual-card">
+				{size.width > 0 && (
+					<div
+						className="overflow-hidden rounded-lg bg-white"
+						style={{ width: size.width, height: size.height, filter: shownInverted ? "invert(1) hue-rotate(180deg)" : undefined }}
+						data-testid="visual-svg"
+					>
+						<SvgImage svg={svg} className="block h-full w-full" />
+					</div>
+				)}
+			</div>
+		),
+	});
 }

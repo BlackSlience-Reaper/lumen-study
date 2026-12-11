@@ -27,6 +27,7 @@ import type {
 	GraphSettings,
 	ModelsSettings,
 	ModelShortlistSettings,
+	ModelQuickMenuSettings,
 	ModelSlot,
 	RoleModelOverride,
 } from "../core/settings.ts";
@@ -591,6 +592,33 @@ export function parseModelShortlistSettingsBody(body: unknown): SettingsBodyResu
 	return { ok: true, settings: { models } };
 }
 
+/** modelQuickMenu: { vendors?: { [makerKey]: {provider, id}[] } } — the quick
+ *  menu's edited rows, replace-whole ({} returns every maker to its computed
+ *  newest rows). Strict like the shortlist; an empty list is a valid edit
+ *  (every row removed). NOT checked against the catalog. */
+export function parseModelQuickMenuSettingsBody(body: unknown): SettingsBodyResult<ModelQuickMenuSettings> {
+	const raw = asRecord(body);
+	if (!raw) return { ok: false, error: "Invalid JSON body" };
+	if (raw.vendors === undefined) return { ok: true, settings: {} };
+	const error = "vendors must map maker keys to arrays of {provider, id}";
+	const vendors = asRecord(raw.vendors);
+	if (!vendors) return { ok: false, error };
+	const out: Record<string, { provider: string; id: string }[]> = {};
+	for (const [key, list] of Object.entries(vendors)) {
+		if (!key || !Array.isArray(list)) return { ok: false, error };
+		const models: { provider: string; id: string }[] = [];
+		for (const value of list) {
+			const entry = asRecord(value);
+			if (!entry || typeof entry.provider !== "string" || !entry.provider || typeof entry.id !== "string" || !entry.id) {
+				return { ok: false, error };
+			}
+			models.push({ provider: entry.provider, id: entry.id });
+		}
+		out[key] = models;
+	}
+	return { ok: true, settings: { vendors: out } };
+}
+
 /** The custom endpoint's per-model pins (PATCH /api/custom-provider): the
  *  whole desired map, replace-whole like every section. Strict write side — a
  *  token count must be a whole number at or above the floor (the read side
@@ -646,6 +674,7 @@ export const SETTINGS_SECTIONS = {
 	claudeCode: parseClaudeCodeSettingsBody,
 	antigravity: parseAntigravitySettingsBody,
 	modelShortlist: parseModelShortlistSettingsBody,
+	modelQuickMenu: parseModelQuickMenuSettingsBody,
 } as const;
 
 export type SettingsSectionName = keyof typeof SETTINGS_SECTIONS;

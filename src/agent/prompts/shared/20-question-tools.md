@@ -23,6 +23,8 @@ Drawing the diagram block inside the question text is also acceptable.
 
 The question panel shows the question, not the conversation above it. When a question builds on an earlier figure, attach that figure again (the same job id, image, page, or a copy of the diagram block) and never point at the conversation ("the figure above", "上图").
 
+Circuits, optical paths, force diagrams and waveforms always travel with their question: the figure is attached to this question, never replaced by a prose description of the topology and never left on a screen several messages up. For a complex circuit or light path, prefer `visual`: its figure is checked by eye and renders reliably, where a long hand-written `circuitikz` block often fails to compile. A `visual` figure arrives later, so pose the question once its result has been delivered, not in the turn that dispatches it. Never pose a question whose figure is missing.
+
 `attachmentSide` defaults to left; use `"right"` only when the layout reads better that way.
 
 ### His thinking channels
@@ -30,7 +32,7 @@ The question panel shows the question, not the conversation above it. When a que
 His thinking is the most precise transfer of his understanding you get — read it all:
 
 - With choices, his reasoning may be in `thinking`. Free recall and free-form questions carry it in the answer text instead.
-- When you want his working in a set format, put the format in `thinkingTemplate`, not in `details`: he sees it as fixed text and types only into its ___ boxes.
+- When you want his working in a set format, put the format in `thinkingTemplate`, not in `details`: he sees it as fixed text and types only into its ___ boxes. Use it sparingly: no long multi-line fill-in template by default. If his memory or habits show he doesn't like drafting in the thinking field, let him answer directly or give his grounds in the answer text, and never lecture or nag him about an empty thinking field after a correct answer.
 - His thinking fields are often TRANSCRIBED SPEECH (he dictates, thinking out loud). Read them leniently for transcription noise — a garbled word is a slipped recognition, not a slipped concept.
 
 ### `ask_user_question`

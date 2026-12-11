@@ -33,10 +33,11 @@ body fallback. The manifest's `minAppVersion` is only a numeric baseline, not pr
 provides every required capability. Use matching host documentation and types.
 
 Runtimes, compilers, shells, and any required libraries must already be installed on
-the user's machine. This plugin bundles none of them and installs nothing. Programs
-resolve through the app process's **PATH**, which may differ from an interactive
-terminal, or through an explicit executable path supplied by the teacher. There is no
-version-checker tool, runtime catalog, package installer, or per-language runner table.
+the user's machine. This plugin bundles none of them. Programs resolve through the
+**PATH** of the processes the plugin starts (see [Runtime detection](#runtime-detection)),
+which may differ from an interactive terminal, or through an explicit executable path.
+The teacher may offer to install a missing runtime with the learner-approved
+[`run_command`](#run_command-teacher-only) tool; tests themselves never install anything.
 
 The plugin-only build writes directly to this project's **`dist/`**, containing
 `manifest.json`, `main.js`, `backend.cjs`, `styles.css`, `assets/` and license notices.
@@ -81,13 +82,17 @@ On a valid submission, before saving and continuing the teacher, the plugin:
    and sends `tests.code` to its standard input. The working directory is the fresh run.
 4. Records the exit status and up to **64 KiB per stream** of stdout/stderr, draining
    excess output. Text is decoded as UTF-8; truncated incomplete final characters are
-   omitted. Enforces a **30-second** process deadline.
+   omitted. Enforces the **Test time limit** setting (10–120 seconds, default 30).
+   The process gets the plugin's environment: the refreshed PATH, and no forced color
+   (`FORCE_COLOR`/`CLICOLOR_FORCE`/`PYTHON_COLORS` removed, `NO_COLOR=1`), so output
+   carries no terminal escape codes.
 5. Removes the attempt directory, including compiler output and other files written
    inside it. Empty question directories can remain. The host saves the accepted
    answer and grading outcome and continues the ordinary teacher.
 
 There is no language-specific execution convention to maintain. The teacher chooses
-an installed interpreter or shell and writes the complete driver/test code. For example,
+an installed interpreter or shell from the detected runtimes and writes the complete
+driver/test code. For example, on a machine where Python was detected as `python`,
 Python tests can be supplied in the original tool call as:
 
 ```json
@@ -96,21 +101,22 @@ Python tests can be supplied in the original tool call as:
   "starterCode": "def square(x):\n    pass\n",
   "modelSolution": "```python\ndef square(x):\n    return x * x\n```\n\nMultiply the value by itself.",
   "tests": {
-    "program": "python3",
+    "program": "python",
     "args": ["-"],
     "code": "from pathlib import Path\nnamespace = {}\nexec(compile(Path('answer.txt').read_text(encoding='utf-8'), 'answer.txt', 'exec'), namespace)\nassert namespace['square'](3) == 9\nassert namespace['square'](-2) == 4\nprint('Two supplied tests passed')\n"
   }
 }
 ```
 
-For C++, the teacher can choose `program: "sh"`, `args: ["-s"]` and send a shell
-script that writes a small test driver including `answer.txt`, invokes the user's
-compiler, then runs the executable. JavaScript can use `node` with `["-"]`; other
-languages use whichever installed tools can interpret or compile the supplied driver.
-The teacher is responsible for genuinely checking the answer and exiting nonzero
-on test failure. A shell is an explicit program choice, never runner interpolation.
-Tests must not install/download runtimes, compilers, or packages or change machine
-configuration. No separate teacher tool call or workspace-management step is needed.
+For C++, the teacher can choose the detected shell (for example `sh` or `bash`),
+`args: ["-s"]` and send a shell script that writes a small test driver including
+`answer.txt`, invokes the detected compiler, then runs the executable. JavaScript can
+use `node` with `["-"]`; other languages use whichever detected tools can interpret or
+compile the supplied driver. The teacher is responsible for genuinely checking the
+answer and exiting nonzero on test failure. A shell is an explicit program choice,
+never runner interpolation. Tests must not install/download runtimes, compilers, or
+packages or change machine configuration; that is what the approved `run_command`
+tool is for. No workspace-management step is needed.
 
 ### Results and lifecycle
 
@@ -125,6 +131,7 @@ The saved grading result has this product-owned JSON shape:
   stdoutTruncated: boolean;
   stderrTruncated: boolean;
   message?: string;
+  trialRuns?: ("passed" | "failed" | "error")[]; // see Try run
 }
 ```
 
@@ -157,7 +164,9 @@ renderer, including fenced code and explanation, mounted only while open. Both d
 share the optional public `footerContainer`, a generation-owned block below host thinking;
 without that
 slot the plugin retains readable body fallback rather than moving or querying host DOM.
-There is no rerun control, automatic regrading, or reference-solution execution.
+Test output opens by itself on a failed or errored result while **Expand test output on
+failure** is on (the default). Saved answers have no rerun control, automatic regrading,
+or reference-solution execution; before submitting, the learner can use [Try run](#try-run).
 
 The host owns submission admission, persistence, and continuation. Stop, plugin
 disable, and lost submission authority cancel grading without saving an answer;
@@ -246,7 +255,10 @@ targets host thinking, never code.** Checks retain reading-before-reveal. The ho
 places the learner's thinking separately from the plugin's code/result presentation.
 
 The lean CodeMirror 6 editor includes quiet line numbers, undo/redo, bracket matching,
-four-space Tab indentation and newline auto-indentation. **Enter and Shift+Enter insert
+Tab indentation and newline auto-indentation. Indent width (2/4/8, default 4), Tab
+characters instead of spaces, font size (11–20 px, default 14), live syntax marks and
+automatic bracket/quote closing (off by default) follow the [settings](#settings) and
+apply to open editors at once. **Enter and Shift+Enter insert
 a newline inside code**; **Cmd/Ctrl+Enter submits** through the host. Host thinking
 keeps Enter-to-submit and Shift+Enter-to-newline. The plugin handles editing keys only
 and implements no submit action. **Escape in the active code editor moves focus to
@@ -255,13 +267,13 @@ there Enter submits; Tab continues the host field cycle (reading thinking → co
 Your thinking for checks; code → Your thinking for predictions). Tab inside code
 still indents. Shift+Tab keeps the host's model-thinking shortcut. This is field
 navigation only, not an app-wide browser Tab-order redesign. Long lines scroll horizontally. No autocomplete,
-automatic bracket insertion, formatter, fold controls, run/copy toolbar, or IDE services
-are included.
+formatter, fold controls, copy toolbar, or IDE services are included; the only editor
+button is **Try run**.
 
 ### Live syntax feedback
 
-Python, JavaScript, TypeScript, C, C++, Java, Rust, Go, and JSON get advisory syntax
-feedback from bundled parsers. Catalog aliases such as `js`, `ts`, and `cpp` follow the
+While **Mark syntax errors while typing** is on (the default), Python, JavaScript,
+TypeScript, C, C++, Java, Rust, Go, and JSON get advisory syntax feedback from bundled parsers. Catalog aliases such as `js`, `ts`, and `cpp` follow the
 canonical language policy. After a 300ms typing pause, parser problems appear as red
 underlines or point markers with a **“Syntax problem.”** hover message. There is no
 extra gutter, problems panel, shortcut, automatic fix, or code modification. Saved
@@ -280,7 +292,84 @@ CodeMirror One Dark colors sit inside a host-themed monospace frame.
 Pending questions/problems and submitted answers/attempts are durable host records. Unsubmitted code
 and thinking use **host in-memory drafts**: folding/remounting while the session model
 lives retains drafts, but model destruction, reload, and app restart need not. The
-plugin has no custom durable answer store, backend RPCs, views, or settings.
+plugin has no custom durable answer store. Its own files are the settings, the cached
+runtime report and the try-run log described below.
+
+## Settings
+
+**Settings → Coding questions** (the page follows the app language, Chinese or English).
+Values live in `core-plugin-data/coding-questions/settings.json` with a revision number;
+an unreadable file falls back to the defaults instead of disabling the plugin. Changes
+reach every open window. Settings that change what the agents are told re-register
+their instructions only when the text actually changes, so editor-only changes keep
+the prompt cache.
+
+| Group | Setting | Default | Effect |
+| --- | --- | --- | --- |
+| Runtime environment | One command per language (12 languages) | empty | Empty uses the detected command; a command name or full path is checked alone |
+| Runtime environment | Detect again | — | Re-reads PATH and checks every language |
+| Questions | Default language | Follow the topic | Language for topics that do not fix one (algorithms, data structures) |
+| Questions | Coding questions from the teacher | Medium | Off / Few / Medium / Many; practice is not affected |
+| Questions | Starter code | Auto | Auto / From scratch / Function signature / Fill in key lines / Fix the bug |
+| Questions | Examples in the question | On | Name the function, the input/output format, and 1–2 examples |
+| Editor | Indent width, Indent with Tab, Font size, Mark syntax errors, Auto-close brackets | 4, off, 14, on, off | Applied to open editors at once |
+| Running and results | Test time limit (seconds) | 30 | 10–120, for graded runs and try runs |
+| Running and results | Expand test output on failure | On | Opens Test output for failed/errored results |
+| Running and results | Try run | On | Shows the Try run button |
+| Running commands | Run teacher commands without asking | Off | See `run_command` |
+
+The question settings reach the teacher and practice agents' instructions; frequency
+applies to the teacher only.
+
+### Runtime detection
+
+At activation, after **Detect again**, after an override changes and after each
+`run_command`, the backend checks Python, JavaScript, TypeScript, C, C++, Java, Go,
+Rust, Shell, C#, SQL and Kotlin. Each language has a short list of candidate commands
+(for example `python`, `py`, `python3` on Windows), each started once to print its
+version (20-second limit); the first that works is used. Commands that exist but fail are recorded as unusable
+with the reason, including the Microsoft Store `python3` placeholder. On Windows the
+PATH for started processes is the app's PATH plus machine/user PATH entries added
+since the app started, so a runtime installed meanwhile works without a restart; the
+app's own environment is never modified. Windows `.cmd`/`.bat` shims are flagged as
+needing a shell. The report is cached in `runtimes.json`.
+
+Both agents receive the result as text with no timestamp (so the prompt changes only
+when the machine does): the exact command and version per language, the languages
+that are not installed, and the commands not to use. When a question needs a missing
+runtime, the teacher still poses it, tells the learner first, and may offer to
+install it with `run_command`.
+
+## Try run
+
+While the **Try run** setting is on, every coding editor has a **Try run** button. It
+runs the teacher's tests on the current code exactly as a submission would (same time
+limit, environment and cleanup), shows "Try run N:" with the result badge and output,
+and does not submit. Each result is logged per question or problem under
+`core-plugin-data/coding-questions/trial-runs/`. On submission the list of results, in
+order, is attached to the saved result as `trialRuns` and cleared, so the teacher sees
+how many try runs came before an answer and how they went. In practice each
+submission carries only the try runs since the previous submission.
+
+## run_command (teacher only)
+
+The teacher (not the prober or practice agent) gets a `run_command` tool with a
+command string and a reason. It is meant for checking the environment and, with the
+learner's agreement, installing a missing runtime. The chat shows a card with the
+reason and the exact command:
+
+- By default the command waits for the learner's **Run** or **Decline**. Declining
+  never runs it and tells the teacher so. Stopping the turn while it waits rejects it.
+- While it runs the card offers **Stop**. The run is limited to 10 minutes and 64 KiB
+  of output per stream.
+- With **Run teacher commands without asking** on, commands run at once; the card
+  notes that.
+
+Commands run in Windows PowerShell (`-EncodedCommand`, UTF-8 output, native exit codes
+passed through) on Windows and `/bin/sh -c` elsewhere, in the home folder, with the
+learner's permissions and the same environment as tests. **They are not sandboxed.**
+After each run the runtimes are detected again and the new report is part of the
+tool result.
 
 ## Development
 
@@ -321,8 +410,10 @@ npm run test:browser          # built plugin in a disposable Chrome fixture
 ```
 
 Unit tests cover contracts, parser diagnostics, runner bytes/arguments/environment,
-workspace cleanup, launch errors, output limits, timeout/cancellation, registration
-and result parsing. They execute real trusted test programs; they are not sandboxed.
+workspace cleanup, launch errors, output limits, timeout/cancellation, registration,
+result parsing, settings parsing and persistence, instruction text, runtime detection
+(including broken commands and Store placeholders), try-run logs and `run_command`
+approval, decline, stop and exit codes. They execute real trusted test programs; they are not sandboxed.
 The browser fixture covers editing keys, drafts, saved teaching/practice presentation,
 badges, output/solution disclosures and cleanup. It requires local Chrome/Chromium
 (`CHROME_PATH` or a supported default path) and mocks the host, including Markdown
@@ -351,8 +442,11 @@ are used. Backend execution uses Node built-ins, not private host imports. The p
 answered/submitted `headerContainer` and `footerContainer` supply bounded mounts beside
 the heading and below host thinking. Public `mountMarkdown` renders saved questions and
 teaching model solutions; native practice conclusion reveals its committed solution.
-The plugin adds no submission interceptor, worker, separate agent, custom question/problem
-lifecycle, or conclusion tool. Answers/submissions stay strings; grading/processing remain
+Beyond the question/problem types it registers a settings page (`registerSettings` with
+public settings rows), the teacher-only `run_command` tool (`registerTools`) and its card
+(`registerToolRenderer`), backend handlers reached through `ctx.call`, and
+`state-changed`/`command-changed` events. The plugin adds no submission interceptor,
+worker, separate agent, custom question/problem lifecycle, or conclusion tool. Answers/submissions stay strings; grading/processing remain
 separate metadata. Unavailable/disabled behavior and
 safe dismissal remain host-owned. If the API cannot support a required behavior, stop
 and request an explicit host fix.
@@ -360,9 +454,18 @@ and request an explicit host fix.
 ## Source reading route
 
 - [`src/contract.ts`](src/contract.ts): separate teaching/practice definitions,
-  schemas and model-facing execution instructions.
+  schemas and model-facing instructions built from the settings and runtimes.
 - [`src/backend.ts`](src/backend.ts) → [`src/runner.ts`](src/runner.ts): public
-  grading/processing hooks, process execution, cancellation and cleanup.
+  grading/processing hooks, settings and try-run handlers, process execution,
+  cancellation and cleanup.
+- [`src/settings.ts`](src/settings.ts), [`src/settings-view.ts`](src/settings-view.ts)
+  and [`src/client-state.ts`](src/client-state.ts): the settings model, the settings
+  page and the shared frontend state.
+- [`src/environment.ts`](src/environment.ts) → [`src/runtimes.ts`](src/runtimes.ts):
+  the started processes' environment, executable lookup and runtime detection.
+- [`src/commands.ts`](src/commands.ts) and [`src/command-card.ts`](src/command-card.ts):
+  `run_command` approval, execution and its chat card.
+- [`src/trial-runs.ts`](src/trial-runs.ts): the per-question try-run log.
 - [`src/main.ts`](src/main.ts) → [`src/editor.ts`](src/editor.ts),
   [`src/diagnostics.ts`](src/diagnostics.ts) and [`src/question-view.ts`](src/question-view.ts):
   renderer registration, controlled editors, advisory syntax and saved prompts.

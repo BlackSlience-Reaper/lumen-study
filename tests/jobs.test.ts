@@ -1244,6 +1244,83 @@ describe("Wave C: live steering handoff + settlement reconciliation", () => {
 		assert.equal(fired[0]![0]!.id, handoff.id, "the handoff rode the wake");
 	});
 
+	/** A persisted tool call + result pair (ids suffixed so several fit one record). */
+	function toolPair(suffix: string, tool: string, toolCallId: string, details: unknown): LhMessage[] {
+		return [
+			{
+				id: `a-${suffix}`,
+				role: "assistant",
+				content: [{ type: "toolCall", id: toolCallId, name: tool, arguments: {} as never }],
+				api: "openai-completions",
+				provider: "openrouter",
+				model: "test",
+				usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+				stopReason: "toolUse",
+				timestamp: 1,
+			} as never,
+			{
+				id: `r-${suffix}`,
+				role: "toolResult",
+				toolCallId,
+				toolName: tool,
+				content: [{ type: "text", text: "ok" }],
+				details,
+				isError: false,
+				timestamp: 1,
+			} as never,
+		];
+	}
+
+	it("a probe-handoff whose probe already has a plan is served — no second planning wake", async () => {
+		const chat = chatStore.createChat("Test: handoff superseded by a plan");
+		trackChat(chat.id);
+		chatStore.saveMessages(chat.id, nativeToolMessages("teach me calc", "probe_done", "call-pd", { ok: true }));
+		const handoff = buildProbeHandoffSteer(chat.id);
+		const { agent } = fakeAgent();
+		let fired = 0;
+		setTurnRunner(async () => {
+			fired++;
+			return 200;
+		});
+
+		// Another turn is live when the handoff queues (the race the
+		// continuation fold now closes) and that turn persists a plan.
+		assert.ok(beginTurn(chat.id));
+		registerLiveAgent(chat.id, agent as never);
+		const delivery = deliverJobResult(handoff);
+		const planned = [...chatStore.getChat(chat.id)!.messages, ...toolPair("plan", "plan_init", "call-plan", { ok: true, tree: { nodes: [], edges: [] } })];
+		chatStore.saveMessages(chat.id, planned);
+		unregisterLiveAgent(chat.id);
+		settleSteers(chat.id, planned);
+		endTurn(chat.id);
+
+		await delivery;
+		await delay(1200);
+		assert.equal(fired, 0, "the plan already exists — the handoff must not make the teacher redraw it");
+		assert.ok(!chatStore.getChat(chat.id)!.messages.some((m) => m.id === handoff.id));
+	});
+
+	it("an auto session's keyed handoff ignores a plan from an EARLIER probe", async () => {
+		const chat = chatStore.createChat("Test: keyed handoff after an older plan");
+		trackChat(chat.id);
+		chatStore.saveMessages(chat.id, [
+			{ id: "u1", role: "user", content: "teach me calc", timestamp: 1 } as never,
+			...toolPair("pd1", "probe_done", "call-pd1", { ok: true }),
+			...toolPair("plan1", "plan_init", "call-plan1", { ok: true, tree: { nodes: [], edges: [] } }),
+			...toolPair("pd2", "probe_done", "call-pd2", { ok: true }),
+		]);
+		const handoff = buildProbeHandoffSteer(chat.id, "call-pd2");
+		const fired: SteerMessage[][] = [];
+		setTurnRunner(async (_cid, input) => {
+			fired.push((input as SteerInput).steers as SteerMessage[]);
+			return 200;
+		});
+
+		await deliverJobResult(handoff);
+		assert.equal(fired.length, 1, "the second probe has no plan yet — its handoff wakes the teacher");
+		assert.equal(fired[0]![0]!.id, handoff.id);
+	});
+
 	it("registerLiveAgent immediately steers pending markers into the NEW run (the parked-behind-quiz path)", async () => {
 		const { chatId, jobId, steer } = setup();
 		const { handed, agent } = fakeAgent();

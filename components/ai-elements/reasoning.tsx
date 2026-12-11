@@ -186,8 +186,9 @@ function ThinkingRow({ text }: { text: string }) {
   return (
     <div className="lh-disclosure-reveal relative font-sans text-[14.5px] leading-relaxed">
       {/* The open thought's first line is its fold button (owner,
-          2026-12-06): a click anywhere on it folds the thought back, and
-          hovering lights the whole line, not only the chevron. */}
+          2026-12-06): a click anywhere on it folds the thought back.
+          Hovering lights that line's words and the chevron, with no bar
+          behind the line (owner, 2026-12-11; globals.css .lh-thinking-fold). */}
       <button
         type="button"
         data-testid="thinking-row"
@@ -195,11 +196,11 @@ function ThinkingRow({ text }: { text: string }) {
         aria-controls={contentId}
         aria-label="Fold thinking"
         onClick={(event) => { setIsOpen(false); blurAfterPointerClick(event); }}
-        className="absolute -inset-x-1.5 top-0 z-10 flex h-[1lh] cursor-pointer items-center justify-end rounded-md px-1.5 text-foreground/75 transition-colors hover:bg-foreground/[0.07] hover:text-foreground"
+        className="lh-thinking-fold absolute -inset-x-1.5 top-0 z-10 flex h-[1lh] cursor-pointer items-center justify-end rounded-md px-1.5 text-foreground/75 transition-colors hover:text-foreground"
       >
         <ChevronDownIcon aria-hidden className="size-4 opacity-75" />
       </button>
-      <div id={contentId} className="pr-7 text-foreground/88">
+      <div id={contentId} className="lh-thinking-open-text pr-7 text-foreground/88">
         <ThinkingMarkdown>{text}</ThinkingMarkdown>
       </div>
     </div>

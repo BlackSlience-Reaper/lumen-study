@@ -204,7 +204,8 @@ export function MenuShell({
 		const { key } = e;
 		if (key !== "ArrowDown" && key !== "ArrowUp" && key !== "Home" && key !== "End") return;
 		const buttons = Array.from(
-			menuRef.current?.querySelectorAll<HTMLElement>("button:not([disabled])") ?? [],
+			// data-arrow-skip: a row's pointer-only side control (the quick menu's ×).
+			menuRef.current?.querySelectorAll<HTMLElement>("button:not([disabled]):not([data-arrow-skip])") ?? [],
 		);
 		if (buttons.length === 0) return;
 		e.preventDefault();

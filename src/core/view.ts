@@ -34,7 +34,7 @@
 
 import type { AssistantMessage, ImageContent, ToolResultMessage } from "@earendil-works/pi-ai";
 import type { LhMarkerMessage, LhMessage } from "./native-messages.ts";
-import { modelSolutionForConclude, PRACTICE_CONCLUDE_TOOL, problemInputForConclude, recapTextBlocks, SEND_TO_USER_TOOL, sendToUserText, pluginQuestionResultMatches } from "./native-messages.ts";
+import { closingStepIds, modelSolutionForConclude, PRACTICE_CONCLUDE_TOOL, problemInputForConclude, recapTextBlocks, SEND_TO_USER_TOOL, sendToUserText, pluginQuestionResultMatches } from "./native-messages.ts";
 import { readPluginQuestionMessageAnnotation, readPluginQuestionCancellation, type PluginQuestionAnnotationRead } from "./plugin-questions.ts";
 import { pluginProblemForCall, type PluginProblemSnapshot } from "./plugin-problems.ts";
 import { activeCompactionOf, type CompactionDetails } from "./compaction.ts";
@@ -188,6 +188,9 @@ export function projectView(messages: readonly LhMessage[], live?: LiveTurnState
 	// Ordinary text after a delivered send_to_user (the model's recap of
 	// what it already sent) renders inside the thinking row, not as prose.
 	const recap = recapTextBlocks(messages);
+	// The thinking of a settled closing step joins the delivery the same way
+	// (owner, 2026-12-11: it read as a stray thought after the answer).
+	const closing = closingStepIds(messages);
 	// The message whose send_to_user prose was delivered last: a recap in a
 	// later message renders above that prose, not in its own trailing step
 	// (owner, 2026-12-03: the row read as thinking shown after the answer).
@@ -319,7 +322,12 @@ export function projectView(messages: readonly LhMessage[], live?: LiveTurnState
 					lastText = { part, contentIndex };
 				} else if (block.type === "thinking") {
 					if (!streamingMessage && block.thinking.trim().length === 0) continue;
-					reasoning.push({ type: "reasoning", id: `${m.id}-r${reasoningN++}`, text: block.thinking, state: "done" });
+					const row: LhViewPart = { type: "reasoning", id: `${m.id}-r${reasoningN++}`, text: block.thinking, state: "done" };
+					// While it streams, a tool call may still arrive: it is not
+					// known to be a closing step until it settles.
+					const step = !streamingMessage && closing.has(m.id) && deliveredBy !== undefined && deliveredBy !== m.id ? deliveryStep(deliveredBy) : undefined;
+					if (step) step.parts.splice(recapInsertIndex(step.parts, step.stepStart), 0, row);
+					else reasoning.push(row);
 				} else if (block.type === "toolCall") {
 					const annotation = readPluginQuestionMessageAnnotation(m, contentIndex);
 					if (annotation.status !== "absent") {

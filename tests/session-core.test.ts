@@ -1814,6 +1814,18 @@ describe("needsContinuation (the native lastAssistantMessageIsCompleteWithToolCa
 	it("an orphan result (no asking assistant) never continues", () => {
 		assert.equal(needsContinuation([userText("u1", "topic"), resultMsg("call-x")]), false);
 	});
+
+	it("a cleanly concluded probe_done never continues — the queued handoff starts the teacher", () => {
+		const messages = [userText("u1", "topic"), assistantWithCall("a1", "call-pd", "probe_done"), resultMsg("call-pd", "probe_done")];
+		assert.equal(needsContinuation(messages), false, "a client continue here would plan before the handoff plans again");
+	});
+
+	it("a refused or errored probe_done still continues (the prober retries)", () => {
+		const refused = { ...resultMsg("call-pd", "probe_done"), details: { ok: false, error: "A question is still open" } } as unknown as LhMessage;
+		assert.equal(needsContinuation([userText("u1", "topic"), assistantWithCall("a1", "call-pd", "probe_done"), refused]), true);
+		const errored = { ...resultMsg("call-pd", "probe_done"), isError: true } as unknown as LhMessage;
+		assert.equal(needsContinuation([userText("u1", "topic"), assistantWithCall("a1", "call-pd", "probe_done"), errored]), true);
+	});
 });
 
 // ─── the dismissal pause (owner design 2026-10-03, "A2") ────────────────────

@@ -1008,6 +1008,34 @@ describe("teacher guidance for demos (plan §5)", () => {
 		assert.ok(brief.includes("what each does and which visualization(s) it drives"));
 		assert.ok(brief.includes("necessary formulas (in LaTeX, $...$) and constants"));
 	});
+
+	it("time-based demos: the brief names key moments, the builder adds speeds, a time slider and key-frame pauses", async () => {
+		const segment = fs.readFileSync("src/agent/prompts/teacher/50-demos.md", "utf8");
+		assert.ok(segment.includes("name in the brief the key moments the demo should stop at and the one sentence each one must make plain"));
+		assert.ok(segment.includes("ask for slow-motion speeds and a draggable time slider"));
+		assert.ok(segment.includes("check that reading with `calculate` first"));
+		const brief = (demoInputSchema.properties.brief as { description?: string }).description ?? "";
+		assert.ok(brief.includes("name the key moments it should pause at or mark, and the one-sentence mechanism each moment must make plain"));
+
+		let system = "";
+		const model = scriptedModel([
+			(messages) => {
+				system = systemPrompt(messages);
+				return fauxAssistantMessage("Nothing built.");
+			},
+		]);
+		await runDemoBuilder({ title: "T", brief: "b" }, { engine: model, headless: fakeHeadless() });
+		assert.ok(system.includes("Time-based and animated demos"));
+		assert.ok(system.includes("offer playback speeds (e.g. 0.25×, 0.5×, 1×)"));
+		assert.ok(system.includes("start at a slow speed such as 0.5×"));
+		assert.ok(system.includes("expose a continuous time slider $t$"));
+		assert.ok(system.includes("Dragging it pauses playback"));
+		assert.ok(system.includes("jump buttons to the\n  key frames"));
+		assert.ok(system.includes("toggle, on by default"));
+		assert.ok(system.includes("show a 1–2 sentence explanation"));
+		assert.ok(system.includes("with a clear Continue button"));
+		assert.ok(system.includes("a probe\n     that jumps to a key interaction moment"));
+	});
 });
 
 // ─── 4. the visual-maker loop ────────────────────────────────────────────────

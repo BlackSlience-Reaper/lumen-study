@@ -31,7 +31,7 @@ import { activeAutoMode, AUTO_MODES, LOAD_TOOL_NAMES, type AutoMode, type AutoMo
 import type { PromptAgent } from "../core/prompt-segments.ts";
 import { pluginProblemTools, isPluginProblemPoseAcknowledgment, type NativePluginProblemContribution } from "./plugin-problem-tools.ts";
 import { healToolRecord, withArgumentHeal } from "./tools/heal.ts";
-import { sendToUserApplies, sendToUserTool } from "./tools/send-to-user.ts";
+import { endTurnAfterToolCall, sendToUserApplies, sendToUserTool } from "./tools/send-to-user.ts";
 import { makeNarrationGuard, narrationGuardApplies, SEND_TO_USER_DELIVERY_RULE } from "./narration-guard.ts";
 import { createReadTool, readTool } from "./tools/read.ts";
 import { withBatchTool } from "./tools/batch.ts";
@@ -474,6 +474,13 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 				return undefined;
 			},
 		} : {}),
+		// A final send_to_user (end_turn) ends the turn natively: its batch
+		// siblings terminate too, after the narration guard's own tracking.
+		afterToolCall: async (context: import("@earendil-works/pi-agent-core").AfterToolCallContext) => {
+			const guarded = await narrationHooks?.afterToolCall?.(context);
+			const endTurn = endTurnAfterToolCall(context);
+			return guarded || endTurn ? { ...guarded, ...endTurn } : undefined;
+		},
 		// 0.87.1: shouldStopAfterTurn → finishTurn. Same call point (after
 		// tool results attach, before turn_end) and `{ action: "end" }` still
 		// exits BEFORE the steering poll — the parked-marker stranding our

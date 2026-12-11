@@ -126,6 +126,8 @@ import { CitationActionsContext, type CitationActions } from "@/components/citat
 import { CitationCommentPopover } from "@/components/citation-comment-popover";
 import { revealCitationSource } from "@/components/citation-source";
 import { SideThreadBody, SideThreadPanel, SideThreadPopover } from "@/components/side-thread";
+import { FigureWindowContext, diagramLanguages, useFigureWindowState } from "@/components/figure-window-context";
+import { FigureWindow } from "@/components/figure-window";
 import { useSideThread, type SideThreadOpenArgs } from "@/components/use-side-thread";
 import { useRouter } from "next/navigation";
 import { PracticeDock } from "@/components/practice-dock";
@@ -394,7 +396,7 @@ export function Chat({
 	const sessionFindScopeRef = useRef<HTMLDivElement | null>(null);
 	const pathname = usePathname();
 	const surfaceTarget = usePageSurfaceBoundary({ active: pathname === `/chat/${encodeURIComponent(chatId)}`, viewKey: chatId, bodyRef: sessionFindScopeRef });
-	const { manager: pluginManager } = usePlugins();
+	const { manager: pluginManager, snapshot: pluginSnapshot } = usePlugins();
 	const [, submissionChanged] = useState(0);
 	const [preparationError, setPreparationError] = useState<string>();
 	const [submissionRunner] = useState(() => new PluginSubmissionRunner(() => submissionChanged(n => n + 1)));
@@ -1819,6 +1821,16 @@ export function Chat({
 	// state so the fullscreen view stays faithful to the toggled card.
 	const [figureFocus, setFigureFocus] = useState<{ svg: string; inverted: boolean } | { image: SessionImage } | null>(null);
 
+	// THE FIGURE WINDOW (owner, 2026-12-11; components/figure-window-items.ts):
+	// figures, demos, shown images and the teacher's diagrams show in one
+	// floating window; the transcript keeps a line each. A new one opens it.
+	const pluginDiagramLanguageKey = pluginSnapshot.codeBlocks.map((entry) => entry.renderer.language).join(" ");
+	const figureLanguages = useMemo(
+		() => diagramLanguages(pluginDiagramLanguageKey ? pluginDiagramLanguageKey.split(" ") : []),
+		[pluginDiagramLanguageKey],
+	);
+	const figureWindow = useFigureWindowState({ record: nativeMessages, view: messages, languages: figureLanguages, streamingMessageId });
+
 	// Overlay mirrors for the layered-Esc gate (owner 2026-10-04): the
 	// lh:kbd-abort-turn handler reads these at EVENT time — declared here
 	// beside their states, consumed below wherever the states live.
@@ -2277,6 +2289,7 @@ ${draft}` : item.text);
 			}}
 		>
 		<JobsContext.Provider value={jobs}>
+		<FigureWindowContext.Provider value={figureWindow}>
 		<QuestionAttachmentRecordsContext.Provider value={questionAttachmentRecords}>
 		<CitationActionsContext.Provider value={citationActions}>
 		{/* The session surface: the transcript column (header + scroller) and
@@ -2957,6 +2970,10 @@ ${draft}` : item.text);
 					/>
 				)}
 
+				{/* The figure window floats over the session like the side
+				    thread's window; the full-screen focuses below cover it. */}
+				<FigureWindow api={figureWindow} areaRef={sessionFindScopeRef} />
+
 				{/* The session-scoped focuses (chrome-melt wave, 2026-09-19): mounted
 				    INSIDE the session area — absolute inset-0 siblings of the scroller,
 				    so they own the area below the drag bar, right of the sidebar, and
@@ -3012,6 +3029,7 @@ ${draft}` : item.text);
 		</div>
 		</CitationActionsContext.Provider>
 		</QuestionAttachmentRecordsContext.Provider>
+		</FigureWindowContext.Provider>
 		</JobsContext.Provider>
 		</SessionMermaidContext.Provider>
 		</FigureCommentContext.Provider>

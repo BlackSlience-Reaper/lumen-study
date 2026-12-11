@@ -275,6 +275,39 @@ export function recapTextBlocks(
 	return out ?? NO_RECAP;
 }
 
+/**
+ * Closing steps: assistant messages written after a delivered send_to_user,
+ * before the learner said anything (recapTextBlocks' arming rule), that make
+ * no tool call and did not fail — the step a turn takes only to end after its
+ * last delivery. The view shows their thinking above the delivered prose, not
+ * trailing after the answer (owner, 2026-12-11). A send_to_user with
+ * end_turn: true skips this step entirely; older records and a model that
+ * leaves the flag off still write it.
+ */
+export function closingStepIds(
+	messages: readonly LhMessage[],
+	failedOutputCalls: ReadonlySet<string> = failedOutputCallIds(messages),
+): ReadonlySet<string> {
+	const out = new Set<string>();
+	let delivered = false;
+	for (const message of messages) {
+		if (message.role === "assistant") {
+			if (!Array.isArray(message.content)) continue;
+			const generationFailed = message.stopReason === "error" || message.stopReason === "aborted";
+			const calls = message.content.filter((block) => block.type === "toolCall");
+			if (delivered && calls.length === 0 && !generationFailed) out.add(message.id);
+			for (const block of calls) {
+				if (!generationFailed && !failedOutputCalls.has(block.id) && sendToUserText(block) !== undefined) delivered = true;
+			}
+		} else if (message.role === "toolResult") {
+			if ((QUESTION_TOOLS as readonly string[]).includes(message.toolName) || message.lhQuestionOccurrence !== undefined) delivered = false;
+		} else {
+			delivered = false;
+		}
+	}
+	return out;
+}
+
 // ─── id minting ──────────────────────────────────────────────────────────────
 
 /** The app-wide message id shape (same as the UIMessage-era mint). */
@@ -1192,6 +1225,16 @@ export function needsContinuation(record: readonly LhMessage[]): boolean {
 				!!pluginProblemForCall(messages, { messageId: owner.id, contentIndex, toolCallId: call.id, toolName: call.name }))),
 	);
 	if (posedProblem) return false;
+	// PROBE (2026-12-11, the double-plan incident): a clean probe_done ends
+	// its turn on purpose (the question stopper's clean-stop contract) and
+	// queues the probe-handoff steer; that wake starts the teacher. A client
+	// continuation here would plan first and the handoff would make the
+	// teacher plan a second time. A refused or errored probe_done still owes
+	// its retry.
+	const concludedProbe = results.some(
+		(m) => !m.isError && m.toolName === "probe_done" && (m.details as { ok?: unknown } | null)?.ok !== false,
+	);
+	if (concludedProbe) return false;
 	const answered = new Set(results.map((m) => m.toolCallId));
 	const calls = (content as Array<{ type?: string; id?: string; name?: string }>).filter(
 		(b) => b.type === "toolCall" && typeof b.id === "string",
