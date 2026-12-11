@@ -23,7 +23,8 @@
  *      composer draft is kept in sessionStorage and put back on return. It
  *      can be closed. Light or dark with the app theme (owner 2026-12-06).
  *
- *   3. THE COMPOSER LOCK (ComposerLock): once the check has been closed
+ *   3. THE COMPOSER LOCK (ComposerLock): once the check has been closed,
+ *      or the verification flow left with its ✕ (owner 2026-12-12)
  *      (memory.intakeCheckDismissed, stored server-side so it survives a
  *      restart), every locked surface hides its whole composer — model
  *      picker included — and shows an "Identity verification required" card in
