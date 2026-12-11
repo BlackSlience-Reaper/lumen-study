@@ -6,7 +6,7 @@
  * master. Pure types + protocol docs + tiny pure helpers. See docs/archive/vision.md.
  */
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
-import type { FastModePick } from "../fast-mode.ts";
+import type { FastModePick, FastSpeed } from "../fast-mode.ts";
 import type { LhMessage } from "../native-messages.ts";
 import type { Phase3 } from "../phases.ts";
 import type { PlanNodeStatus, PlanTree } from "./plan.ts";
@@ -355,6 +355,10 @@ export interface CallUsage {
 	 * (a server-side fallback cut it off) and billed anyway. Its `model` is the declined model. The
 	 * served call is a separate step; both count toward cost and cache ratios. */
 	fallbackDeclined?: true;
+	/** The fast-mode speed the call was sent at (core/fast-mode.ts); absent = standard speed, and on
+	 * calls recorded before 2026-12-11. Cost is read at that speed's official price, as of the
+	 * record's date (`speedPriceMultiplier`). */
+	speed?: FastSpeed;
 }
 
 /** How urgent a finding is. `error`: fixed at once, automatically.

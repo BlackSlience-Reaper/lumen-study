@@ -35,8 +35,11 @@ const en = {
 	fastClaudeCodeOnly: "Fast mode through Claude Code is available on Claude Opus 5.x and 4.8 only.",
 	fastOnly: "Fast mode is available on Claude Opus 5.5, Fable 5.2 and OpenAI models only.",
 	fastBlocked: "Fast mode is off on subscriptions by default. Turn it on in Settings › AI providers.",
-	fastOpenAI: (ultrafast: boolean, chatgptPlan: boolean) =>
-		`Fast: priority processing at about 2× the price.${ultrafast ? " Ultrafast: OpenAI's fastest tier, at a higher price." : ""}${chatgptPlan ? " Uses your ChatGPT plan faster." : ""}`,
+	/** OpenAI's tiers: `fast` and `ultrafast.now` are multiples of the
+	 *  standard price today; `ultrafast.later` the multiple once the
+	 *  launch promotion ends (null when it does not change). */
+	fastOpenAI: (fast: number, ultrafast: { now: number; later: number | null } | null, chatgptPlan: boolean) =>
+		`Fast: priority processing at ${fast}× the price.${ultrafast ? ` Ultrafast: OpenAI's fastest tier at ${ultrafast.now}× the price${ultrafast.later !== null ? ` until Feb 28, 2027, then ${ultrafast.later}×` : ""}.` : ""}${chatgptPlan ? " Uses your ChatGPT plan faster." : ""}`,
 	// The route serving a Claude or OpenAI model.
 	viaClaudeCode: "via Claude Code (your Claude sign-in)",
 	anthropicKey: "Anthropic API key",
@@ -69,8 +72,8 @@ const zh: ModelHintStrings = {
 	fastClaudeCodeOnly: "通过 Claude Code 使用时，快速模式仅支持 Claude Opus 5.x 和 4.8。",
 	fastOnly: "快速模式仅支持 Claude Opus 5.5、Fable 5.2 和 OpenAI 模型。",
 	fastBlocked: "订阅默认不开快速模式，可在 设置 → AI 服务 里打开。",
-	fastOpenAI: (ultrafast, chatgptPlan) =>
-		`快速：优先处理，价格约为 2 倍。${ultrafast ? "极速：OpenAI 最快的一档，价格更高。" : ""}${chatgptPlan ? "会更快用完你的 ChatGPT 订阅额度。" : ""}`,
+	fastOpenAI: (fast, ultrafast, chatgptPlan) =>
+		`快速：优先处理，价格为标准价的 ${fast} 倍。${ultrafast ? `极速：OpenAI 最快的一档，价格为标准价的 ${ultrafast.now} 倍${ultrafast.later !== null ? `（到 2027 年 2 月 28 日，之后为 ${ultrafast.later} 倍）` : ""}。` : ""}${chatgptPlan ? "会更快用完你的 ChatGPT 订阅额度。" : ""}`,
 	viaClaudeCode: "通过 Claude Code（你的 Claude 登录）",
 	anthropicKey: "Anthropic API 密钥",
 	viaChatGPT: "通过 ChatGPT（你的 ChatGPT 订阅）",

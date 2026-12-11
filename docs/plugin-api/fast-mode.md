@@ -5,6 +5,7 @@
 [API index](README.md) · [Data access and host boundaries](../plugin-authoring.md#backend-and-data)
 
 - [FastModePick](#fastmodepick) — supporting declaration
+- [FastSpeed](#fastspeed) — supporting declaration
 
 ## FastModePick
 
@@ -16,4 +17,14 @@ model without ultrafast runs an "ultrafast" pick as fast.
 
 ```ts
 export type FastModePick = boolean | "ultrafast";
+```
+
+## FastSpeed
+
+Supporting declaration used by a public type. This is not an additional runtime API or SDK helper.
+
+The speed a request actually runs at.
+
+```ts
+export type FastSpeed = "fast" | "ultrafast";
 ```

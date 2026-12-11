@@ -13,6 +13,7 @@ import {
 import { captureRequests, type CapturedRequest } from "../agent/keep-warm.ts";
 import { piEngineForSpec, type PiEngine, type ThinkingLevel } from "../agent/models.ts";
 import type { TurnUsage } from "../core/contracts/chat.ts";
+import { usageSpeed } from "../core/fast-mode.ts";
 import type { LhMessage } from "../core/native-messages.ts";
 import { resolveConversationSpec } from "../core/settings-resolution.ts";
 import { compactionInFlight } from "./compaction.ts";
@@ -247,6 +248,7 @@ export function createKeepWarmScheduler(deps: KeepWarmDeps): KeepWarmScheduler {
 		const usage = message?.usage;
 		const billed = !!usage && [usage.input, usage.output, usage.cacheRead, usage.cacheWrite].some((value) => Number.isFinite(value) && value > 0);
 		if (usage && billed) {
+			const speed = usageSpeed(usage);
 			try {
 				deps.record(chatId, {
 					id: crypto.randomUUID(),
@@ -261,6 +263,7 @@ export function createKeepWarmScheduler(deps: KeepWarmDeps): KeepWarmScheduler {
 						cacheWriteTokens: usage.cacheWrite,
 						cacheWrite1hTokens: usage.cacheWrite1h ?? 0,
 						reasoningTokens: usage.reasoning ?? 0,
+						...(speed ? { speed } : {}),
 					}],
 				});
 			} catch (error) {

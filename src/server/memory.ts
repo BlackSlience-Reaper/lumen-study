@@ -62,7 +62,7 @@ export function memorySpend(store: MemoryStore = stores.memoryStore): MemorySpen
 		let dollars = 0;
 		let priced = true;
 		for (const step of entry.steps) {
-			const cost = callCost(step, entry.model);
+			const cost = callCost(step, entry.model, entry.at);
 			if (cost === null) { priced = false; break; }
 			dollars += cost;
 		}

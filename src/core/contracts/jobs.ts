@@ -7,6 +7,7 @@
  * of "ai" (safe everywhere: server, client, tests). See docs/archive/vision.md.
  */
 import type { CallUsage } from "./chat.ts";
+import type { FastSpeed } from "../fast-mode.ts";
 import type { PluginBackgroundResult } from "../plugin-workers.ts";
 import type { LhMessage, LhMarkerMessage } from "../native-messages.ts";
 import { newHandoffMessage } from "../native-messages.ts";
@@ -96,6 +97,8 @@ export interface UsageStepLike {
 	model?: string;
 	/** An attempt a server-side fallback declined; billed on `model` (CallUsage.fallbackDeclined). */
 	fallbackDeclined?: true;
+	/** The fast-mode speed the call was sent at (CallUsage.speed). */
+	speed?: FastSpeed;
 }
 
 /** pi-ai's Usage shape (input/output/cacheRead/cacheWrite/reasoning?) →
@@ -137,6 +140,7 @@ export function accumulateJobUsage(
 		reasoningTokens: step.outputTokenDetails?.reasoningTokens,
 		...(step.model !== undefined ? { model: step.model } : {}),
 		...(step.fallbackDeclined ? { fallbackDeclined: true as const } : {}),
+		...(step.speed ? { speed: step.speed } : {}),
 	};
 	return {
 		model,

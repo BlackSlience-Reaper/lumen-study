@@ -6,7 +6,7 @@
  * the page is in (English where there is no page).
  */
 
-import { ANTHROPIC_FAST_MODE_MODELS, CHATGPT_PROVIDER, CHATGPT_ROUTED_PROVIDER, CLAUDE_CODE_PROVIDER, CLAUDE_CODE_ROUTED_PROVIDER, anthropicFastMode, fastModeSupported, openAIFastMode, openAIUltrafast, type AppLanguage } from "@/src/core";
+import { ANTHROPIC_FAST_MODE_MODELS, CHATGPT_PROVIDER, CHATGPT_ROUTED_PROVIDER, CLAUDE_CODE_PROVIDER, CLAUDE_CODE_ROUTED_PROVIDER, OPENAI_ULTRAFAST_PROMOTION_ENDS, anthropicFastMode, fastModeSupported, openAIFastMode, openAIUltrafast, speedPriceMultiplier, type AppLanguage } from "@/src/core";
 import { documentLocale } from "@/components/i18n/document-locale";
 import { modelHintStrings, type ModelFamily } from "@/components/i18n/model-hints";
 
@@ -50,7 +50,17 @@ export function fastModeHint(provider: string | undefined, id: string | undefine
 	if (blocked) return t.fastBlocked;
 	const price = anthropicFastMode(served, id) ? ANTHROPIC_FAST_MODE_MODELS[id] : undefined;
 	if (price) return t.fastPriced(price.input, price.output);
-	if (openAIFastMode(served, id)) return t.fastOpenAI(openAIUltrafast(served, id), served === CHATGPT_PROVIDER);
+	if (openAIFastMode(served, id)) {
+		// OpenAI's official multiples of the standard price (core/fast-mode.ts).
+		const now = Date.now();
+		const ultra = speedPriceMultiplier("openai", id, "ultrafast", now);
+		const later = speedPriceMultiplier("openai", id, "ultrafast", OPENAI_ULTRAFAST_PROMOTION_ENDS);
+		return t.fastOpenAI(
+			speedPriceMultiplier("openai", id, "fast", now),
+			openAIUltrafast(served, id) ? { now: ultra, later: ultra !== later ? later : null } : null,
+			served === CHATGPT_PROVIDER,
+		);
+	}
 	if (fastModeSupported(served, id)) return t.fastSupported;
 	return served === CLAUDE_CODE_PROVIDER ? t.fastClaudeCodeOnly : t.fastOnly;
 }

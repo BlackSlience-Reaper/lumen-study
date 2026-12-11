@@ -247,6 +247,7 @@ These are reachable through public data, event, inheritance or helper-type relat
 - [ServerEvents](events.md#serverevents) — `events`
 - [ServerEventType](events.md#servereventtype) — `events`
 - [FastModePick](fast-mode.md#fastmodepick) — `fast-mode`
+- [FastSpeed](fast-mode.md#fastspeed) — `fast-mode`
 - [LhMarkerMessage](native-messages.md#lhmarkermessage) — `native-messages`
 - [LhMessage](native-messages.md#lhmessage) — `native-messages`
 - [Phase3](phases.md#phase3) — `phases`
@@ -284,4 +285,4 @@ These are reachable through public data, event, inheritance or helper-type relat
 
 Standard JavaScript/DOM types (`Promise`, `AbortSignal`, `File`, `HTMLElement`, and utility types) use their standard contracts. Pi model/messages/tools and TypeBox schemas use the exact peer versions declared by the bundled SDK's `package.json`. Supply those peers when typechecking; they are development types, not permission to import private Lumen Study runtime modules.
 
-Coverage: **143 public types**, **78 supporting declarations**, **1038 declared member signatures/variants**. Generation contains no build timestamps or absolute source paths.
+Coverage: **143 public types**, **79 supporting declarations**, **1039 declared member signatures/variants**. Generation contains no build timestamps or absolute source paths.

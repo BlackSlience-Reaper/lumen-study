@@ -74,3 +74,53 @@ export function effectiveFastSpeed(provider: string, id: string, pick: FastModeP
 export function openAIServiceTier(speed: FastSpeed): "priority" | "ultrafast" {
 	return speed === "ultrafast" ? "ultrafast" : "priority";
 }
+
+/** The speed a model call was sent at, as the engine records it on Pi's
+ *  `Usage` (`usage.lhSpeed`, set in agent/models.ts; app metadata like
+ *  `lhFallback`, never sent to a provider). Undefined = standard speed. */
+export function usageSpeed(usage: unknown): FastSpeed | undefined {
+	const speed = (usage as { lhSpeed?: unknown } | undefined)?.lhSpeed;
+	return speed === "fast" || speed === "ultrafast" ? speed : undefined;
+}
+
+/** Anthropic API models with an official fast-mode price (Anthropic's fast
+ *  mode page, checked 2026-12-11): 2× the standard rate on every token, with
+ *  the prompt-caching multipliers on top, across the whole context window.
+ *  Claude Code is priced as the same model here. Fast mode on Opus 4.8 was
+ *  removed on 2026-11-30, so it has no fast price. */
+const ANTHROPIC_FAST_PRICED: readonly string[] = ["claude-opus-5-5", "claude-fable-5-2", "claude-mythos-5-2", "claude-opus-5"];
+
+/** OpenAI's Ultrafast price as a multiple of Standard (OpenAI's pricing
+ *  page, checked 2026-12-11), on every token including cached input. */
+const OPENAI_ULTRAFAST_MULTIPLIER: Readonly<Record<string, number>> = {
+	"gpt-6-astra": 6,
+	"gpt-6.1-sol": 6,
+	"gpt-6.2-astra": 6,
+	"gpt-6.2-sol": 6,
+};
+
+/** GPT-6.2 Astra and Sol cost 3× Standard on Ultrafast through 2027-02-28
+ *  and 6× from 2027-03-01, Pacific time (00:00 PST = 08:00 UTC). */
+const OPENAI_ULTRAFAST_PROMOTION: Readonly<Record<string, number>> = { "gpt-6.2-astra": 3, "gpt-6.2-sol": 3 };
+export const OPENAI_ULTRAFAST_PROMOTION_ENDS = Date.parse("2027-03-01T08:00:00Z");
+
+/** The providers an OpenAI model is priced under (pricing resolves the
+ *  ChatGPT route to these). */
+const OPENAI_PRICING_PROVIDERS: ReadonlySet<string> = new Set(["openai", "openai-codex", "chatgpt"]);
+
+/** What a call sent at `speed` costs, as a multiple of the model's standard
+ *  rates, at the time `at` it was made (ms since the epoch). The provider and
+ *  id are the API model the call is priced as. 1 where the model has no
+ *  price for that speed. */
+export function speedPriceMultiplier(provider: string, id: string, speed: FastSpeed, at: number): number {
+	if (provider === "anthropic") return speed === "fast" && ANTHROPIC_FAST_PRICED.includes(id) ? 2 : 1;
+	if (!OPENAI_PRICING_PROVIDERS.has(provider)) return 1;
+	if (speed === "ultrafast" && Object.hasOwn(OPENAI_ULTRAFAST_MULTIPLIER, id)) {
+		return at < OPENAI_ULTRAFAST_PROMOTION_ENDS && Object.hasOwn(OPENAI_ULTRAFAST_PROMOTION, id)
+			? OPENAI_ULTRAFAST_PROMOTION[id]!
+			: OPENAI_ULTRAFAST_MULTIPLIER[id]!;
+	}
+	// Fast (priority) is 2× Standard; GPT-5.5 is 2.5× (the same rule Pi
+	// applies to a response's service tier).
+	return id === "gpt-5.5" ? 2.5 : 2;
+}

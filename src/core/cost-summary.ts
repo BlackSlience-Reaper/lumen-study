@@ -88,11 +88,11 @@ const emptyStage = (): StageCost => ({ dollars: 0, unpricedRuns: 0, runs: 0, tok
 
 /** One stage's dollars over its steps; null when the model is unpriced
  *  (all-or-nothing: a stage runs one model). */
-function stageDollars(model: string, steps: readonly CallUsage[], price: CallPricer): number | null {
+function stageDollars(model: string, steps: readonly CallUsage[], price: CallPricer, at: string): number | null {
 	if (steps.length === 0) return null;
 	let total = 0;
 	for (const step of steps) {
-		const c = price(step, model);
+		const c = price(step, model, at);
 		if (c === null) return null;
 		total += c;
 	}
@@ -124,9 +124,9 @@ export function graphCostSummary(input: CostSummaryInput, price: CallPricer): Gr
 		// Per-stage: tokens always count; dollars only when priced.
 		extraction.runs++;
 		mergeTokens(extraction.tokens, stages.extractor.steps);
-		const extOnly = stageDollars(stages.extractor.model, stages.extractor.steps, price);
+		const extOnly = stageDollars(stages.extractor.model, stages.extractor.steps, price, run.at);
 		// OCR (reading scanned pages) is part of getting the text out.
-		const ocrDollars = stages.ocr ? stageDollars(stages.ocr.model, stages.ocr.steps, price) : null;
+		const ocrDollars = stages.ocr ? stageDollars(stages.ocr.model, stages.ocr.steps, price, run.at) : null;
 		if (stages.ocr) mergeTokens(extraction.tokens, stages.ocr.steps);
 		const extDollars = extOnly === null && ocrDollars === null ? null : (extOnly ?? 0) + (ocrDollars ?? 0);
 		if (extDollars === null) extraction.unpricedRuns++;
@@ -134,7 +134,7 @@ export function graphCostSummary(input: CostSummaryInput, price: CallPricer): Gr
 
 		audit.runs++;
 		mergeTokens(audit.tokens, stages.auditor.steps);
-		const audDollars = stageDollars(stages.auditor.model, stages.auditor.steps, price);
+		const audDollars = stageDollars(stages.auditor.model, stages.auditor.steps, price, run.at);
 		if (audDollars === null) audit.unpricedRuns++;
 		else audit.dollars += audDollars;
 
