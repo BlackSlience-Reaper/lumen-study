@@ -31,7 +31,9 @@
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import type { CacheRetention } from "@earendil-works/pi-ai";
 import { AUTH_PROVIDER_KEYS } from "./auth-keys.ts";
-import { CLAUDE_CODE_PROVIDER, CLAUDE_CODE_ROUTED_PROVIDER, canonicalModelRef } from "./contracts/claude-code.ts";
+import { CLAUDE_CODE_PROVIDER, CLAUDE_CODE_ROUTED_PROVIDER } from "./contracts/claude-code.ts";
+import { CHATGPT_PROVIDER, CHATGPT_ROUTED_PROVIDER, canonicalSelectionRef, sanitizeBilling, type BillingSettings } from "./billing.ts";
+import { isFastModePick, type FastModePick } from "./fast-mode.ts";
 import { ANTIGRAVITY_PROVIDER, canonicalAntigravityModelRef, canonicalAntigravitySelection } from "./contracts/antigravity.ts";
 import type { ModelRole } from "../../config.ts";
 import type { ChatSettings } from "./contracts/chat.ts";
@@ -181,9 +183,11 @@ const ANTIGRAVITY_UNAVAILABLE = "Antigravity is unavailable. Enable and set it u
  * (server/keys.ts routesThroughClaudeCode), so the Anthropic refusal names
  * both routes. */
 const CLAUDE_CODE_ROUTE_HINT = ", or set up Claude Code in Settings → AI providers";
+/** Without an OpenAI key, OpenAI models can also run through the ChatGPT subscription. */
+const CHATGPT_ROUTE_HINT = ", or connect ChatGPT in Settings → AI providers";
 export function providerKeyMissing(provider: string, slots: ModelSlotName[]): ProviderKeyMissing {
 	const label = AUTH_PROVIDER_KEYS.find((p) => p.id === provider)?.label ?? provider;
-	const routeHint = provider === CLAUDE_CODE_ROUTED_PROVIDER ? CLAUDE_CODE_ROUTE_HINT : "";
+	const routeHint = provider === CLAUDE_CODE_ROUTED_PROVIDER ? CLAUDE_CODE_ROUTE_HINT : provider === CHATGPT_ROUTED_PROVIDER ? CHATGPT_ROUTE_HINT : "";
 	return {
 		error: provider === CLAUDE_CODE_PROVIDER ? CLAUDE_CODE_UNAVAILABLE : provider === ANTIGRAVITY_PROVIDER ? ANTIGRAVITY_UNAVAILABLE : `No ${label} ${PROVIDER_KEY_MISSING_TAIL}${routeHint}`,
 		code: PROVIDER_KEY_MISSING_CODE,
@@ -196,7 +200,7 @@ export function providerKeyMissing(provider: string, slots: ModelSlotName[]): Pr
  * scary-error) — the envelope's home module owns the string so the
  * writer and the matcher can never drift. */
 export function isProviderKeyRefusal(error: string | undefined): boolean {
-	return !!error && (error.endsWith(PROVIDER_KEY_MISSING_TAIL) || error.endsWith(PROVIDER_KEY_MISSING_TAIL + CLAUDE_CODE_ROUTE_HINT) || error === CLAUDE_CODE_UNAVAILABLE || error === ANTIGRAVITY_UNAVAILABLE);
+	return !!error && (error.endsWith(PROVIDER_KEY_MISSING_TAIL) || error.endsWith(PROVIDER_KEY_MISSING_TAIL + CLAUDE_CODE_ROUTE_HINT) || error.endsWith(PROVIDER_KEY_MISSING_TAIL + CHATGPT_ROUTE_HINT) || error === CLAUDE_CODE_UNAVAILABLE || error === ANTIGRAVITY_UNAVAILABLE);
 }
 /** The typed throw for in-process seams (extraction pipeline) — the
  * ProviderKeyMissing sibling of ModelsNotConfiguredError: callers catch
@@ -230,9 +234,10 @@ export interface ModelSlot {
 	model?: { provider: string; id: string };
 	/** Optional thinking level used with this slot's configured model. */
 	thinkingLevel?: ThinkingLevel;
-	/** Strong slot only: the new-session default for Claude Code fast mode
-	 *  (ChatSettings.fastMode). Ignored on the other slots. */
-	fastMode?: boolean;
+	/** Strong slot only: the new-session default for fast mode
+	 *  (ChatSettings.fastMode): true = fast, "ultrafast" = OpenAI's
+	 *  ultrafast tier. Ignored on the other slots. */
+	fastMode?: FastModePick;
 }
 
 /** The `models` settings section (owner decision 2026-09-20: a dedicated
@@ -678,6 +683,8 @@ export interface UserSettings {
 	claudeCode?: { enabled?: boolean };
 	/** Explicit app-wide opt-in for the Antigravity CLI; absent/invalid is off. */
 	antigravity?: { enabled?: boolean };
+	/** API key or subscription per provider, and subscription fast mode (core/billing.ts). */
+	billing?: BillingSettings;
 	agent?: AgentSettings;
 	/** The strong/cheap/vision model slots (model slots wave, 2026-09-20). */
 	models?: ModelsSettings;
@@ -826,7 +833,7 @@ function sanitizeRoleOverride(raw: unknown): RoleModelOverride | undefined {
 		typeof (r.model as Record<string, unknown>).id === "string"
 	) {
 		const canonical = canonicalAntigravitySelection(
-			canonicalModelRef({
+			canonicalSelectionRef({
 				provider: (r.model as { provider: string }).provider,
 				id: (r.model as { id: string }).id,
 			}),
@@ -852,7 +859,7 @@ function sanitizeModels(raw: Record<string, unknown>): ModelsSettings {
 			const keepWarm = (value as Record<string, unknown>).keepWarm;
 			if (slot === "strong" && typeof keepWarm === "boolean") cleaned.keepWarm = keepWarm;
 			const fastMode = (value as Record<string, unknown>).fastMode;
-			if (slot === "strong" && typeof fastMode === "boolean") cleaned.fastMode = fastMode;
+			if (slot === "strong" && isFastModePick(fastMode)) cleaned.fastMode = fastMode;
 		}
 		if (Object.keys(cleaned).length) out[slot] = cleaned;
 	}
@@ -1150,13 +1157,24 @@ function sanitizeModelRefs(list: unknown): { provider: string; id: string }[] | 
 		if (entry === null || typeof entry !== "object" || Array.isArray(entry)) continue;
 		const raw = entry as Record<string, unknown>;
 		if (typeof raw.provider !== "string" || !raw.provider || typeof raw.id !== "string" || !raw.id) continue;
-		const { provider, id } = canonicalAntigravityModelRef(canonicalModelRef({ provider: raw.provider, id: raw.id }));
+		const { provider, id } = canonicalAntigravityModelRef(canonicalSelectionRef({ provider: raw.provider, id: raw.id }));
 		const key = JSON.stringify([provider, id]);
 		if (seen.has(key)) continue;
 		seen.add(key);
 		models.push({ provider, id });
 	}
 	return models;
+}
+
+/** Whether a raw record's model slots or background-role overrides still
+ *  name the ChatGPT provider (stored before OpenAI and ChatGPT merged). */
+function namesChatGPT(r: Record<string, unknown>): boolean {
+	const providerOf = (entry: unknown): unknown => entry !== null && typeof entry === "object" && !Array.isArray(entry)
+		? ((entry as Record<string, unknown>).model as Record<string, unknown> | undefined)?.provider : undefined;
+	const values = (section: unknown): unknown[] => section !== null && typeof section === "object" && !Array.isArray(section)
+		? Object.values(section as Record<string, unknown>) : [];
+	const agentModels = r.agent !== null && typeof r.agent === "object" && !Array.isArray(r.agent) ? (r.agent as Record<string, unknown>).models : undefined;
+	return [...values(r.models), ...values(agentModels)].some((entry) => providerOf(entry) === CHATGPT_PROVIDER);
 }
 
 /**
@@ -1200,6 +1218,11 @@ export function sanitizeUserSettings(raw: unknown): UserSettings | null {
 			&& typeof (raw as Record<string, unknown>).enabled === "boolean"
 			? { enabled: (raw as { enabled: boolean }).enabled } : {};
 	}
+	if (r.billing !== undefined) out.billing = sanitizeBilling(r.billing);
+	// OpenAI and ChatGPT became one model identity (2026-12-11). A record
+	// whose slots or role overrides still name ChatGPT keeps billing to the
+	// subscription, once: the next write persists the choice.
+	if (out.billing?.openai === undefined && namesChatGPT(r)) out.billing = { ...out.billing, openai: "subscription" };
 	if (r.agent !== null && typeof r.agent === "object" && !Array.isArray(r.agent)) {
 		out.agent = sanitizeAgent(r.agent as Record<string, unknown>);
 	}

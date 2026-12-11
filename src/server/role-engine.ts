@@ -15,7 +15,7 @@ import { CLAUDE_CODE_PROVIDER } from "../core/contracts/claude-code.ts";
 import { ANTIGRAVITY_PROVIDER } from "../core/contracts/antigravity.ts";
 import { resolveRoleSpec } from "../core/settings-resolution.ts";
 import { modelsNotConfigured, providerKeyMissing, ROLE_SLOT, type ModelsNotConfigured, type ProviderKeyMissing } from "../core/settings.ts";
-import { providerKeyPresent } from "./keys.ts";
+import { admissionSpec, providerKeyPresent } from "./keys.ts";
 import { refreshConnectionCatalog } from "./model-catalog.ts";
 import { stores } from "./stores.ts";
 
@@ -36,7 +36,8 @@ export async function resolveRoleEngine(
 	opts: { purpose: "foreground" | "background"; thinkingLevel?: ThinkingLevel },
 ): Promise<RoleEngineResult> {
 	const slot = ROLE_SLOT[role];
-	const spec = resolveRoleSpec(role, stores.settingsStore.readSettings());
+	const resolved = resolveRoleSpec(role, stores.settingsStore.readSettings());
+	const spec = resolved && admissionSpec(resolved);
 	if (!spec) return { ok: false, status: 503, body: modelsNotConfigured([slot]) };
 	if (isSubscriptionProvider(spec.provider)) await refreshConnectionCatalog(spec.provider);
 	if (!providerKeyPresent(spec.provider)) return { ok: false, status: 503, body: providerKeyMissing(spec.provider, [slot]) };

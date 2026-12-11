@@ -99,7 +99,7 @@ function Harness({ effectiveId, effectiveProvider, picked }: { effectiveId: stri
 			anchorRef={anchor} models={catalog} effectiveId={effectiveId} effectiveProvider={effectiveProvider}
 			effectiveLevel="high" levels={["low", "high"]} levelsEmpty="none" error={null}
 			onPickModel={(m) => picked.push(m)} onPickLevel={() => {}}
-			fastMode={false} fastModeAvailable={false} onToggleFastMode={() => {}} onClose={() => {}}
+			fastMode={false} fastModeAvailable={false} onSetFastMode={() => {}} onClose={() => {}}
 		/>
 	</div>;
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ChatSettings, ModelCatalogEntry, ModelCatalogResponse, ModelsSettings, UserSettings } from "@/src/core";
+import { CHATGPT_ROUTED_PROVIDER, type ChatSettings, type FastModePick, type ModelCatalogEntry, type ModelCatalogResponse, type ModelsSettings, type UserSettings } from "@/src/core";
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import { shortModelName } from "@/components/usage-format";
 import { ModelQuickMenu } from "@/components/model-quick-menu";
@@ -112,7 +112,7 @@ export function ModelControl({ chatId, onModelChange, plain = false }: {
 	}, [effectiveProvider, effectiveId, onModelChange]);
 	const storedLevel = override?.thinkingLevel;
 	// Stored as picked; only models whose catalog entry accepts it use it.
-	const storedFast = override?.fastMode === true;
+	const storedFast: FastModePick = override?.fastMode ?? false;
 	const entry = catalog?.models.find(
 		(m) => m.id === effectiveId && m.provider === effectiveProvider,
 	);
@@ -217,7 +217,7 @@ export function ModelControl({ chatId, onModelChange, plain = false }: {
 	// Every write carries the fast-mode pick (the session route replaces the
 	// whole object), so a model or effort pick never drops it.
 	const apply = useCallback(
-		(provider: string, id: string, level: ThinkingLevel | undefined, fast = storedFast, keepOpen = false) => {
+		(provider: string, id: string, level: ThinkingLevel | undefined, fast: FastModePick = storedFast, keepOpen = false) => {
 			if (chatId) {
 				// Explicit false: an absent field would fall back to the Strong default.
 				void saveChat({ model: { provider, id }, thinkingLevel: level, fastMode: fast }, keepOpen);
@@ -226,7 +226,7 @@ export function ModelControl({ chatId, onModelChange, plain = false }: {
 				const next = composeSlotModel(models, "strong", provider, id, level ?? "");
 				if (next.strong) {
 					const { fastMode: _previous, ...slot } = next.strong;
-					next.strong = fast ? { ...slot, fastMode: true } : slot;
+					next.strong = fast ? { ...slot, fastMode: fast } : slot;
 				}
 				void save(next, keepOpen);
 			}
@@ -335,8 +335,11 @@ export function ModelControl({ chatId, onModelChange, plain = false }: {
 					onPickModel={pickModel}
 					onPickLevel={(level) => apply(effectiveProvider ?? "", effectiveId ?? "", level as ThinkingLevel)}
 					fastMode={storedFast}
-					fastModeAvailable={entry?.fastMode === true}
-					onToggleFastMode={(on) => apply(effectiveProvider ?? "", effectiveId ?? "", storedLevel, on, true)}
+					fastModeAvailable={entry?.fastMode === true && !entry.fastModeBlocked}
+					fastModeTiers={entry?.provider === CHATGPT_ROUTED_PROVIDER && entry.fastMode === true}
+					ultrafastAvailable={entry?.ultrafast === true}
+					fastModeBlocked={entry?.fastModeBlocked !== undefined}
+					onSetFastMode={(pick) => apply(effectiveProvider ?? "", effectiveId ?? "", storedLevel, pick, true)}
 					onClose={() => setOpen(null)}
 				/>
 			)}

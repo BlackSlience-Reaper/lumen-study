@@ -39,7 +39,7 @@ export function chatGPTStreamError(message: string, detail?: string): string {
 export function chatGPTPayload(raw: unknown, selectedModelId: string): Record<string, unknown> {
 	const payload = raw as Record<string, unknown>;
 	const out: Record<string, unknown> = { model: selectedModelId, store: false, stream: true };
-	for (const key of ["instructions", "reasoning", "include", "text", "tool_choice", "parallel_tool_calls", "prompt_cache_key"]) {
+	for (const key of ["instructions", "reasoning", "include", "text", "tool_choice", "parallel_tool_calls", "prompt_cache_key", "service_tier"]) {
 		if (payload[key] !== undefined) out[key] = payload[key];
 	}
 	if (!Array.isArray(payload.input)) throw new Error("ChatGPT requires stateless input history");

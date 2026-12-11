@@ -19,7 +19,7 @@
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { XIcon } from "lucide-react";
-import type { ModelCatalogEntry } from "@/src/core";
+import type { FastModePick, ModelCatalogEntry } from "@/src/core";
 import { MenuShell, type MenuAlign } from "@/components/menu-shell";
 import { ModelMenuList, ThinkingMenuList } from "@/components/settings/model-menu";
 import { compareQuickRows, compareVendors, modelVendor, QUICK_MENU_MAX, vendorTopModels, type ModelVendor } from "@/components/model-vendor";
@@ -62,7 +62,10 @@ export function ModelQuickMenu({
 	onPickLevel,
 	fastMode,
 	fastModeAvailable,
-	onToggleFastMode,
+	fastModeTiers = false,
+	ultrafastAvailable = false,
+	fastModeBlocked = false,
+	onSetFastMode,
 	onClose,
 }: {
 	/** The control's container: the main menu's anchor and the flyouts' owner. */
@@ -81,11 +84,17 @@ export function ModelQuickMenu({
 	error: string | null;
 	onPickModel: (entry: ModelCatalogEntry) => void;
 	onPickLevel: (level: string) => void;
-	/** The stored fast-mode pick. */
-	fastMode: boolean;
-	/** The current model accepts fast mode (core/fast-mode.ts). */
+	/** The stored fast-mode pick (true = fast, "ultrafast"). */
+	fastMode: FastModePick;
+	/** The current model accepts fast mode on its route and it is allowed there. */
 	fastModeAvailable: boolean;
-	onToggleFastMode: (on: boolean) => void;
+	/** Show Standard / Fast / Ultrafast rows instead of one switch (OpenAI models). */
+	fastModeTiers?: boolean;
+	/** The current model offers the ultrafast tier. */
+	ultrafastAvailable?: boolean;
+	/** The model takes fast mode but its subscription route has not allowed it. */
+	fastModeBlocked?: boolean;
+	onSetFastMode: (pick: FastModePick) => void;
 	onClose: () => void;
 }) {
 	const t = useModelPickerStrings();
@@ -147,7 +156,15 @@ export function ModelQuickMenu({
 		});
 		return () => cancelAnimationFrame(frame);
 	}, []);
-	const fastOn = fastMode && fastModeAvailable;
+	const fastOn = !!fastMode && fastModeAvailable;
+	// The tier the pick runs at: an "ultrafast" pick runs as fast without the tier.
+	const tierOn: "standard" | "fast" | "ultrafast" = !fastOn ? "standard"
+		: fastMode === "ultrafast" && ultrafastAvailable ? "ultrafast" : "fast";
+	const tierRows: { tier: "standard" | "fast" | "ultrafast"; label: string; pick: FastModePick }[] = [
+		{ tier: "standard", label: t.speedStandard, pick: false },
+		{ tier: "fast", label: t.speedFast, pick: true },
+		...(ultrafastAvailable ? [{ tier: "ultrafast" as const, label: t.speedUltrafast, pick: "ultrafast" as const }] : []),
+	];
 
 	const openFlyout = (kind: Flyout["kind"]) => {
 		if (flyout?.kind === kind) return;
@@ -299,14 +316,34 @@ export function ModelQuickMenu({
 			</button>
 			<div aria-hidden className="mx-1 my-1 border-t" />
 			<div className="px-2.5 pt-0.5 text-xs text-muted-foreground">{t.fastMode}</div>
-			<MenuRowHint text={fastModeHint(effectiveProvider, effectiveId, models?.find(isSelected)?.route)} side={hintSide}>
+			<MenuRowHint text={fastModeHint(effectiveProvider, effectiveId, models?.find(isSelected)?.route, fastModeBlocked)} side={hintSide}>
+				{fastModeTiers ? (
+					<div role="radiogroup" aria-label={t.speed} data-testid="model-menu-speed" className="flex flex-col gap-0.5">
+						{tierRows.map(({ tier, label, pick }) => (
+							<button
+								key={tier}
+								type="button"
+								role="radio"
+								data-testid={`model-menu-speed-${tier}`}
+								aria-checked={tierOn === tier}
+								aria-disabled={!fastModeAvailable}
+								onClick={() => { if (fastModeAvailable && tierOn !== tier) onSetFastMode(pick); }}
+								onMouseEnter={(e) => { if (flyout) { setFlyout(null); e.currentTarget.focus(); } }}
+								className={`${ROW}${fastModeAvailable ? "" : " cursor-not-allowed opacity-50 hover:bg-transparent focus-visible:bg-transparent"}`}
+							>
+								<span>{label}</span>
+								{tierOn === tier && <span aria-hidden className="shrink-0 text-(--lh-accent)">✓</span>}
+							</button>
+						))}
+					</div>
+				) : (
 				<button
 					type="button"
 					role="switch"
 					data-testid="model-menu-fast-mode"
 					aria-checked={fastOn}
 					aria-disabled={!fastModeAvailable}
-					onClick={() => { if (fastModeAvailable) onToggleFastMode(!fastMode); }}
+					onClick={() => { if (fastModeAvailable) onSetFastMode(!fastOn); }}
 					onMouseEnter={(e) => { if (flyout) { setFlyout(null); e.currentTarget.focus(); } }}
 					className={`${ROW}${fastModeAvailable ? "" : " cursor-not-allowed opacity-50 hover:bg-transparent focus-visible:bg-transparent"}`}
 				>
@@ -318,6 +355,7 @@ export function ModelQuickMenu({
 						<span className={`absolute top-0.5 left-0.5 size-3 rounded-full bg-background transition-transform ${fastOn ? "translate-x-3" : ""}`} />
 					</span>
 				</button>
+				)}
 			</MenuRowHint>
 
 			{flyout?.kind === "effort" && (

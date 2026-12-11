@@ -45,7 +45,7 @@ import {
 import type { MemoryStore } from "../core/ports.ts";
 import { resolveRoleSpec } from "../core/settings-resolution.ts";
 import { modelsNotConfigured, providerKeyMissing as providerKeyMissingEnvelope, slotsConfigured } from "../core/settings.ts";
-import { providerKeyPresent } from "./keys.ts";
+import { admissionSpec, providerKeyPresent } from "./keys.ts";
 import { refreshConnectionCatalog } from "./model-catalog.ts";
 import { callCost } from "./pricing.ts";
 import { effectiveSettings, stores } from "./stores.ts";
@@ -326,7 +326,8 @@ export function createMemoryManagerService(deps: MemoryManagerDeps): MemoryManag
 /** The production engine: the memoryManager role (strong slot unless overridden), foreground purpose. */
 async function productionManagerEngine(): Promise<ManagerEngine | Response> {
 	const settings = stores.settingsStore.readSettings();
-	const spec = resolveRoleSpec("memoryManager", settings);
+	const resolved = resolveRoleSpec("memoryManager", settings);
+	const spec = resolved && admissionSpec(resolved);
 	if (!spec) return Response.json(modelsNotConfigured(["strong"]), { status: 503 });
 	if (isSubscriptionProvider(spec.provider)) await refreshConnectionCatalog(spec.provider);
 	if (!providerKeyPresent(spec.provider)) return Response.json(providerKeyMissingEnvelope(spec.provider, ["strong"]), { status: 503 });

@@ -23,6 +23,7 @@ The SDK is **type-only**. Call the contexts supplied by Lumen Study, not runtime
 
 ## Modules
 
+- [billing](billing.md)
 - [contracts-chat](contracts-chat.md)
 - [contracts-graph](contracts-graph.md)
 - [contracts-jobs](contracts-jobs.md)
@@ -30,6 +31,7 @@ The SDK is **type-only**. Call the contexts supplied by Lumen Study, not runtime
 - [contracts-plan](contracts-plan.md)
 - [contracts-projects](contracts-projects.md)
 - [events](events.md)
+- [fast-mode](fast-mode.md)
 - [native-messages](native-messages.md)
 - [phases](phases.md)
 - [plugin-agents](plugin-agents.md)
@@ -199,6 +201,10 @@ The SDK is **type-only**. Call the contexts supplied by Lumen Study, not runtime
 
 These are reachable through public data, event, inheritance or helper-type relationships. Types not re-exported from the SDK root cannot be imported by name from that root; access them through public types rather than private app imports.
 
+- [BILLING_CHOICES](billing.md#billing_choices) — `billing`
+- [BILLING_PROVIDERS](billing.md#billing_providers) — `billing`
+- [BillingChoice](billing.md#billingchoice) — `billing`
+- [BillingProvider](billing.md#billingprovider) — `billing`
 - [AssistantCheck](contracts-chat.md#assistantcheck) — `contracts-chat`
 - [AssistantCorrectionEdit](contracts-chat.md#assistantcorrectionedit) — `contracts-chat`
 - [AssistantFinding](contracts-chat.md#assistantfinding) — `contracts-chat`
@@ -227,6 +233,7 @@ These are reachable through public data, event, inheritance or helper-type relat
 - [GraphEdge](contracts-graph.md#graphedge) — `contracts-graph`
 - [ProvenancePoint](contracts-graph.md#provenancepoint) — `contracts-graph`
 - [JobUsage](contracts-jobs.md#jobusage) — `contracts-jobs`
+- [CatalogBillingPair](contracts-models.md#catalogbillingpair) — `contracts-models`
 - [CatalogDefaults](contracts-models.md#catalogdefaults) — `contracts-models`
 - [CatalogProvider](contracts-models.md#catalogprovider) — `contracts-models`
 - [ModelCatalogEntry](contracts-models.md#modelcatalogentry) — `contracts-models`
@@ -239,6 +246,7 @@ These are reachable through public data, event, inheritance or helper-type relat
 - [ServerEvent](events.md#serverevent) — `events`
 - [ServerEvents](events.md#serverevents) — `events`
 - [ServerEventType](events.md#servereventtype) — `events`
+- [FastModePick](fast-mode.md#fastmodepick) — `fast-mode`
 - [LhMarkerMessage](native-messages.md#lhmarkermessage) — `native-messages`
 - [LhMessage](native-messages.md#lhmessage) — `native-messages`
 - [Phase3](phases.md#phase3) — `phases`
@@ -276,4 +284,4 @@ These are reachable through public data, event, inheritance or helper-type relat
 
 Standard JavaScript/DOM types (`Promise`, `AbortSignal`, `File`, `HTMLElement`, and utility types) use their standard contracts. Pi model/messages/tools and TypeBox schemas use the exact peer versions declared by the bundled SDK's `package.json`. Supply those peers when typechecking; they are development types, not permission to import private Lumen Study runtime modules.
 
-Coverage: **143 public types**, **72 supporting declarations**, **1029 declared member signatures/variants**. Generation contains no build timestamps or absolute source paths.
+Coverage: **143 public types**, **78 supporting declarations**, **1038 declared member signatures/variants**. Generation contains no build timestamps or absolute source paths.

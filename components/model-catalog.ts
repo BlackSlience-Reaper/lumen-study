@@ -90,7 +90,7 @@ export function useModelCatalog(): { catalog: ModelCatalogResponse | undefined; 
 		catalogReaders.add(read);
 		if (first) {
 			stopCatalogSignals = onSettingsSaved((section) => {
-				if (section === "keys" || section === "claudeCode") {
+				if (section === "keys" || section === "claudeCode" || section === "billing") {
 					catalogGeneration++; catalogInflight = undefined; catalogCache = undefined; writeStoredCatalog(undefined);
 					fetchCatalog();
 				} else if (section === "antigravity" || section === "models") {

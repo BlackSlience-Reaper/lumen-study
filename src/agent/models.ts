@@ -16,7 +16,7 @@ import { lazyApi, lazyStream } from "@earendil-works/pi-ai/api/lazy";
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import { type ModelRole } from "../../config.ts";
 import { DEFAULT_THINKING_ORDER } from "../core/settings.ts";
-import { anthropicFastMode } from "../core/fast-mode.ts";
+import { anthropicFastMode, effectiveFastSpeed, openAIFastMode, openAIServiceTier, type FastModePick } from "../core/fast-mode.ts";
 import packageMetadata from "../../package.json" with { type: "json" };
 import { capturePreparedBackgroundPayload } from "./background-capture.ts";
 import { chatGPTModel } from "./chatgpt-bridge.ts";
@@ -142,8 +142,9 @@ export interface ResolvedModelSpec {
 	provider: string;
 	id: string;
 	thinkingLevel?: ThinkingLevel;
-	/** Claude Code fast mode; the Claude Code stream reads it from the options. */
-	fastMode?: boolean;
+	/** The fast-mode pick (core/fast-mode.ts). The server's router has already
+	 *  dropped it where a subscription route may not use it. */
+	fastMode?: FastModePick;
 }
 
 /** Server-injected route choice: the agent never reads keys or settings.
@@ -254,6 +255,12 @@ export function piEngineForSpec(requested: ResolvedModelSpec, background: boolea
 	// supports); SET level → pi's native nearest-clamp (model swaps keep
 	// the user's intent and adapt honestly).
 	const thinkingPreference = spec.thinkingLevel;
+	// OpenAI's speed tier on the API or ChatGPT route (subscription opt-in
+	// was already applied by the router, hence `true` here).
+	const openAISpeed = openAIFastMode(spec.provider, spec.id) ? effectiveFastSpeed(spec.provider, spec.id, spec.fastMode, true) : undefined;
+	const payloadSpeed: Record<string, string> | undefined = spec.fastMode && anthropicFastMode(spec.provider, spec.id) ? { speed: "fast" }
+		: openAISpeed ? { service_tier: openAIServiceTier(openAISpeed) }
+		: undefined;
 	const level = thinkingPreference
 		? clampThinkingLevel(model, thinkingPreference)
 		: defaultThinkingLevel(model);
@@ -272,14 +279,16 @@ export function piEngineForSpec(requested: ResolvedModelSpec, background: boolea
 			const requestOptions = {
 				...options,
 				...(retention !== undefined ? { cacheRetention: retention } : {}),
-				// Claude Code reads `fastMode`; the Anthropic API takes `speed: "fast"`
-				// as a top-level request parameter, added to the built payload.
+				// Claude Code reads `fastMode`. The Anthropic API takes `speed: "fast"`
+				// and OpenAI (API key or ChatGPT) a `service_tier`, both top-level
+				// request parameters added to the built payload (pi's simple
+				// options do not carry a service tier through).
 				...(spec.fastMode ? { fastMode: true } : {}),
-				...(spec.fastMode && anthropicFastMode(spec.provider, spec.id) ? {
+				...(payloadSpeed ? {
 					onPayload: async (payload: unknown, payloadModel: Model<Api>) => {
 						const replaced = await options?.onPayload?.(payload, payloadModel);
 						const body = replaced === undefined ? payload : replaced;
-						return body && typeof body === "object" ? { ...body, speed: "fast" } : body;
+						return body && typeof body === "object" ? { ...body, ...payloadSpeed } : body;
 					},
 				} : {}),
 				reasoning: level === "off" ? undefined : level,

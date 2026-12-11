@@ -6,6 +6,8 @@ import { modelCatalog, refreshConnectionCatalog } from "../src/server/model-cata
 import { refreshChatGPTModels, chatGPTModels, chatGPTStatus, chatGPTScope, chatGPTScopeCurrent, chatGPTLease, chatGPTAbortController } from "../src/agent/chatgpt-bridge.ts";
 const send = Object.getOwnPropertyDescriptor(process, "send"), connected = Object.getOwnPropertyDescriptor(process, "connected");
 const desktopMarker = process.env.LH_DESKTOP_SERVER, desktopSecret = process.env.LH_DESKTOP_API_SECRET;
+// No OpenAI key: the connected ChatGPT subscription serves OpenAI models (core/billing.ts).
+const openAIKey = process.env.OPENAI_API_KEY;
 const pending: any[] = [];
 const model = piModels().getModels("openai").find((m) => m.api === "openai-responses")!;
 const ipc = (m: unknown) => (process.emit as (name: string, value: unknown) => boolean)("message", m);
@@ -14,11 +16,13 @@ const value = (name: string, revision: number, account = "A", authorityRevision 
 function reply(request: any, v: unknown) { ipc({ channel: "lh:chatgpt", id: request.id, op: request.op, ok: true, value: v }); }
 before(() => {
  process.env.LH_DESKTOP_SERVER = "1"; process.env.LH_DESKTOP_API_SECRET = "d".repeat(64);
+ delete process.env.OPENAI_API_KEY;
  Object.defineProperty(process, "connected", { configurable: true, value: true });
  Object.defineProperty(process, "send", { configurable: true, value: (m: unknown, cb?: () => void) => { pending.push(m); cb?.(); return true; } });
 });
 after(() => {
  if (desktopMarker === undefined) delete process.env.LH_DESKTOP_SERVER; else process.env.LH_DESKTOP_SERVER = desktopMarker;
+ if (openAIKey !== undefined) process.env.OPENAI_API_KEY = openAIKey;
  if (desktopSecret === undefined) delete process.env.LH_DESKTOP_API_SECRET; else process.env.LH_DESKTOP_API_SECRET = desktopSecret;
  if (send) Object.defineProperty(process, "send", send); else delete process.send;
  if (connected) Object.defineProperty(process, "connected", connected); else delete (process as { connected?: boolean }).connected;
@@ -75,7 +79,8 @@ test("bundled GPT-6.2 Sol and Astra are selectable only when the ChatGPT account
  const refresh = refreshConnectionCatalog("chatgpt");
  reply(pending.at(-1), { ...value("B", 10, "B", 3), models: [...offers, unknown] });
  await refresh;
- const inPicker = () => modelCatalog().models.filter(({ provider }) => provider === "chatgpt");
+ // One identity per OpenAI model: ChatGPT offers list under OpenAI, routed through ChatGPT.
+ const inPicker = () => modelCatalog().models.filter(({ provider, route }) => provider === "openai" && route === "chatgpt");
  assert.deepEqual(inPicker().map(({ id, name }) => ({ id, name })).sort((a, b) => a.id.localeCompare(b.id)),
   [...offers].sort((a, b) => a.id.localeCompare(b.id)));
  for (const offer of offers) {

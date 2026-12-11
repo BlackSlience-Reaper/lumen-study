@@ -6,6 +6,7 @@
  * master. Pure types + protocol docs + tiny pure helpers. See docs/archive/vision.md.
  */
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
+import type { FastModePick } from "../fast-mode.ts";
 import type { LhMessage } from "../native-messages.ts";
 import type { Phase3 } from "../phases.ts";
 import type { PlanNodeStatus, PlanTree } from "./plan.ts";
@@ -141,9 +142,11 @@ export interface ChatSettings {
 	/** pi thinking level — must be in the chosen model's supported list
 	 *  (getSupportedThinkingLevels; enforced by the settings route). */
 	thinkingLevel?: ThinkingLevel;
-	/** Claude Code fast mode (`--fast-mode on`). Stored as picked; it only
-	 *  takes effect on models whose catalog entry has fastMode: true. */
-	fastMode?: boolean;
+	/** Fast mode: true = fast (Anthropic `speed: "fast"`, Claude Code
+	 *  `--fast-mode on`, OpenAI `service_tier: "priority"`), "ultrafast" =
+	 *  OpenAI's ultrafast tier. Stored as picked; it only takes effect where
+	 *  the catalog entry allows it (core/fast-mode.ts effectiveFastSpeed). */
+	fastMode?: FastModePick;
 }
 
 

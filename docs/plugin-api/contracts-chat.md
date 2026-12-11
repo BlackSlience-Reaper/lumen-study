@@ -1025,9 +1025,11 @@ export interface ChatSettings {
         id: string;
     };
     thinkingLevel?: ThinkingLevel;
-    fastMode?: boolean;
+    fastMode?: FastModePick;
 }
 ```
+
+**Related types:** [FastModePick](fast-mode.md#fastmodepick).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -1071,11 +1073,13 @@ thinkingLevel?: ThinkingLevel;
 
 ### ChatSettings fastMode
 
-Claude Code fast mode (`--fast-mode on`). Stored as picked; it only
-takes effect on models whose catalog entry has fastMode: true.
+Fast mode: true = fast (Anthropic `speed: "fast"`, Claude Code
+`--fast-mode on`, OpenAI `service_tier: "priority"`), "ultrafast" =
+OpenAI's ultrafast tier. Stored as picked; it only takes effect where
+the catalog entry allows it (core/fast-mode.ts effectiveFastSpeed).
 
 ```ts
-fastMode?: boolean;
+fastMode?: FastModePick;
 ```
 
 ## ChatSummary

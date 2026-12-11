@@ -33,10 +33,15 @@ const en = {
 	fastPriced: (input: number, output: number) => `Up to 2.5× faster output at $${input} / $${output} per million tokens. Switching resets the prompt cache.`,
 	fastSupported: "Faster output from Claude Opus. May use usage credits.",
 	fastClaudeCodeOnly: "Fast mode through Claude Code is available on Claude Opus 5.x and 4.8 only.",
-	fastOnly: "Fast mode is available on Claude Opus 5.5 and Fable 5.2 only.",
-	// The route serving a Claude model.
+	fastOnly: "Fast mode is available on Claude Opus 5.5, Fable 5.2 and OpenAI models only.",
+	fastBlocked: "Fast mode is off on subscriptions by default. Turn it on in Settings › AI providers.",
+	fastOpenAI: (ultrafast: boolean, chatgptPlan: boolean) =>
+		`Fast: priority processing at about 2× the price.${ultrafast ? " Ultrafast: OpenAI's fastest tier, at a higher price." : ""}${chatgptPlan ? " Uses your ChatGPT plan faster." : ""}`,
+	// The route serving a Claude or OpenAI model.
 	viaClaudeCode: "via Claude Code (your Claude sign-in)",
 	anthropicKey: "Anthropic API key",
+	viaChatGPT: "via ChatGPT (your ChatGPT plan)",
+	openAIKey: "OpenAI API key",
 };
 
 export type ModelHintStrings = typeof en;
@@ -62,9 +67,14 @@ const zh: ModelHintStrings = {
 	fastPriced: (input, output) => `输出速度最高提升 2.5 倍，价格为每百万 token $${input} / $${output}。切换会重置提示缓存。`,
 	fastSupported: "Claude Opus 输出更快，可能会消耗用量额度。",
 	fastClaudeCodeOnly: "通过 Claude Code 使用时，快速模式仅支持 Claude Opus 5.x 和 4.8。",
-	fastOnly: "快速模式仅支持 Claude Opus 5.5 和 Fable 5.2。",
+	fastOnly: "快速模式仅支持 Claude Opus 5.5、Fable 5.2 和 OpenAI 模型。",
+	fastBlocked: "订阅默认不开快速模式，可在 设置 → AI 服务 里打开。",
+	fastOpenAI: (ultrafast, chatgptPlan) =>
+		`快速：优先处理，价格约为 2 倍。${ultrafast ? "极速：OpenAI 最快的一档，价格更高。" : ""}${chatgptPlan ? "会更快用完你的 ChatGPT 订阅额度。" : ""}`,
 	viaClaudeCode: "通过 Claude Code（你的 Claude 登录）",
 	anthropicKey: "Anthropic API 密钥",
+	viaChatGPT: "通过 ChatGPT（你的 ChatGPT 订阅）",
+	openAIKey: "OpenAI API 密钥",
 };
 
 export function modelHintStrings(locale: AppLanguage): ModelHintStrings {

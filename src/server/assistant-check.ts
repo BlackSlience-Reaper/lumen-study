@@ -17,13 +17,14 @@ import { resolveConversationSpec } from "../core/settings-resolution.ts";
 import { modelsNotConfigured, providerKeyMissing } from "../core/settings.ts";
 import { piEngineForSpec } from "../agent/models.ts";
 import { isSubscriptionProvider } from "../agent/subscription-connections.ts";
-import { providerKeyPresent } from "./keys.ts";
+import { admissionSpec, providerKeyPresent } from "./keys.ts";
 import { refreshConnectionCatalog } from "./model-catalog.ts";
 
 /** The conversation's own model and thinking level, for a side correction:
  *  the teacher corrects its own words. `background`: an automatic redo. */
 async function conversationEngine(chatId: string, background: boolean): Promise<RoleEngineResult> {
-	const spec = resolveConversationSpec(stores.chatStore.getChat(chatId)?.settings, effectiveSettings().models.strong);
+	const resolved = resolveConversationSpec(stores.chatStore.getChat(chatId)?.settings, effectiveSettings().models.strong);
+	const spec = resolved && admissionSpec(resolved);
 	if (!spec) return { ok: false, status: 503, body: modelsNotConfigured(["strong"]) };
 	if (isSubscriptionProvider(spec.provider)) await refreshConnectionCatalog(spec.provider);
 	if (!providerKeyPresent(spec.provider)) return { ok: false, status: 503, body: providerKeyMissing(spec.provider, ["strong"]) };

@@ -43,6 +43,11 @@ const en = {
 	moreProviders: "More providers",
 	fastMode: "Fast mode",
 	enableFastMode: "Enable fast mode",
+	// OpenAI models' speed tiers, in place of the fast-mode switch.
+	speed: "Speed",
+	speedStandard: "Standard",
+	speedFast: "Fast",
+	speedUltrafast: "Ultrafast",
 };
 
 export type ModelPickerStrings = typeof en;
@@ -68,6 +73,10 @@ const zh: ModelPickerStrings = {
 	moreProviders: "更多服务商",
 	fastMode: "快速模式",
 	enableFastMode: "启用快速模式",
+	speed: "速度",
+	speedStandard: "标准",
+	speedFast: "快速",
+	speedUltrafast: "极速",
 };
 
 export function modelPickerStrings(locale: AppLanguage): ModelPickerStrings {
