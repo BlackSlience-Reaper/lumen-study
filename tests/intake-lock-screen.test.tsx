@@ -6,6 +6,7 @@
  *     beside it goes inert;
  *   - the quick identity check: a locked send opens it, Start / Continue go
  *     to an intake, closing it is stored and locks the composer;
+ *   - the verification flow's ✕ stores the close the same way, then leaves;
  *   - the composer lock: one "Verify identity" button that reopens
  *     the check;
  *   - the lock hook follows the server's state live.
@@ -45,6 +46,8 @@ async function fixture(
 		submit: (testid: string) => Promise<void>;
 		settle: () => Promise<void>;
 		pushed: string[];
+		/** The stored closes counted when each push happened. */
+		postsAtPush: number[];
 		lockReads: () => number;
 		posts: () => number;
 		dom: ReturnType<typeof parseHTML>;
@@ -56,6 +59,7 @@ async function fixture(
 	// The card sends the verification flow the page to return to (its ✕ and Done).
 	Object.defineProperty(dom.window, "location", { configurable: true, value: { pathname: "/projects/p1", search: "?tab=2" } });
 	const pushed: string[] = [];
+	const postsAtPush: number[] = [];
 	const lockResponses = [...(options.lockResponses ?? [])];
 	let reads = 0;
 	let postCount = 0;
@@ -87,7 +91,7 @@ async function fixture(
 	const restoreModal = installModalDom(dom);
 	const { createRoot } = await import("react-dom/client");
 	const { InteractionLayersProvider } = await import("../components/interaction-layers.tsx");
-	const router = { bfcacheId: "fixture", back() {}, forward() {}, refresh() {}, hmrRefresh() {}, push(href: string) { pushed.push(href); }, replace() {}, async prefetch() {} };
+	const router = { bfcacheId: "fixture", back() {}, forward() {}, refresh() {}, hmrRefresh() {}, push(href: string) { pushed.push(href); postsAtPush.push(postCount); }, replace() {}, async prefetch() {} };
 	const root = createRoot(document.querySelector("#root")!);
 	const settle = async () => { await act(async () => { await new Promise((resolve) => setTimeout(resolve, 5)); }); };
 	const $ = (testid: string) => document.querySelector<HTMLElement>(`[data-testid="${testid}"]`);
@@ -121,6 +125,7 @@ async function fixture(
 			},
 			settle,
 			pushed,
+			postsAtPush,
 			lockReads: () => reads,
 			posts: () => postCount,
 			dom,
@@ -141,6 +146,7 @@ const RETURN_FROM = `/verify?from=${RETURN_PARAM}`;
 
 const { ComposerLock, SetupLock, useIntakeLock, useQuickCheck } = await import("../components/intake-lock.tsx");
 const { useOptionalInteractionLayers } = await import("../components/interaction-layers.tsx");
+const { VerifyFlow } = await import("../components/verify/verify-flow.tsx");
 
 /** A lockable page in miniature, wired the way home is. */
 function Page({ initial, initialConfigured = true, onOpenSetup = () => {} }: {
@@ -266,6 +272,16 @@ it("closing the check is stored and locks the composer; Verify identity reopens 
 		assert.equal($("composer")!.textContent, "my draft");
 		await click("verification-required");
 		assert.ok($("quick-check"), "reopened");
+	});
+});
+
+it("the verification flow's ✕ stores the close before leaving, so the page comes back locked", async () => {
+	await fixture({}, async ({ render, click, pushed, postsAtPush, posts }) => {
+		await render(<VerifyFlow initialChat={null} from="/projects/p1?tab=2" />);
+		await click("verify-close");
+		assert.equal(posts(), 1, "the close is stored server-side");
+		assert.deepEqual(pushed, ["/projects/p1?tab=2"], "back to the page it came from");
+		assert.deepEqual(postsAtPush, [1], "stored before leaving");
 	});
 });
 

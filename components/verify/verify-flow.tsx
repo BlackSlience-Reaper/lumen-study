@@ -15,9 +15,11 @@
  *   waiting the loading ring while the agent works.
  *   done    once a memory_commit saved something and the turn settled.
  *
- * ✕ leaves for `from` (the page the learner came from); the run stays
- * resumable from the Quick identity check's Continue. Nothing the agent
- * writes as prose is shown.
+ * ✕ counts as closing the Quick identity check (owner 2026-12-12): it
+ * stores the close (memory.intakeCheckDismissed), then leaves for `from`
+ * (the page the learner came from), whose composer is locked; the run
+ * stays resumable from the check's Continue. Done, after a save, only
+ * leaves. Nothing the agent writes as prose is shown.
  */
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -39,6 +41,7 @@ import {
 import { useChatSession } from "@/components/session";
 import { pathsForFiles } from "@/components/attach-files-button";
 import { notifySettingsSaved } from "@/components/settings-signal";
+import { dismissIntakeCheck } from "@/components/intake-lock";
 import { ModelControl } from "@/components/model-picker";
 import { useSettingsDialog } from "@/components/settings/settings-dialog";
 import { ProfileAvatar, prepareAvatar, uploadAvatar, useProfile } from "@/components/profile";
@@ -94,6 +97,12 @@ export function VerifyFlow({ initialChat, from }: { initialChat: VerifyChatSeed 
 	const start = chosen ?? system;
 	const [chat, setChat] = useState<VerifyChatSeed | null>(initialChat);
 	const exit = useCallback(() => router.push(safeReturnPath(from)), [router, from]);
+	// ✕: the close is stored before leaving, so the page renders locked
+	// (a failed write still leaves).
+	const close = useCallback(async () => {
+		await dismissIntakeCheck();
+		exit();
+	}, [exit]);
 	useInertOutside(rootRef);
 
 	return (
@@ -103,8 +112,8 @@ export function VerifyFlow({ initialChat, from }: { initialChat: VerifyChatSeed 
 			<div className="lh-drag absolute inset-x-0 top-0 h-13" aria-hidden="true" />
 			<div className="lh-no-drag">
 				{chat
-					? <VerifySession key={chat.id} seed={chat} onExit={exit} system={system} chosen={chosen} onChoose={setChosen} />
-					: <VerifyLocaleProvider locale={start}><StartScreen system={start} onChoose={setChosen} onExit={exit} onCreated={(id) => {
+					? <VerifySession key={chat.id} seed={chat} onExit={exit} onClose={() => void close()} system={system} chosen={chosen} onChoose={setChosen} />
+					: <VerifyLocaleProvider locale={start}><StartScreen system={start} onChoose={setChosen} onExit={() => void close()} onCreated={(id) => {
 						window.history.replaceState(null, "", verifyHref({ from: safeReturnPath(from), chat: id }));
 						// The opening turn is already running: attach to it like a
 						// returning visitor (StrictMode-safe, unlike a send on mount).
@@ -179,9 +188,12 @@ interface StepMember {
 	step: ProfileStepInput;
 }
 
-function VerifySession({ seed, onExit, system, chosen, onChoose }: {
+function VerifySession({ seed, onExit, onClose, system, chosen, onChoose }: {
 	seed: VerifyChatSeed;
+	/** Done: leaves. */
 	onExit: () => void;
+	/** ✕ before a save: stores the close, then leaves. */
+	onClose: () => void;
 	system: VerifyLocale;
 	chosen: VerifyLocale | null;
 	onChoose: (locale: VerifyLocale) => void;
@@ -279,7 +291,7 @@ function VerifySession({ seed, onExit, system, chosen, onChoose }: {
 	return (
 		<VerifyLocaleProvider locale={locale}>
 			<PersonaCard>
-				<PersonaHeader onBack={current && !sending && index > 0 ? () => setIndex(index - 1) : undefined} onClose={onExit} />
+				<PersonaHeader onBack={current && !sending && index > 0 ? () => setIndex(index - 1) : undefined} onClose={committed ? onExit : onClose} />
 				{screen}
 				<PersonaFooter language={language} onLanguageChange={onChoose} />
 			</PersonaCard>
