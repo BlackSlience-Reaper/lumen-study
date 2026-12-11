@@ -44,14 +44,14 @@ test("plugin runtime and background capture paths never become deployment assets
 	}
 });
 
-test("independent plugin-data and provider-debug filename producers retain their opt-outs", () => {
+test("independent plugin-data filename producers retain their opt-outs", () => {
 	for (const [relative, matches, count] of [
 		["src/store/plugin-data-paths.ts", (_call: ts.CallExpression) => true, 3],
 		["src/store/plugin-task-records.ts", (call: ts.CallExpression) => call.arguments.length === 2 && ts.isStringLiteral(call.arguments[1]!) && call.arguments[1]!.text === "tasks", 2],
 		["src/server/plugin-inference.ts", (call: ts.CallExpression) => call.arguments.length === 2 && ts.isStringLiteral(call.arguments[1]!) && call.arguments[1]!.text === "usage.jsonl", 1],
 	] as const) {
-		const { file, calls, ignored } = paths(relative);
-		const matched = calls.filter(call => matches(call, file));
+		const { calls, ignored } = paths(relative);
+		const matched = calls.filter(call => matches(call));
 		assert.equal(matched.length, count, `${relative}: expected independently traced runtime producers`);
 		for (const call of matched) assert.ok(ignored(call), `${relative}: runtime data must not be traced`);
 	}
