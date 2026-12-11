@@ -12,7 +12,9 @@ The native window background follows the effective background, including your
 override; native control symbols choose a contrasting ink. Mermaid diagrams follow
 the theme's light/dark mode. Generated figures keep their own colors and existing
 inversion controls. Plugins that use the app's CSS tokens inherit them;
-plugin-specific palettes and artwork are not rewritten.
+plugin-specific palettes and artwork are not rewritten, except that a TikZ
+diagram's authored colors take contrast-keeping dark variants under a dark theme
+(see the rich-code-blocks README).
 
 A settings record that still names a preset from an earlier version keeps working:
 the light presets (Catppuccin Latte, Rosé Pine Dawn, Ivory, Pastel) render as

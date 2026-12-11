@@ -231,7 +231,7 @@ try {
       // root's resolved ink for this raster assertion; keep nested mask/gradient
       // overrides intact. Production SVGs remain inline and need no snapshots.
       const clone = svg.cloneNode(true), computed = getComputedStyle(svg);
-      for (const name of ['black','carbon','hydrogen']) {
+      for (const name of ['black','carbon','hydrogen','white']) {
         const variable = '--rich-code-blocks-' + name;
         clone.style.setProperty(variable, computed.getPropertyValue(variable));
       }
@@ -262,6 +262,25 @@ try {
   assert.ok(initialColors.chemistry.flat().includes('rgb(231, 76, 60)') && textColors.chemistry.flat().includes('rgb(231, 76, 60)'), 'Oxygen stays red.');
   assert.ok(initialColors.chemistry.map(paint => paint[1]).includes('rgb(216, 222, 233)'));
   assert.ok(textColors.chemistry.map(paint => paint[1]).includes('rgb(18, 52, 86)'), 'Neutral bond-gradient stops follow theme Text.');
+  // Under a dark color scheme TikZ colors take contrast-keeping variants
+  // (appearance.ts adaptivePaint): pure blue turns light, white is the page,
+  // and chemistry keeps its palette. No recompile, no re-render.
+  const darkColors = await page.evaluate(() => {
+    const html = document.documentElement;
+    html.style.setProperty('--background', '#262624'); html.style.colorScheme = 'dark'; host.setTextColor('#faf9f5');
+    const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    const rgb = color => { context.clearRect(0, 0, 1, 1); context.fillStyle = '#010203'; context.fillStyle = color; context.fillRect(0, 0, 1, 1); return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3).join(','); };
+    const tikz = [...document.getElementById('Colored TikZ').querySelectorAll('path')].flatMap(node => [getComputedStyle(node).fill, getComputedStyle(node).stroke]).filter(paint => paint !== 'none').map(rgb);
+    const chemistry = [...document.getElementById('Chemical structure').querySelectorAll('tspan')].map(node => getComputedStyle(node).fill);
+    html.style.removeProperty('--background'); html.style.colorScheme = ''; host.setTextColor('#123456');
+    return { tikz, chemistry };
+  });
+  assert.ok(!darkColors.tikz.includes('0,0,255'), `Pure blue must not stay on a dark page: ${darkColors.tikz}`);
+  assert.ok(darkColors.tikz.some(paint => { const [r, g, b] = paint.split(',').map(Number); return b > 200 && g > 120 && r < g; }), `Blue turns a light blue: ${darkColors.tikz}`);
+  assert.ok(darkColors.tikz.includes('38,38,36'), 'White paint is the dark page.');
+  assert.ok(darkColors.tikz.includes('250,249,245'), 'Black ink is theme Text.');
+  assert.ok(darkColors.chemistry.includes('rgb(231, 76, 60)'), 'Chemistry keeps its palette.');
   assert.equal(await page.evaluate(() => window.texPosts), postsBeforeColors);
   const cached = await render("cached", "tikz", examples["Analytic plot"][1]);
   assert.ok(cached.svg);
