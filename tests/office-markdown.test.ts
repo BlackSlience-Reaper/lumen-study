@@ -99,6 +99,17 @@ test("PowerPoint: slides in order with titles, bullets, tables and notes", () =>
 	].join("\n\n"));
 });
 
+test("PowerPoint: raised and lowered runs keep their position as <sup>/<sub>", () => {
+	const r = (text: string, rPr = "") => `<a:r>${rPr}<a:t>${text}</a:t></a:r>`;
+	const ap = (...runs: string[]) => `<a:p>${runs.join("")}</a:p>`;
+	const deck = makePptx([{ tree: shape(null, [
+		ap(r("E = mc"), r("2", '<a:rPr lang="en-US" baseline="30000"/>'), r(", water is H"), r("2", '<a:rPr baseline="-25000"/>'), r("O")),
+		ap(r("the 1"), r("st", '<a:rPr b="1" baseline="30000"/>'), r(" law"), r("1", '<a:rPr baseline="0"/>')),
+	]) }]);
+	const out = convertOfficeDocument(deck, "pptx");
+	assert.equal(out.markdown, "--- Slide 1 ---\n\nE = mc<sup>2</sup>, water is H<sub>2</sub>O\nthe 1<sup>**st**</sup> law1");
+});
+
 test("a broken or foreign archive is refused with a readable error", () => {
 	assert.throws(() => convertOfficeDocument(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3]), "docx"), OfficeDocumentError);
 	assert.throws(() => convertOfficeDocument(makeZip({ "readme.txt": "hi" }), "docx"), /not a Word document/);
