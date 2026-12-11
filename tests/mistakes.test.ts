@@ -97,6 +97,22 @@ it("collects wrong, blind-spot, didn't-know, hint-heavy and practice mistakes, a
 	assert.deepEqual(practice!.targetIds, ["n_seine"]);
 });
 
+it("reads a practice answer from the dock's practice-thinking markers of that problem", () => {
+	const thinking = (id: string, problemCallId: string, t: string): LhMessage => ({
+		id, role: "custom", customType: "practice-thinking", content: `Your thinking:\n${t}`, display: true,
+		details: { problemCallId, text: t }, timestamp: tick(),
+	} as unknown as LhMessage);
+	const found = collectMistakes("chat1", [
+		assistant("a1", [call("p1", "problem", { statement: "Integrate x.", mode: "recall", target: [], modelSolution: "x^2/2" })]),
+		thinking("t1", "p1", "x^2"),
+		thinking("t2", "p0", "an older problem's work"),
+		user("u1", "or maybe x^2 + C"),
+		assistant("a2", [call("c1", "conclude", { outcome: "movedOn", verdict: "Missing the 1/2.", rung: "R1" })]),
+	]);
+	assert.equal(found.length, 1);
+	assert.equal(found[0]!.myAnswer, "x^2\n\nor maybe x^2 + C", "the raw submissions, without the model-facing label or another problem's work");
+});
+
 const mistake = (id: string, over: Partial<Mistake>): Mistake => ({
 	id, chatId: "c", toolCallId: id, tool: "quiz", messageId: "m", kind: "wrong", question: id, dontKnow: false, hints: 0,
 	answeredAt: "2026-12-10T00:00:00Z", sessionTitle: "S", folderId: null, nodes: [], ...over,

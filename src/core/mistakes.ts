@@ -164,6 +164,13 @@ function questionGraded(chatId: string, call: ToolCall, messageId: string, resul
 
 interface OpenProblem { call: ToolCall; messageId: string; index: number }
 
+/** A practice-dock submission's text when it answers this problem, else "". */
+function submittedThinking(message: LhMessage, problemCallId: string): string {
+	if (message.role !== "custom" || message.customType !== "practice-thinking") return "";
+	const details = message.details as { problemCallId?: unknown; text?: unknown } | null | undefined;
+	return details?.problemCallId === problemCallId && typeof details.text === "string" ? details.text : "";
+}
+
 interface ProblemInput { statement?: unknown; target?: unknown; modelSolution?: unknown }
 interface ConcludeInput { outcome?: unknown; verdict?: unknown; rung?: unknown }
 
@@ -180,9 +187,11 @@ function problemGraded(chatId: string, messages: readonly LhMessage[], open: Ope
 	const end = conclude.arguments as ConcludeInput;
 	const kind = practiceKind(end.outcome, end.rung);
 	if (!kind || typeof pose.statement !== "string") return null;
+	// The work: what the practice dock submitted for this problem (its
+	// practice-thinking markers, raw text without the model-facing label)
+	// and anything typed in the composer meanwhile.
 	const work = messages.slice(open.index + 1)
-		.filter((m): m is LhMessage & UserMessage => m.role === "user")
-		.map((m) => textOf(m).trim())
+		.map((m) => (m.role === "user" ? textOf(m) : submittedThinking(m, open.call.id)).trim())
 		.filter(Boolean);
 	const myAnswer = clip(work.join("\n\n"), 4000);
 	return {
