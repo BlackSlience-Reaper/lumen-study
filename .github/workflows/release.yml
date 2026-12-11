@@ -2,14 +2,35 @@ name: Desktop release
 
 on:
   # A tag release is Windows-only: gates → one draft → the unsigned Windows
-  # x64 installer uploaded to that draft → read-only verification. The
-  # workflow never publishes; the owner publishes the draft by hand.
+  # x64 installer uploaded to that draft → read-only verification. A tag
+  # run never publishes; the owner publishes that draft by hand.
   push:
     tags: ["v*"]
-  # Manual runs are artifact-only, unsigned, and NEVER create or touch a
-  # release. They also build the macOS (arm64) and Linux (x64) rehearsal
-  # installers, which no tag push ever builds. No secrets are needed.
+  # Manual runs come in two kinds, chosen by `publish`:
+  #  - unticked (the default): a rehearsal. Artifact-only, unsigned, and it
+  #    NEVER creates or touches a release. It also builds the macOS (arm64)
+  #    and Linux (x64) rehearsal installers, which no release ever ships.
+  #  - ticked, from main only (owner, 2026-12-11): releases
+  #    v<package.json version>. The same gates, one draft, the Windows
+  #    upload and verification as a tag push, then the verified draft is
+  #    published as the latest release, which creates the tag on the run's
+  #    commit. It stops before anything is built when that tag or a
+  #    published release for the version already exists. Windows only.
+  # No secrets are needed: the built-in token does the release work.
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish v<package.json version> from main as the latest release (unticked: rehearsal installers only)"
+        type: boolean
+        default: false
+      title:
+        description: "Release title, when publishing (empty: LumenStudy <version>)"
+        type: string
+        default: ""
+      notes:
+        description: "Release notes, when publishing (empty: generated from the pull requests merged since the last release)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -27,7 +48,18 @@ jobs:
     name: Release gates
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # The release tag every later job uses: the pushed tag, or
+    # v<package.json version> on a manual run.
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
     steps:
+      - name: Publish only from main
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::A publishing run must start from main, not $GITHUB_REF. Run it from main, or untick publish for a rehearsal."
+            exit 1
+          fi
       - name: Check out the repository
         uses: actions/checkout@v7
       - name: Set up Node 26
@@ -35,21 +67,28 @@ jobs:
         with:
           node-version: "26"
           cache: npm
+      # Checked before the long gates, so a forgotten version bump fails in
+      # seconds. The draft job checks the tag again right before it acts.
+      - name: Release tag from package.json
+        id: tag
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          tag="v$version"
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF_NAME" != "$tag" ]; then
+            echo "::error::Release tag must equal $tag"
+            exit 1
+          fi
+          if [ "$PUBLISH" = "true" ] && git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
+            echo "::error::$tag already exists. Bump the version in package.json to publish a new release."
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+        env:
+          PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
       - name: Install dependencies
         run: npm ci
       - name: Prepare plugin sources
         run: npm run plugins:setup
-      - name: Tag must match package.json
-        if: github.event_name == 'push'
-        run: |
-          node --input-type=module -e '
-            import fs from "node:fs";
-            const {version} = JSON.parse(fs.readFileSync("package.json", "utf8"));
-            if (process.env.GITHUB_REF_NAME !== `v${version}`) {
-              console.error("Release tag must equal v" + version);
-              process.exit(1);
-            }
-          '
       - name: Typecheck
         run: npm run typecheck
       - name: Tests
@@ -95,18 +134,63 @@ jobs:
               owner, repo, tag_name: tag, name: version, draft: true,
             });
             core.info(`Created draft ${data.id} for ${tag}`);
+      # A publishing run's draft. The tag does not exist yet: the draft
+      # records the run's commit, and publishing creates the tag there. A
+      # draft left by an earlier publishing run is reused and moved to this
+      # commit; its same-named installers are replaced by the upload.
+      - name: Create or reuse the version's draft on this commit
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        uses: actions/github-script@v9
+        env:
+          RELEASE_TAG: ${{ needs.quality.outputs.tag }}
+        with:
+          script: |
+            const {owner, repo} = context.repo;
+            const tag = process.env.RELEASE_TAG;
+            const version = tag.slice(1);
+            const sha = context.sha;
+            const existing = await github.rest.git.getRef({owner, repo, ref: `tags/${tag}`})
+              .then(() => true, error => { if (error.status === 404) return false; throw error; });
+            if (existing) {
+              throw new Error(`${tag} already exists. Bump the version in package.json to publish a new release.`);
+            }
+            const releases = await github.paginate(github.rest.repos.listReleases, {
+              owner, repo, per_page: 100,
+            });
+            const matches = releases.filter(release =>
+              release.tag_name === tag || release.tag_name === version);
+            if (matches.length > 1) {
+              throw new Error(`Multiple releases match ${tag}; resolve them before publishing.`);
+            }
+            if (matches.length === 1) {
+              const [match] = matches;
+              if (!match.draft) {
+                throw new Error(`${tag} is already published; refusing to modify it.`);
+              }
+              // Every release PATCH names the canonical tag (docs/desktop-release.md).
+              await github.rest.repos.updateRelease({
+                owner, repo, release_id: match.id, tag_name: tag, target_commitish: sha,
+              });
+              core.info(`Reusing draft ${match.id} for ${tag}, now on ${sha}`);
+              return;
+            }
+            const {data} = await github.rest.repos.createRelease({
+              owner, repo, tag_name: tag, target_commitish: sha, name: version, draft: true,
+            });
+            core.info(`Created draft ${data.id} for ${tag} on ${sha}`);
 
-  # The only packaging job a tag push runs, and the only job that uploads to
-  # a release. On a tag it publishes the unsigned NSIS installer, its
-  # blockmap and latest.yml to the prepared draft; on a manual run it builds
-  # the same installer without publishing and keeps it as an artifact.
+  # The only packaging job a release runs, and the only job that uploads to
+  # a release. On a tag or a publishing run it uploads the unsigned NSIS
+  # installer, its blockmap and latest.yml to the prepared draft; on a
+  # rehearsal it builds the same installer without uploading and keeps it
+  # as an artifact.
   package:
     name: Package (windows-x64)
     needs: [quality, draft]
     runs-on: windows-2025
     timeout-minutes: 60
     # Needed for the draft upload. The token itself reaches only the
-    # tag-push packaging step below, never a manual run's steps.
+    # release packaging step below, never a rehearsal's steps.
     permissions:
       contents: write
     defaults:
@@ -139,12 +223,12 @@ jobs:
       - name: Boot the standalone server under Electron's Node
         run: node scripts/smoke-server.mjs --electron
       - name: Windows release → draft
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || inputs.publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npx electron-builder --win --x64 --publish always
       - name: Windows rehearsal (no publish)
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && !inputs.publish
         run: npx electron-builder --win --x64 --publish never
       - name: Initialize packaged providers offline (host and packaged Electron Node)
         run: |
@@ -166,15 +250,16 @@ jobs:
             dist/latest*.yml
 
   # macOS and Linux are manual rehearsals only: unsigned installers kept as
-  # workflow artifacts for 7 days. This job never runs on a tag push, has no
-  # release access (it keeps the workflow's read-only token and receives no
-  # token or secret in any step), and never publishes.
+  # workflow artifacts for 7 days. This job never runs on a tag push or a
+  # publishing run, has no release access (it keeps the workflow's
+  # read-only token and receives no token or secret in any step), and never
+  # publishes.
   rehearsal:
     name: Rehearsal (${{ matrix.platform }})
     needs: quality
     # A job-level condition cannot read the matrix, so the whole matrix is
-    # gated on the event instead of being filtered per entry.
-    if: github.event_name == 'workflow_dispatch'
+    # gated on the run's kind instead of being filtered per entry.
+    if: github.event_name == 'workflow_dispatch' && !inputs.publish
     strategy:
       fail-fast: false
       matrix:
@@ -276,17 +361,18 @@ jobs:
             dist/*.blockmap
             dist/latest*.yml
 
-  # The last gate before a human publishes: after the Windows packaging job
-  # has uploaded, fail the run unless the tag's single draft release holds
-  # exactly the 3 verified Windows assets (the NSIS installer, its blockmap
-  # and the latest.yml feed) and the feed references the installer by exact
-  # name at the package.json version. Read-only: it never creates, edits,
-  # publishes, or deletes anything. Manual rehearsals upload nothing, so
-  # there is no draft to verify and the job stays skipped.
+  # The last gate before the draft is published (by the owner after a tag
+  # push, by the publish job after a publishing run): after the Windows
+  # packaging job has uploaded, fail the run unless the tag's single draft
+  # release holds exactly the 3 verified Windows assets (the NSIS installer,
+  # its blockmap and the latest.yml feed) and the feed references the
+  # installer by exact name at the package.json version. Read-only: it never
+  # creates, edits, publishes, or deletes anything. Rehearsals upload
+  # nothing, so there is no draft to verify and the job stays skipped.
   verify:
     name: Verify draft release
-    needs: package
-    if: github.event_name == 'push'
+    needs: [quality, package]
+    if: github.event_name == 'push' || inputs.publish
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # GitHub hides drafts from tokens without push access. The commands below
@@ -315,7 +401,9 @@ jobs:
         run: gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
       - name: Select the tag's single draft
         # Machine JSON on stdout (release id + asset ids); warnings on stderr.
-        run: npx tsx scripts/verify-release.ts select "$RUNNER_TEMP/releases.json" --tag "$GITHUB_REF_NAME" > "$RUNNER_TEMP/draft.json"
+        env:
+          RELEASE_TAG: ${{ needs.quality.outputs.tag }}
+        run: npx tsx scripts/verify-release.ts select "$RUNNER_TEMP/releases.json" --tag "$RELEASE_TAG" > "$RUNNER_TEMP/draft.json"
       - name: Download the Windows update feed
         env:
           GH_TOKEN: ${{ github.token }}
@@ -333,4 +421,69 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/releases/assets/$id" -H "Accept: application/octet-stream" > "$RUNNER_TEMP/metadata/$name"
           echo "downloaded $name ($(wc -c < "$RUNNER_TEMP/metadata/$name") bytes)"
       - name: Verify draft assets and update feed
-        run: npx tsx scripts/verify-release.ts verify "$RUNNER_TEMP/releases.json" "$RUNNER_TEMP/metadata" --tag "$GITHUB_REF_NAME"
+        env:
+          RELEASE_TAG: ${{ needs.quality.outputs.tag }}
+        run: npx tsx scripts/verify-release.ts verify "$RUNNER_TEMP/releases.json" "$RUNNER_TEMP/metadata" --tag "$RELEASE_TAG"
+
+  # A publishing run's last step, and the only step in the workflow that
+  # publishes. It runs only after verify passed, so what goes out is the
+  # verified draft: it gets the title and notes, becomes the latest release,
+  # and GitHub creates the tag on the run's commit. The tag is checked once
+  # more first, and the result is read back afterwards.
+  publish:
+    name: Publish the release
+    needs: [quality, verify]
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the verified draft
+        uses: actions/github-script@v9
+        env:
+          RELEASE_TAG: ${{ needs.quality.outputs.tag }}
+          RELEASE_TITLE: ${{ inputs.title }}
+          RELEASE_NOTES: ${{ inputs.notes }}
+        with:
+          script: |
+            const {owner, repo} = context.repo;
+            const tag = process.env.RELEASE_TAG;
+            const version = tag.slice(1);
+            const sha = context.sha;
+            const tagRef = () => github.rest.git.getRef({owner, repo, ref: `tags/${tag}`})
+              .then(({data}) => data, error => { if (error.status === 404) return null; throw error; });
+            if (await tagRef()) {
+              throw new Error(`${tag} appeared while this run was building; refusing to publish onto it.`);
+            }
+            const releases = await github.paginate(github.rest.repos.listReleases, {
+              owner, repo, per_page: 100,
+            });
+            const matches = releases.filter(release =>
+              release.tag_name === tag || release.tag_name === version);
+            if (matches.length !== 1 || !matches[0].draft || matches[0].tag_name !== tag) {
+              throw new Error(`Expected exactly one draft tagged ${tag} to publish.`);
+            }
+            const [draft] = matches;
+            const name = process.env.RELEASE_TITLE.trim() || `LumenStudy ${version}`;
+            let body = process.env.RELEASE_NOTES.trim();
+            if (!body) {
+              // Notes since the latest published release, up to this commit.
+              const {data} = await github.rest.repos.generateReleaseNotes({
+                owner, repo, tag_name: tag, target_commitish: sha,
+              });
+              body = data.body;
+            }
+            await github.rest.repos.updateRelease({
+              owner, repo, release_id: draft.id, tag_name: tag, target_commitish: sha,
+              name, body, draft: false, make_latest: "true",
+            });
+            const {data: published} = await github.rest.repos.getRelease({owner, repo, release_id: draft.id});
+            if (published.draft || published.tag_name !== tag) {
+              throw new Error(`Release ${draft.id} did not publish as ${tag}.`);
+            }
+            const ref = await tagRef();
+            if (!ref || ref.object.type !== "commit" || ref.object.sha !== sha) {
+              throw new Error(`${tag} does not point at ${sha} after publishing: ${JSON.stringify(ref?.object)}`);
+            }
+            core.info(`Published ${name} (${tag} at ${sha}): ${published.html_url}`);

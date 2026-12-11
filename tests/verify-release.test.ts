@@ -370,24 +370,25 @@ describe("release gate — workflow wiring", () => {
 	const workflow = yaml.load(fs.readFileSync(path.join(repoRoot, ".github", "workflows", "release.yml"), "utf8"));
 	const verify = workflow.jobs.verify;
 
-	it("can see drafts after the Windows packaging job, only on real tag pushes", () => {
+	it("can see drafts after the Windows packaging job, on tag pushes and publishing runs only", () => {
 		assert.ok(verify);
 		// The one job that uploads to the draft. It runs on every event, so
-		// waiting for it never leaves this gate skipped on a tag push.
-		assert.equal(verify.needs, "package");
+		// waiting for it never leaves this gate skipped on a release; the
+		// gates give it the release tag.
+		assert.deepEqual(verify.needs, ["quality", "package"]);
 		assert.equal(workflow.jobs.package["runs-on"], "windows-2025");
 		assert.equal(workflow.jobs.package.if, undefined);
 		assert.equal(workflow.jobs.package.strategy, undefined);
-		assert.equal(verify.if, "github.event_name == 'push'");
+		assert.equal(verify.if, "github.event_name == 'push' || inputs.publish");
 		// GitHub's release-list API hides drafts from read-only tokens.
 		assert.deepEqual(verify.permissions, { contents: "write" });
 		assert.equal(verify.env?.GH_TOKEN, undefined);
 	});
 
-	it("is the last job: nothing waits on it and nothing publishes after it", () => {
-		for (const [name, job] of Object.entries<any>(workflow.jobs)) {
-			assert.equal([job.needs ?? []].flat().includes("verify"), false, name);
-		}
+	it("only the publish job waits on it, and only a publishing run reaches that job", () => {
+		const waiting = Object.entries<any>(workflow.jobs).filter(([, job]) => [job.needs ?? []].flat().includes("verify")).map(([name]) => name);
+		assert.deepEqual(waiting, ["publish"]);
+		assert.equal(workflow.jobs.publish.if, "github.event_name == 'workflow_dispatch' && inputs.publish");
 	});
 
 	it("exposes the elevated token only to the two API-reading steps", () => {
@@ -416,7 +417,10 @@ describe("release gate — workflow wiring", () => {
 		const select = verify.steps.find((step: any) => step.run?.includes("verify-release.ts select"));
 		const final = verify.steps.find((step: any) => step.run?.includes("verify-release.ts verify"));
 		assert.ok(select && final);
-		assert.match(final.run, /--tag "\$GITHUB_REF_NAME"/);
+		for (const step of [select, final]) {
+			assert.match(step.run, /--tag "\$RELEASE_TAG"/);
+			assert.deepEqual(step.env, { RELEASE_TAG: "${{ needs.quality.outputs.tag }}" });
+		}
 		// The gate's own job: nothing here may create, edit, publish, or delete.
 		for (const step of verify.steps) {
 			assert.equal(step.run?.includes("create") ?? false, false, String(step.name));

@@ -10,7 +10,7 @@
 #     the login keychain; notary credentials in the LH_NOTARY keychain
 #     profile; the profile + team env vars are baked into desktop:dist).
 # Lumen Study: a modified build of LearnHarness (AGPL-3.0), released from
-# BlackSlience-Reaper/lumen-study with its own ID, name and update feed.
+# Harukili0321/lumen-study with its own ID, name and update feed.
 appId: io.github.blackslience-reaper.lumenstudy
 productName: Lumen Study
 directories:
@@ -197,7 +197,13 @@ publish:
   # would be a leak. desktop:dist passes no --publish flag, so builds never
   # upload; publishing happens at release time (GH_TOKEN + --publish).
   - provider: github
-    owner: BlackSlience-Reaper
+    # Harukili0321 since 2026-12-11 (owner): the account was renamed from
+    # BlackSlience-Reaper, whose name GitHub has released. Apps built with
+    # the old owner reach this feed through GitHub's rename redirect only
+    # until someone registers that name.
+    owner: Harukili0321
     repo: lumen-study
-    # The Windows packaging job uploads to the draft; only the owner publishes it.
+    # The Windows packaging job uploads to the draft. A tag release waits for
+    # the owner to publish it; a manual publishing run publishes it once
+    # verify-release.ts has passed (.github/workflows/release.yml).
     releaseType: draft
