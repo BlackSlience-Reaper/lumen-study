@@ -96,9 +96,16 @@ async function ocrEngine(): Promise<PiEngine> {
 export interface OcrProgress { done: number; total: number }
 interface OcrJob extends OcrProgress { controller: AbortController }
 
-interface OcrJobsGlobal { __lhOcrJobs?: Map<string, OcrJob> }
+interface OcrJobsGlobal { __lhOcrJobs?: Map<string, OcrJob>; __lhOcrEarlyCancels?: Map<string, number> }
 /** One registry per server process (Next compiles each route separately). */
 const jobs: Map<string, OcrJob> = ((globalThis as typeof globalThis & OcrJobsGlobal).__lhOcrJobs ??= new Map());
+/** Cancels that came before their job started (the upload or the PDF's
+ * conversion was still running), by job id → when; the job stops as it
+ * registers. Bounded, and each kept a while only: an id whose import never
+ * reaches OCR is not kept forever. */
+const earlyCancels: Map<string, number> = ((globalThis as typeof globalThis & OcrJobsGlobal).__lhOcrEarlyCancels ??= new Map());
+const EARLY_CANCEL_MS = 10 * 60_000;
+const EARLY_CANCEL_MAX = 100;
 
 export const OCR_JOB_ID = /^[A-Za-z0-9_-]{8,64}$/;
 
@@ -107,12 +114,25 @@ export function ocrProgress(id: string): OcrProgress | null {
 	return job ? { done: job.done, total: job.total } : null;
 }
 
-/** Cancel a running job; false when there is none. */
+const cancelled = () => new DOMException("OCR cancelled", "AbortError");
+
+/** Cancel a job: a running one stops now (true); one not started yet is
+ * held, and stops before its first Vision call when it starts (false). */
 export function cancelOcr(id: string): boolean {
 	const job = jobs.get(id);
-	if (!job) return false;
-	job.controller.abort(new DOMException("OCR cancelled", "AbortError"));
-	return true;
+	if (job) {
+		job.controller.abort(cancelled());
+		return true;
+	}
+	const now = Date.now();
+	for (const [key, at] of earlyCancels) if (now - at > EARLY_CANCEL_MS) earlyCancels.delete(key);
+	earlyCancels.delete(id);
+	earlyCancels.set(id, now);
+	for (const key of earlyCancels.keys()) {
+		if (earlyCancels.size <= EARLY_CANCEL_MAX) break;
+		earlyCancels.delete(key);
+	}
+	return false;
 }
 
 export interface OcrResult {
@@ -141,9 +161,15 @@ export async function ocrScannedPages(bytes: Uint8Array, pages: readonly PdfPage
 	if (options.jobId) {
 		if (jobs.has(options.jobId)) throw new OcrUnavailableError("This OCR job is already running.");
 		jobs.set(options.jobId, job);
+		const at = earlyCancels.get(options.jobId);
+		if (at !== undefined) {
+			earlyCancels.delete(options.jobId);
+			if (Date.now() - at <= EARLY_CANCEL_MS) controller.abort(cancelled());
+		}
 	}
 	const file = path.join(os.tmpdir(), `lh-ocr-${randomUUID()}.pdf`);
 	try {
+		signal.throwIfAborted();
 		const engine = options.engine ?? await ocrEngine();
 		const headless = options.headless ?? getHeadless();
 		const model = `${engine.model.provider}:${engine.model.id}`;

@@ -87,6 +87,20 @@ test("a job reports progress while it runs and stops when cancelled", async () =
 	assert.equal(cancelOcr("ocr_testjob01"), false);
 });
 
+test("a cancel sent before the job starts is held, and the job stops before any page is rendered or read", async () => {
+	const rendered: number[] = [];
+	const { engine, contexts } = engineFor({ 1: "one", 3: "three" });
+	assert.equal(cancelOcr("ocr_testjob03"), false, "nothing is running yet");
+	await assert.rejects(ocrScannedPages(new Uint8Array([1]), scanned, { engine, headless: headless(rendered), jobId: "ocr_testjob03" }),
+		(error: Error) => error.name === "AbortError");
+	assert.deepEqual(rendered, []);
+	assert.equal(contexts.length, 0);
+	assert.equal(ocrProgress("ocr_testjob03"), null);
+	// The held cancel was used up: the same id runs again.
+	const again = await ocrScannedPages(new Uint8Array([1]), scanned, { engine, headless: headless(rendered), jobId: "ocr_testjob03" });
+	assert.equal(again.read, 2);
+});
+
 test("one page failing stops the other workers, and the job and its PDF stay until they have all settled", async () => {
 	const pages: PdfPage[] = [1, 2, 3, 4, 5].map((number) => ({ kind: "image-only", number }));
 	const rendered: number[] = [];
