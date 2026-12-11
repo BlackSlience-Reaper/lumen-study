@@ -181,15 +181,20 @@ Keep the same project layout and build locally. Either copy the completed `dist/
 1. Copy `tools/install-plugin-local.mjs` from the extracted authoring skill into your
    project's `scripts/install-plugin-local.mjs`. In a Lumen Study checkout the same
    helper lives at `scripts/install-plugin-local.mjs`.
-2. Add this script to the plugin's `package.json`, alongside its existing `build` script:
+2. Add these scripts to the plugin's `package.json`, alongside its existing `build` script:
 
    ```json
    {
      "scripts": {
-       "install:local": "npm run build && node scripts/install-plugin-local.mjs"
+       "preinstall:local": "npm run build",
+       "install:local": "node scripts/install-plugin-local.mjs"
      }
    }
    ```
+
+   npm runs `preinstall:local` (the build) before `install:local`. Keep `node` first in
+   `install:local`: on Windows, npm corrupts a directory argument containing spaces when
+   the script starts with `npm` (`npm run build && node …`).
 
 3. From the plugin project, supply the directory shown in Settings:
 

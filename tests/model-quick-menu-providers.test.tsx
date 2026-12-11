@@ -1,9 +1,10 @@
 /**
  * The quick model menu views one provider at a time (owner, 2026-12-08):
  * its rows are that provider's newest model per family (one row per family
- * whatever route serves it, the maker's own route first, priciest first, at
- * most four, plus the model in use), More models lists only that provider,
- * and More providers switches which provider the menu views.
+ * whatever route serves it, the maker's own route first, newest version
+ * first and the priciest first within a version (owner, 2026-12-11), at most
+ * four, plus the model in use), More models lists only that provider, and
+ * More providers switches which provider the menu views.
  */
 import React, { act, useRef } from "react";
 import assert from "node:assert/strict";
@@ -50,7 +51,7 @@ test("family and version come from the id; dates, tags and later numbers are not
 	assert.equal(read("llama-3.1-70b"), "llama-70b 3.1");
 });
 
-test("top models: newest per family, one route each (the maker's own first), priciest first, at most four", () => {
+test("top models: newest per family, one route each (the maker's own first), newest version first then priciest, at most four", () => {
 	const models = [
 		entry("github-copilot-subscription", "claude-opus-5-5", null),
 		entry("anthropic", "claude-opus-5-1", 25),
@@ -63,11 +64,12 @@ test("top models: newest per family, one route each (the maker's own first), pri
 		entry("openai", "gpt-5.6", 10),
 	];
 	const top = vendorTopModels(models, "anthropic").map((m) => `${m.provider}:${m.id}`);
+	// The 5.5 families by price, then fable 5.2 although it costs the most.
 	assert.deepEqual(top, [
-		"anthropic:claude-fable-5-2",
 		"anthropic:claude-opus-5-5",
 		"antigravity:claude-sonnet-5-5",
 		"anthropic:claude-haiku-5-5",
+		"anthropic:claude-fable-5-2",
 	]);
 	assert.equal(vendorTopModels(models, "anthropic", 10).length, 5, "every family is a candidate before the cap");
 	assert.deepEqual(vendorTopModels(models, "openai").map((m) => m.id), ["gpt-5.6"]);
@@ -109,12 +111,13 @@ async function open(effectiveId: string, effectiveProvider = "anthropic") {
 }
 const el = (testid: string) => { const e = document.querySelector<HTMLElement>(`[data-testid="${testid}"]`); assert.ok(e, testid); return e; };
 const click = async (testid: string) => { await act(async () => el(testid).click()); };
-const quickRows = () => [...document.querySelectorAll('[data-testid^="model-quick-"]')].map((e) => e.getAttribute("data-testid")!.replace("model-quick-", ""));
+// The rows only, not each row's × (model-quick-remove-…).
+const quickRows = () => [...document.querySelectorAll('[data-testid^="model-quick-"]:not([data-testid^="model-quick-remove-"])')].map((e) => e.getAttribute("data-testid")!.replace("model-quick-", ""));
 const moreRows = () => [...document.querySelectorAll('[data-testid^="model-option-"]')].map((e) => e.getAttribute("data-testid")!.replace("model-option-", ""));
 
 test("the menu opens on the model in use's provider; More models lists only that provider, without shortlist", async () => {
 	const picked = await open("claude-opus-5-5");
-	assert.deepEqual(quickRows(), ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]);
+	assert.deepEqual(quickRows(), ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"]);
 	assert.match(el("model-menu-providers").textContent!, /More providers.*Anthropic/);
 	await click("model-menu-more");
 	assert.deepEqual(moreRows().sort(), ["claude-fable-5-2", "claude-haiku-5-5", "claude-opus-4-1", "claude-opus-5-5", "claude-sonnet-5-5"]);
@@ -126,7 +129,7 @@ test("the menu opens on the model in use's provider; More models lists only that
 
 test("the model in use stays listed when it is not among the newest four", async () => {
 	await open("claude-opus-4-1");
-	assert.deepEqual(quickRows(), ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-4-1"]);
+	assert.deepEqual(quickRows(), ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2", "claude-opus-4-1"]);
 });
 
 test("More providers switches the viewed provider without picking a model", async () => {

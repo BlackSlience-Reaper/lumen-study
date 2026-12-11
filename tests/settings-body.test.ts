@@ -306,9 +306,11 @@ describe("SETTINGS_SECTIONS (the route's section map)", () => {
 		// profile joined (owner 2026-12-06): Settings → General → Profile name.
 		// antigravity sits beside claudeCode: the app-wide opt-in for the
 		// Antigravity CLI subscription provider.
+		// modelQuickMenu joined (owner 2026-12-11): the quick menu's edited
+		// rows per maker, separate from modelShortlist.
 		assert.deepEqual(
 			Object.keys(SETTINGS_SECTIONS),
-			["general", "profile", "chat", "agent", "appearance", "graph", "compaction", "memory", "models", "dictation", "claudeCode", "antigravity", "modelShortlist"],
+			["general", "profile", "chat", "agent", "appearance", "graph", "compaction", "memory", "models", "dictation", "claudeCode", "antigravity", "modelShortlist", "modelQuickMenu"],
 		);
 	});
 });
