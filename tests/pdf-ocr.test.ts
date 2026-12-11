@@ -1,6 +1,7 @@
 /** Scanned PDF pages read by the Vision model (finals-week plan #7): faux
  * model, fake renderer, no network. */
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { test } from "node:test";
 import { createCanvas } from "@napi-rs/canvas";
 import { createFauxCore, fauxAssistantMessage, fauxText, type TranscriptContext } from "@earendil-works/pi-ai";
@@ -84,4 +85,29 @@ test("a job reports progress while it runs and stops when cancelled", async () =
 	await assert.rejects(run, (error: Error) => error.name === "AbortError");
 	assert.equal(ocrProgress("ocr_testjob01"), null, "a finished job leaves the registry");
 	assert.equal(cancelOcr("ocr_testjob01"), false);
+});
+
+test("one page failing stops the other workers, and the job and its PDF stay until they have all settled", async () => {
+	const pages: PdfPage[] = [1, 2, 3, 4, 5].map((number) => ({ kind: "image-only", number }));
+	const rendered: number[] = [];
+	const fileThere: boolean[] = [];
+	const failing: HeadlessApi = {
+		...headless([]),
+		renderPdfPages: async (file, wanted) => {
+			rendered.push(...wanted);
+			if (wanted.includes(2)) throw new Error("render failed");
+			await new Promise((resolve) => setTimeout(resolve, 60));
+			fileThere.push(fs.existsSync(file));
+			return wanted.map((page) => ({ page, png: png() }));
+		},
+	};
+	const { engine, contexts } = engineFor({ 1: "one", 3: "three", 4: "four", 5: "five" });
+	const run = ocrScannedPages(new Uint8Array([1]), pages, { engine, headless: failing, jobId: "ocr_testjob02" });
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	assert.notEqual(ocrProgress("ocr_testjob02"), null, "still registered (and cancellable) while siblings are in flight");
+	await assert.rejects(run, /render failed/);
+	assert.deepEqual(rendered.sort(), [1, 2, 3], "no worker takes another page after the failure");
+	assert.deepEqual(fileThere, [true, true], "the PDF outlives every render still running");
+	assert.equal(contexts.length, 0, "no vision call starts after the failure");
+	assert.equal(ocrProgress("ocr_testjob02"), null);
 });

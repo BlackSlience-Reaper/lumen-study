@@ -165,7 +165,22 @@ export async function ocrScannedPages(bytes: Uint8Array, pages: readonly PdfPage
 				job.done++;
 			}
 		};
-		await Promise.all(Array.from({ length: Math.min(CONCURRENCY, targets.length) }, worker));
+		// One worker failing stops the others (their vision calls take the
+		// signal), and every worker settles before the finally removes the job
+		// and the PDF: no request keeps running, out of cancel's reach, after
+		// the import has reported the failure.
+		let failed = false;
+		let failure: unknown;
+		const guarded = async () => {
+			try {
+				await worker();
+			} catch (error) {
+				if (!failed) { failed = true; failure = error; }
+				controller.abort(error);
+			}
+		};
+		await Promise.all(Array.from({ length: Math.min(CONCURRENCY, targets.length) }, guarded));
+		if (failed) throw failure;
 		signal.throwIfAborted();
 		return {
 			pages: pages.map((p) => (p.kind === "image-only" && read.has(p.number) ? { kind: "text", number: p.number, markdown: read.get(p.number)! } : p)),
