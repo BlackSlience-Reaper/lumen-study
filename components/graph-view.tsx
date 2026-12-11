@@ -83,7 +83,7 @@ import { useServerEvent, useServerResync } from "@/components/server-events";
 import { useProject } from "@/components/project-context";
 import { cameraStorageKey } from "@/components/graph-camera";
 import { projectFetch } from "@/components/project-fetch";
-import { MenuShell } from "@/components/menu-shell.tsx";
+import { ContextMenu, ContextMenuItem, deleteKeyLabel } from "@/components/context-menu";
 import { useInteractionLayers } from "@/components/interaction-layers";
 import { isInteractionScopeEligible } from "@/components/plugin-input-focus";
 import { DeleteNodeDialog } from "@/components/delete-node-dialog.tsx";
@@ -1316,24 +1316,12 @@ export function GraphView({
 
 	// The node context menu (node interlude): right-click a node → Delete.
 	// The anchor is a zero-size div positioned at the pointer inside the
-	// canvas container — MenuShell's placement machine measures it like
-	// any element. Camera moves close the menu (it would float stale);
-	// the dismissal contract is the sidebar's (wave 6).
+	// canvas container — the menu places against it like any element.
+	// Camera moves close the menu (it would float stale); ContextMenu
+	// owns the dismissal contract, as for the sidebar's menus.
 	const [ctxNode, setCtxNode] = useState<{ id: string; name: string; x: number; y: number } | null>(null);
 	const ctxAnchorRef = useRef<HTMLDivElement | null>(null);
 	const [deletingNode, setDeletingNode] = useState<{ id: string; name: string } | null>(null);
-	useEffect(() => {
-		if (ctxNode === null) return;
-		const onPointerDown = (e: PointerEvent) => {
-			if (!interactions.isElementEligible(document.querySelector<HTMLElement>('[data-testid="node-context-menu"]'))) return;
-			const target = e.target as Node;
-			if (target instanceof Element && target.closest("[data-lh-menu]")) return;
-			if (ctxAnchorRef.current?.contains(target)) return;
-			setCtxNode(null);
-		};
-		document.addEventListener("pointerdown", onPointerDown);
-		return () => document.removeEventListener("pointerdown", onPointerDown);
-	}, [ctxNode, interactions]);
 
 	// Layout (Option A): the positions ledger (written by the server's
 	// incremental settle after every merge) IS the layout — the renderer
@@ -1619,30 +1607,25 @@ export function GraphView({
 				</div>
 			)}
 
-			{/* The node context menu (node interlude): Delete is its one action
-			    (the same MenuShell discipline as the sidebar's session menu —
-			    placement, focus, arrow cycling; the dismissal effect above owns
-			    the contract). */}
+			{/* The node context menu (node interlude): Delete is its one action,
+			    in the shared right-click menu (components/context-menu.tsx). */}
 			{ctxNode !== null && (
-				<MenuShell
-					anchorRef={ctxAnchorRef}
-					onClose={() => { setCtxNode(null); return "closed"; }}
+				<ContextMenu
+					// A right-click on another node is a new menu at its point.
+					key={`${ctxNode.id}:${ctxNode.x}:${ctxNode.y}`}
 					testid="node-context-menu"
-					preferredSide="down"
-					menuClass="flex w-fit flex-col gap-0.5 rounded-xl border bg-card p-2 text-xs shadow-xl"
+					point={null}
+					anchorRef={ctxAnchorRef}
+					onClose={() => setCtxNode(null)}
 				>
-					<button
-						type="button"
-						data-testid="ctx-node-delete"
-						onClick={() => {
-							setDeletingNode({ id: ctxNode.id, name: ctxNode.name });
-							setCtxNode(null);
-						}}
-						className="flex items-center rounded-lg px-2.5 py-1.5 text-left text-muted-foreground/80 transition-colors hover:bg-accent hover:text-foreground"
-					>
-						{t.delete}
-					</button>
-				</MenuShell>
+					<ContextMenuItem
+						testid="ctx-node-delete"
+						label={t.delete}
+						shortcut={deleteKeyLabel()}
+						destructive
+						onSelect={() => setDeletingNode({ id: ctxNode.id, name: ctxNode.name })}
+					/>
+				</ContextMenu>
 			)}
 
 			{/* The full-death confirm dialog (node interlude) — portaled to

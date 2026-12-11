@@ -3,9 +3,11 @@ import { describe, it } from "node:test";
 import {
 	buildSessionTree,
 	flattenSessionTree,
+	folderChoices,
 	graphFolderCheck,
 	graphFolderIds,
 	graphFolderVisibleIds,
+	pinnedSessions,
 	toggleGraphFolder,
 	type SessionTreeNode,
 	type SourceOrganization,
@@ -71,6 +73,21 @@ describe("buildSessionTree", () => {
 		assert.deepEqual(shape(tree2), [], "folder names are not searched — titles only, as before");
 	});
 
+	it("lifted (pinned) sessions leave the tree, and no longer keep their folder from showing as empty", () => {
+		const lifted = new Set(["s2", "s3"]);
+		assert.deepEqual(shape(buildSessionTree(sessions, organization, { query: "", lift: (x) => lifted.has(x.id) })), [
+			{ "f-phys": [{ "f-optics": [] }, "s1"] },
+			{ "f-empty-a": [] }, { "f-empty-b": [] }, { "f-notes": [] },
+			"s4",
+		], "Optics held only the lifted s2: it shows, empty");
+		// A pinned session the type filter hides is not lifted: it still hides its folder.
+		assert.deepEqual(shape(buildSessionTree(sessions, organization, { query: "", include: (x) => x.id !== "s2", lift: (x) => x.id === "s2" })), [
+			{ "f-phys": ["s1"] },
+			{ "f-empty-a": [] }, { "f-empty-b": [] }, { "f-notes": [] },
+			"s3", "s4",
+		]);
+	});
+
 	it("without an organization the list is the flat activity order", () => {
 		assert.deepEqual(shape(buildSessionTree(sessions, undefined, { query: "" })), ["s3", "s2", "s1", "s4"]);
 	});
@@ -118,5 +135,36 @@ describe("graph folder filter", () => {
 		const math = graphFolderVisibleIds({ ...base, selected: new Set(["math"]) })!;
 		assert.deepEqual([...math].sort(), ["m1", "shared"]);
 		assert.equal(graphFolderVisibleIds({ ...base, selected: new Set(["deleted"]) }), null, "unlisted/deleted choices never blank the graph");
+	});
+});
+
+describe("pinnedSessions", () => {
+	type P = S & { pinnedAt?: string };
+	const list: P[] = [
+		{ ...s("a", "A", 3), pinnedAt: "2026-01-20T00:00:00.000Z" },
+		s("b", "B", 9),
+		{ ...s("c", "C", 7), pinnedAt: "2026-01-10T00:00:00.000Z" },
+		{ ...s("d", "D", 8), kind: "practice", pinnedAt: "2026-01-11T00:00:00.000Z" },
+	];
+	it("the pinned sessions, newest activity first", () => {
+		assert.deepEqual(pinnedSessions(list).map((x) => x.id), ["d", "c", "a"]);
+	});
+	it("only those the tab shows", () => {
+		assert.deepEqual(pinnedSessions(list, (x) => x.kind !== "practice").map((x) => x.id), ["c", "a"]);
+	});
+});
+
+describe("folderChoices", () => {
+	const o = org([folder("b", "beta"), folder("a", "Alpha"), folder("a2", "zeta", "a"), folder("a1", "Eta", "a"), folder("x", "Orphan", "gone")], {});
+	const rows = (list: ReturnType<typeof folderChoices>) => list.map(({ folder: f, depth }) => `${f.id}@${depth}`);
+	it("the whole tree depth-first, A–Z within each level; a missing parent reads as the top level", () => {
+		assert.deepEqual(rows(folderChoices(o)), ["a@0", "a1@1", "a2@1", "b@0", "x@0"]);
+	});
+	it("excluding a folder leaves out it and everything under it", () => {
+		assert.deepEqual(rows(folderChoices(o, "a")), ["b@0", "x@0"]);
+		assert.deepEqual(rows(folderChoices(o, "a1")), ["a@0", "a2@1", "b@0", "x@0"]);
+	});
+	it("no folders, no choices", () => {
+		assert.deepEqual(folderChoices(org([], {})), []);
 	});
 });

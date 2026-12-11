@@ -108,6 +108,10 @@ export interface ChatStore {
 	 *  conversation activity: updatedAt stays put. Announces chats-changed
 	 *  when the state changes. Null when the chat is unknown. */
 	setChatArchived(id: string, archived: boolean): ChatRecord | null;
+	/** Pin or unpin a session (stamps or clears pinnedAt). Not conversation
+	 *  activity: updatedAt stays put. Announces chats-changed when the state
+	 *  changes. Null when the chat is unknown. */
+	setChatPinned(id: string, pinned: boolean): ChatRecord | null;
 	/** Set a session's pacing (finals-week plan #13): "cram" is stored,
 	 *  "deep" clears the field. Not conversation activity: updatedAt stays
 	 *  put. Announces chats-changed when it changes. Null when unknown. */

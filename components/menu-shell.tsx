@@ -229,6 +229,7 @@ export function MenuShell({
 	// Read through a ref so a fresh callback each render never re-runs placement.
 	const getAnchorRectRef = useRef(getAnchorRect);
 	getAnchorRectRef.current = getAnchorRect;
+	const rePlaceRef = useRef<() => void>(() => {});
 
 	// Measure + (re)place: on mount, then on every capture-phase scroll and
 	// resize (rAF-throttled). scrollHeight keeps the flip decision honest
@@ -253,6 +254,7 @@ export function MenuShell({
 			cancelAnimationFrame(raf);
 			raf = requestAnimationFrame(place);
 		};
+		rePlaceRef.current = rePlace;
 		window.addEventListener("scroll", rePlace, true);
 		window.addEventListener("resize", rePlace);
 		return () => {
@@ -261,6 +263,20 @@ export function MenuShell({
 			window.removeEventListener("resize", rePlace);
 		};
 	}, [anchorRef, anchorTestid, preferredSide, align]);
+
+	// Content that changes size after it opened re-places too: a block that
+	// loads its numbers on open (the session menu's extraction coverage) made
+	// the menu taller than the side the first measure chose, and it scrolled
+	// instead of flipping. The children are watched, not the body, whose
+	// height the cap stops. Placed pass only: the hidden pass's body is gone.
+	const isPlaced = placed !== null;
+	useEffect(() => {
+		const body = menuRef.current;
+		if (!isPlaced || !body || typeof ResizeObserver === "undefined") return;
+		const observer = new ResizeObserver(() => rePlaceRef.current());
+		for (const child of Array.from(body.children)) observer.observe(child);
+		return () => observer.disconnect();
+	}, [isPlaced]);
 
 	// First pass: mounted hidden at the viewport's top-left so the layout
 	// effect can measure the real content height before anything is seen.

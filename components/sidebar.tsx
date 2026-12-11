@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { MenuShell } from "@/components/menu-shell";
+import { ContextMenu, ContextMenuItem, ContextMenuSeparator, deleteKeyLabel, menuPointOf, type MenuPoint } from "@/components/context-menu";
 import { DeleteFolderDialog, DeleteSessionDialog, folderDeleteCopy, type DeleteDialogCopy } from "@/components/delete-session-dialog";
 import type { AppLanguage, ChatDeleteMode, ThemeMode } from "@/src/core";
 import { BookUserIcon, BookXIcon, DumbbellIcon, FolderPlusIcon, MessageCircleQuestionIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PlusIcon, SearchIcon } from "lucide-react";
@@ -17,20 +17,21 @@ import { Hint } from "@/components/ui/hint";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { buildSessionTree, flattenSessionTree, folderDeletionScope, placementOf, type FolderDeletionScope, type SessionTreeNode } from "@/src/core";
+import { buildSessionTree, flattenSessionTree, folderChoices, folderDeletionScope, pinnedSessions, placementOf, type FolderDeletionScope, type SessionTreeNode } from "@/src/core";
 import { useSourceDirectory } from "@/components/source-directory";
 import { useProject } from "@/components/project-context";
 import { ProjectSwitcher } from "@/components/project-switcher";
 import { projectFetch } from "@/components/project-fetch";
 import { projectAfterMove, turnStartNeedsRefresh } from "@/components/project-navigation";
 import { moveSessionToProject, moveTargets } from "@/components/move-session";
-import { MoveToProjectItems } from "@/components/move-to-project-menu";
+import { MoveToProjectSubmenu } from "@/components/move-to-project-menu";
+import { MoveToFolderSubmenu } from "@/components/move-to-folder-menu";
 import { batchMoveNotice, runBatchMove } from "@/components/batch-move";
 import { dragSessionIds } from "@/components/session-drag";
 import { SESSION_MOVED_EVENT, announceSessionMoved, type SessionMovedDetail } from "@/components/session-moved";
 import { archiveRedirect } from "@/components/session-archive";
 import { pruneSelection, rangeSelection, rowClickAction, selectedInOrder, toggleSelection } from "@/components/session-selection";
-import { SESSION_SEEN_KEY, dropSeenMarks, isUnread, markSeen, mergeSeenMarks, parseSeenMarks, reconcileSeenMarks, type SeenMarks } from "@/components/session-seen";
+import { SESSION_SEEN_KEY, SESSION_UNREAD_KEY, dropSeenMarks, isUnread, markSeen, mergeSeenMarks, parseManualUnread, parseSeenMarks, reconcileSeenMarks, setManualUnread, type ManualUnread, type SeenMarks } from "@/components/session-seen";
 import { NewFolderRow, SidebarFolderRow, SidebarFolderRule, SIDEBAR_COMPACT_ROW, sidebarNameFont, sidebarRail, sidebarRowBox, useOpenFolders, useSidebarDrop } from "@/components/sidebar-folders";
 import { useAppearance } from "@/components/settings/appearance";
 import { SourceDragRow } from "@/components/source-folder-tree";
@@ -575,18 +576,27 @@ function SessionsSidebar() {
 		}
 		setFolderOpen(id, !openFolders.has(id));
 	}, [searching, query, openFolders, setFolderOpen]);
-	const tree = useMemo(() => {
-		if (!chats) return null;
+	// The Pinned group (owner, 2026-12-11): pinned sessions the tab shows sit
+	// above the folders, out of their own folder; search and the Archived tab
+	// list them where they are, as before.
+	const pinnedGroupOn = !searching && kindFilter !== "archived";
+	const { tree, pinned } = useMemo(() => {
+		if (!chats) return { tree: null, pinned: [] as ChatListItem[] };
 		// Archived sessions show only under the Archived tab (any kind); the
 		// other tabs leave them out.
 		const include = (c: ChatListItem) => kindFilter === "archived"
 			? c.archivedAt !== undefined
 			: c.archivedAt === undefined && (kindFilter === "all" || (c.kind ?? "teach") === kindFilter);
-		return buildSessionTree(chats, organization, { query, include, hideEmptyFolders: kindFilter === "archived" });
-	}, [chats, kindFilter, organization, query]);
+		const lift = pinnedGroupOn ? (c: ChatListItem) => c.pinnedAt !== undefined : undefined;
+		return {
+			tree: buildSessionTree(chats, organization, { query, include, hideEmptyFolders: kindFilter === "archived", lift }),
+			pinned: pinnedGroupOn ? pinnedSessions(chats, include) : [],
+		};
+	}, [chats, kindFilter, organization, query, pinnedGroupOn]);
 	const rows = useMemo(() => tree && flattenSessionTree(tree, isFolderOpen), [tree, isFolderOpen]);
-	// The keyboard walk follows the visible session rows in tree order.
-	const shown = useMemo(() => rows?.flatMap((r) => r.type === "session" ? [r.session] : []) ?? null, [rows]);
+	// The keyboard walk follows the visible session rows: the Pinned group,
+	// then the tree in order.
+	const shown = useMemo(() => rows ? [...pinned, ...rows.flatMap((r) => r.type === "session" ? [r.session] : [])] : null, [rows, pinned]);
 
 	const refreshInFlightRef = useRef(false);
 	const refresh = useCallback(async () => {
@@ -678,6 +688,37 @@ function SessionsSidebar() {
 		window.addEventListener("storage", onStorage);
 		return () => window.removeEventListener("storage", onStorage);
 	}, [storeSeen]);
+
+	/* MARK AS UNREAD (the session menu, owner 2026-12-11): hand marks, per
+	   device beside the read marks. Stored is truth; the ref and state mirror
+	   it, as for the read marks. Opening the session clears its hand mark. */
+	const manualRef = useRef<ManualUnread>(new Set());
+	const [manualUnread, setManualUnreadState] = useState<ManualUnread>(manualRef.current);
+	const storeManual = useCallback((change: (manual: ManualUnread) => ManualUnread) => {
+		let raw: string | null = null;
+		try { raw = window.localStorage.getItem(SESSION_UNREAD_KEY); } catch { /* storage denied */ }
+		const next = change(raw === null ? manualRef.current : parseManualUnread(raw));
+		const json = JSON.stringify([...next]);
+		if (json !== (raw ?? "[]")) try { window.localStorage.setItem(SESSION_UNREAD_KEY, json); } catch { /* storage denied */ }
+		if (json !== JSON.stringify([...manualRef.current])) {
+			manualRef.current = next;
+			setManualUnreadState(next);
+		}
+	}, []);
+	useEffect(() => {
+		storeManual((manual) => manual); // what is stored now
+		const onStorage = (e: StorageEvent) => { if (e.key === SESSION_UNREAD_KEY) storeManual((manual) => manual); };
+		window.addEventListener("storage", onStorage);
+		return () => window.removeEventListener("storage", onStorage);
+	}, [storeManual]);
+	useEffect(() => {
+		if (openSessionId !== null) storeManual((manual) => setManualUnread(manual, [openSessionId], false));
+	}, [openSessionId, storeManual]);
+	// Mark as read also moves the read mark up to what the session shows now.
+	const markSessionUnread = useCallback((chat: ChatListItem, unread: boolean) => {
+		storeManual((manual) => setManualUnread(manual, [chat.id], unread));
+		if (!unread) storeSeen((marks) => markSeen(marks, chat.id, chat.updatedAt));
+	}, [storeManual, storeSeen]);
 	// Ids a turn start already asked about: a session the refetch still does
 	// not list belongs to another project, so it is not asked about again.
 	const askedTurnIdsRef = useRef(new Set<string>());
@@ -744,25 +785,25 @@ function SessionsSidebar() {
 	const searchRef = useRef<HTMLInputElement>(null);
 	const listRef = useRef<HTMLDivElement>(null);
 
-	/* ── Wave 6 chunk A: context menu + inline rename + deletion ──
-	   Right-click a session row → MenuShell: the two management actions
-	   first (owner ruling), then — below a hairline — the extraction
-	   coverage block (owner-locked redesign 2026-09-24, order refined
-	   2026-09-24: Rename/Delete on top, the numbers + manual Extract
-	   affordance at the bottom). The anchor is the row that was
-	   right-clicked — assigned into a ref before the state flip so the
-	   shell measures it on its first (hidden) pass. */
+	/* ── The right-click menus (components/context-menu.tsx; the Claude-style
+	   redesign, owner 2026-12-11) ── Right-click a session row → the session
+	   menu, opened where the pointer was: Pin / Mark as unread / Rename /
+	   Regenerate title / Export, then the moves, then Archive / Delete, and —
+	   below a rule — the extraction coverage block. The anchor is the row
+	   that was right-clicked (the menu's layer owner; a pointerdown on it
+	   does not close the menu). */
 	const [ctxChatId, setCtxChatId] = useState<string | null>(null);
 	const ctxAnchorRef = useRef<HTMLElement | null>(null);
+	const [ctxPoint, setCtxPoint] = useState<MenuPoint | null>(null);
+	const [pinFailure, setPinFailure] = useState<string | null>(null);
 	const [renamingId, setRenamingId] = useState<string | null>(null);
 	// Regenerate title: sessions being named (their rows pulse) and the last failure.
 	const [regeneratingIds, setRegeneratingIds] = useState<ReadonlySet<string>>(new Set());
 	const [titleFailure, setTitleFailure] = useState<string | null>(null);
 	const [archiveFailure, setArchiveFailure] = useState<string | null>(null);
 	const [deleting, setDeleting] = useState<ChatListItem | null>(null);
-	// Move to project: the context menu's expandable project list, and the
-	// server's refusal line (a running turn, job or extraction) until dismissed.
-	const [moveOpen, setMoveOpen] = useState(false);
+	// Move to project: the server's refusal line (a running turn, job or
+	// extraction) until dismissed.
 	const [moveFailure, setMoveFailure] = useState<string | null>(null);
 	// The outcome of a batch move ("Moved 3 sessions to X; 1 skipped (busy).").
 	const [moveNotice, setMoveNotice] = useState<{ text: string; skipped: boolean } | null>(null);
@@ -806,32 +847,38 @@ function SessionsSidebar() {
 		return () => document.removeEventListener("keydown", onKeyDown);
 	}, [selected, interactions]);
 
+	// The menu contract (ContextMenu owns it): any pointerdown outside the
+	// menu or its row closes it; Esc is CLAIMED so it never also aborts a
+	// turn or folds the sidebar. Right-clicking another row re-anchors: its
+	// pointerdown closes this menu, its contextmenu opens the next.
 	const openContext = (e: React.MouseEvent<HTMLButtonElement>, chat: ChatListItem) => {
 		e.preventDefault(); // suppress the native menu
 		ctxAnchorRef.current = e.currentTarget;
+		setCtxPoint(menuPointOf(e));
 		setCtxFolderId(null);
-		setMoveOpen(false);
-		// Right-click inside a 2+ selection: the batch menu (when there is a project to move to).
+		// Right-click inside a 2+ selection: the batch menu.
 		setCtxBatch(selected.size >= 2 && selected.has(chat.id));
 		setCtxChatId(chat.id);
 	};
 
-	// The menu contract (agent-section's): any pointerdown outside the menu
-	// or its row closes it; Esc is CLAIMED so it never also aborts a turn
-	// or folds the sidebar. Right-clicking another row re-anchors: its
-	// pointerdown closes this menu, its contextmenu opens the next.
-	useEffect(() => {
-		if (ctxChatId === null) return;
-		const onPointerDown = (e: PointerEvent) => {
-			if (!interactions.isElementEligible(document.querySelector<HTMLElement>('[data-testid="session-context-menu"]'))) return;
-			const target = e.target as Node;
-			if (target instanceof Element && target.closest("[data-lh-menu]")) return;
-			if (ctxAnchorRef.current?.contains(target)) return;
-			setCtxChatId(null);
-		};
-		document.addEventListener("pointerdown", onPointerDown);
-		return () => document.removeEventListener("pointerdown", onPointerDown);
-	}, [ctxChatId, interactions]);
+	// Pin / Unpin (the session menu): the row joins or leaves the Pinned group
+	// once the server has it (the events channel is the backstop).
+	const pinSession = useCallback(async (id: string, pinned: boolean) => {
+		setPinFailure(null);
+		try {
+			const res = await fetch(`/api/chats/${id}/pin`, {
+				method: "PUT",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ pinned }),
+			});
+			if (!res.ok) throw new Error(`pin failed: ${res.status}`);
+			const body = (await res.json()) as { pinnedAt: string | null };
+			setChats((prev) => prev && prev.map((c) => c.id === id ? { ...c, pinnedAt: body.pinnedAt ?? undefined } : c));
+		} catch (err) {
+			console.error("pin failed:", err);
+			setPinFailure(s.pinFailed(pinned));
+		}
+	}, [s]);
 
 	// Inline rename (owner ruling, wave 6): the row swaps to a text input;
 	// commit rides the SAME plumbing as the header rename — PUT the title,
@@ -904,10 +951,11 @@ function SessionsSidebar() {
 			setDeleting(null);
 			setChats((prev) => (prev ? prev.filter((c) => c.id !== id) : prev));
 			storeSeen((marks) => dropSeenMarks(marks, [id]));
+			storeManual((manual) => setManualUnread(manual, [id], false));
 			if (pathname === `/chat/${id}`) router.push("/");
 			window.dispatchEvent(new CustomEvent("lh:graph-revision", { detail: { revision: graphRevision } }));
 		},
-		[pathname, router, storeSeen],
+		[pathname, router, storeSeen, storeManual],
 	);
 
 	// Move success: the row leaves this project's list at once (the events
@@ -1014,21 +1062,15 @@ function SessionsSidebar() {
 	const openFolderContext = (e: React.MouseEvent<HTMLButtonElement>, id: string) => {
 		e.preventDefault();
 		folderAnchorRef.current = e.currentTarget;
+		setCtxPoint(menuPointOf(e));
 		setCtxChatId(null);
 		setCtxFolderId(id);
 	};
-	useEffect(() => {
-		if (ctxFolderId === null) return;
-		const onPointerDown = (e: PointerEvent) => {
-			if (!interactions.isElementEligible(document.querySelector<HTMLElement>('[data-testid="folder-context-menu"]'))) return;
-			const target = e.target as Node;
-			if (target instanceof Element && target.closest("[data-lh-menu]")) return;
-			if (folderAnchorRef.current?.contains(target)) return;
-			setCtxFolderId(null);
-		};
-		document.addEventListener("pointerdown", onPointerDown);
-		return () => document.removeEventListener("pointerdown", onPointerDown);
-	}, [ctxFolderId, interactions]);
+	// Move to folder (the session, selection and folder menus): what a drag
+	// onto a folder does, one organization move per item, in order.
+	const moveToFolder = (kind: "source" | "folder", ids: readonly string[], parentId: string | null) => {
+		for (const id of ids) void changeFolders({ action: "move", kind, id, parentId }).catch(() => {});
+	};
 	// A folder deletion's success: the session Delete's, for every session
 	// that went (list patch, home if the open one died, graph refetch).
 	const onFolderDeleted = useCallback(({ deletedChatIds, graphRevision }: { deletedChatIds: string[]; graphRevision: number }) => {
@@ -1036,10 +1078,11 @@ function SessionsSidebar() {
 		const gone = new Set(deletedChatIds);
 		setChats((prev) => (prev ? prev.filter((c) => !gone.has(c.id)) : prev));
 		storeSeen((marks) => dropSeenMarks(marks, deletedChatIds));
+		storeManual((manual) => setManualUnread(manual, deletedChatIds, false));
 		const openId = pathname.startsWith("/chat/") ? pathname.slice("/chat/".length) : null;
 		if (openId !== null && gone.has(openId)) router.push("/");
 		window.dispatchEvent(new CustomEvent("lh:graph-revision", { detail: { revision: graphRevision } }));
-	}, [pathname, router, storeSeen]);
+	}, [pathname, router, storeSeen, storeManual]);
 	// The folder Delete (owner, 2026-11-18): the folder, its subfolders and
 	// every session inside go — practice sessions hidden by the type filter
 	// included — after the session dialog's confirmation; imported notes
@@ -1071,39 +1114,40 @@ function SessionsSidebar() {
 		setDeletingFolder({ id, name: folder.name, copy, scope });
 	};
 
+	const placedFolder = (id: string) => organization ? placementOf(organization, id)?.folderId ?? null : null;
+	// One session row. A row inside the tree is also a drop target for its
+	// folder; a pinned row is not (its folder is not where it shows).
+	const renderSession = (c: ChatListItem, depth: number, dropTarget: boolean) => (
+		<SourceDragRow key={c.id} kind="source" id={c.id} name={c.title} enabled={Boolean(organization) && renamingId !== c.id}
+			sessionDragIds={dragSessionIds(shownIds, selected, c.id)}
+				className="relative" style={{ marginLeft: sidebarRowBox(depth).marginLeft }} {...(dropTarget ? folderDrop.dropProps(placedFolder(c.id)) : {})}>
+			{renamingId === c.id ? (
+				<RenameRow
+					chat={c}
+					depth={depth}
+					compact={compactSessionList}
+					onCommit={(next) => void commitRename(c.id, next)}
+					onCancel={() => setRenamingId(null)}
+				/>
+			) : (
+				<SessionRow
+					chat={c}
+					depth={depth}
+					compact={compactSessionList}
+					active={(opening?.id ?? openSessionId) === c.id}
+					kbdSelected={kbdId === c.id}
+					multiSelected={selected.has(c.id)}
+					titlePending={regeneratingIds.has(c.id)}
+					unread={isUnread(c, seen, openSessionId, manualUnread)}
+					onOpen={(e) => onRowClick(e, c)}
+					onContextMenu={(e) => openContext(e, c)}
+				/>
+			)}
+		</SourceDragRow>
+	);
+
 	const renderTree = (nodes: SessionTreeNode<ChatListItem>[], depth: number): React.ReactNode => nodes.map((node, index) => {
-		if (node.type === "session") {
-			const c = node.session;
-			const placedIn = organization ? placementOf(organization, c.id)?.folderId ?? null : null;
-			return (
-				<SourceDragRow key={c.id} kind="source" id={c.id} name={c.title} enabled={Boolean(organization) && renamingId !== c.id}
-					sessionDragIds={dragSessionIds(shownIds, selected, c.id)}
-						className="relative" style={{ marginLeft: sidebarRowBox(depth).marginLeft }} {...folderDrop.dropProps(placedIn)}>
-					{renamingId === c.id ? (
-						<RenameRow
-							chat={c}
-							depth={depth}
-							compact={compactSessionList}
-							onCommit={(next) => void commitRename(c.id, next)}
-							onCancel={() => setRenamingId(null)}
-						/>
-					) : (
-						<SessionRow
-							chat={c}
-							depth={depth}
-							compact={compactSessionList}
-							active={(opening?.id ?? openSessionId) === c.id}
-							kbdSelected={kbdId === c.id}
-							multiSelected={selected.has(c.id)}
-							titlePending={regeneratingIds.has(c.id)}
-							unread={isUnread(c, seen, openSessionId)}
-							onOpen={(e) => onRowClick(e, c)}
-							onContextMenu={(e) => openContext(e, c)}
-						/>
-					)}
-				</SourceDragRow>
-			);
-		}
+		if (node.type === "session") return renderSession(node.session, depth, true);
 		const folder = node.folder;
 		const folderOpen = isFolderOpen(folder.id);
 		const creatingHere = creatingFolder?.parentId === folder.id;
@@ -1365,6 +1409,13 @@ function SessionsSidebar() {
 					</div>
 				)}
 
+				{pinFailure && (
+					<div role="alert" data-testid="sidebar-pin-error" className="mx-3 mt-2 flex items-start gap-2 text-xs text-error">
+						<span className="min-w-0 flex-1">{pinFailure}</span>
+						<button type="button" onClick={() => setPinFailure(null)} className="shrink-0 text-muted-foreground hover:text-foreground">{s.dismiss}</button>
+					</div>
+				)}
+
 				{titleFailure && (
 					<div role="alert" data-testid="sidebar-title-error" className="mx-3 mt-2 flex items-start gap-2 text-xs text-error">
 						<span className="min-w-0 flex-1">{titleFailure}</span>
@@ -1375,8 +1426,14 @@ function SessionsSidebar() {
 				{/* The bar overlays the rows (owner polish round): rules and
 				    highlights run to the edge; it shows while scrolling/hovering. */}
 				<OverlayScrollArea scrollRef={listRef} data-testid="session-list" className="flex flex-col" {...folderDrop.containerProps}>
-					{(creatingFolder?.parentId === null || (rows !== null && rows.length > 0)) && (
+					{(creatingFolder?.parentId === null || pinned.length > 0 || (rows !== null && rows.length > 0)) && (
 						<div data-testid="session-rows">
+							{pinned.length > 0 && (
+								<div data-testid="sidebar-pinned" className={cn("pb-1", tree?.[0]?.type !== "folder" && "border-b border-border/60")}>
+									<div className="px-5 pt-1 pb-1 text-xs text-muted-foreground">{s.pinned}</div>
+									{pinned.map((c) => renderSession(c, 0, false))}
+								</div>
+							)}
 							{creatingFolder?.parentId === null && (
 								<NewFolderRow depth={0} compact={compactSessionList} onDone={() => setCreatingFolder(null)}
 									onCreate={(name) => changeFolders({ action: "create-folder", name, parentId: null })} />
@@ -1386,7 +1443,7 @@ function SessionsSidebar() {
 					)}
 					{rows === null ? (
 						<div className="px-4 py-4 text-xs text-muted-foreground">{s.loading}</div>
-					) : rows.length === 0 && (
+					) : rows.length === 0 && pinned.length === 0 && (
 						<div className="px-4 py-4 text-xs text-muted-foreground">
 							{query.trim() ? s.noMatch : s.noSessions}
 						</div>
@@ -1412,192 +1469,131 @@ function SessionsSidebar() {
 					<AccountMenu />
 				</div>
 
-				{/* The context menu (wave 6 + the extraction-UX redesign): the
-				    coverage block above, then the management actions (Rename and
-				    Regenerate title, Export, Delete). MenuShell owns placement/focus/arrow
-				    cycling; the dismissal effect above owns the contract. */}
+				{/* The right-click menus (components/context-menu.tsx; the Claude-style
+				    redesign, owner 2026-12-11). Several rows selected: the batch
+				    menu — the moves, then Archive (no batch rename/delete; the
+				    Archived tab unarchives, the other tabs archive). */}
 				{ctxChatId !== null && ctxBatch && (
-					<MenuShell onClose={() => { setCtxChatId(null); return "closed"; }}
-						anchorRef={ctxAnchorRef}
-						testid="session-context-menu"
-						preferredSide="down"
-						menuClass="flex w-56 flex-col gap-0.5 select-none rounded-xl border bg-card p-2 text-xs shadow-xl"
-					>
-						{/* Several rows selected: the batch actions (no batch rename/delete).
-						    The Archived tab unarchives, the other tabs archive. */}
-						<button
-							type="button"
-							data-testid="ctx-batch-archive"
-							onClick={() => {
-								setCtxChatId(null);
+					<ContextMenu testid="session-context-menu" point={ctxPoint} anchorRef={ctxAnchorRef} onClose={() => setCtxChatId(null)}>
+						{organization && (
+							<MoveToFolderSubmenu
+								organization={organization}
+								current={undefined}
+								testid="ctx-batch-move-folder"
+								label={s.batchMoveToFolder(selected.size)}
+								onMove={(folderId) => {
+									const ids = selectedInOrder(shownIds, selected);
+									setSelected(NO_SELECTION);
+									moveToFolder("source", ids, folderId);
+								}}
+							/>
+						)}
+						<MoveToProjectSubmenu
+							projects={projects}
+							sessionProjectId={projectId}
+							label={s.batchMove(selected.size)}
+							onMove={(target) => void moveSessions(selectedInOrder(shownIds, selected), target)}
+						/>
+						{((organization && folderChoices(organization).length > 0) || moveTargets(projects, projectId).length > 0) && <ContextMenuSeparator />}
+						<ContextMenuItem
+							testid="ctx-batch-archive"
+							label={kindFilter === "archived" ? s.batchUnarchive(selected.size) : s.batchArchive(selected.size)}
+							shortcut="A"
+							onSelect={() => {
 								const ids = selectedInOrder(shownIds, selected);
 								setSelected(NO_SELECTION);
 								void archiveSessions(ids, kindFilter !== "archived");
 							}}
-							className="flex items-center rounded-lg px-2.5 py-1.5 text-left text-foreground transition-colors hover:bg-accent"
-						>
-							{kindFilter === "archived" ? s.batchUnarchive(selected.size) : s.batchArchive(selected.size)}
-						</button>
-						{moveTargets(projects, projectId).length > 0 && (
-							<MoveToProjectItems
-								projects={projects}
-								sessionProjectId={projectId}
-								expanded={moveOpen}
-								onToggle={() => setMoveOpen((o) => !o)}
-								label={s.batchMove(selected.size)}
-								onMove={(target) => {
-									setCtxChatId(null);
-									void moveSessions(selectedInOrder(shownIds, selected), target);
+						/>
+					</ContextMenu>
+				)}
+				{/* One session: Pin / Mark as unread / Rename / Regenerate title /
+				    Export, then the moves, then Archive / Delete (the destructive
+				    action stays last — the danger-fence law), and below a rule the
+				    extraction coverage block (the numbers + the manual Extract;
+				    fetched on menu open, renders nothing on a failed read). */}
+				{ctxChatId !== null && !ctxBatch && (() => {
+					const chat = chats?.find((c) => c.id === ctxChatId);
+					if (!chat) return null;
+					const chatId = chat.id;
+					const isPinned = chat.pinnedAt !== undefined;
+					const isArchived = chat.archivedAt !== undefined;
+					const unread = isUnread(chat, seen, openSessionId, manualUnread);
+					const canMove = (organization !== undefined && folderChoices(organization).length > 0) || moveTargets(projects, projectId).length > 0;
+					return (
+						<ContextMenu testid="session-context-menu" point={ctxPoint} anchorRef={ctxAnchorRef} onClose={() => setCtxChatId(null)}>
+							<ContextMenuItem testid="ctx-pin" label={isPinned ? s.unpin : s.pin} shortcut="P" onSelect={() => void pinSession(chatId, !isPinned)} />
+							<ContextMenuItem testid="ctx-unread" label={unread ? s.markRead : s.markUnread} shortcut="U" onSelect={() => markSessionUnread(chat, !unread)} />
+							<ContextMenuItem testid="ctx-rename" label={s.rename} shortcut="R" onSelect={() => setRenamingId(chatId)} />
+							<ContextMenuItem testid="ctx-regenerate-title" label={s.regenerateTitle} shortcut="T" onSelect={() => void regenerateSessionTitle(chatId)} />
+							{/* Export as Markdown (owner, release polish 2026-10-06): a
+							    same-origin anchor download; the route's
+							    Content-Disposition names the file. */}
+							<ContextMenuItem
+								testid="ctx-export-md"
+								label={s.exportMarkdown}
+								shortcut="E"
+								onSelect={() => {
+									const a = document.createElement("a");
+									a.href = `/api/chats/${chatId}/markdown`;
+									a.download = ""; // the route's filename wins
+									document.body.appendChild(a);
+									a.click();
+									a.remove();
 								}}
 							/>
-						)}
-					</MenuShell>
-				)}
-				{ctxChatId !== null && !ctxBatch && (
-					<MenuShell onClose={() => { setCtxChatId(null); return "closed"; }}
-						anchorRef={ctxAnchorRef}
-						testid="session-context-menu"
-						preferredSide="down"
-						menuClass="flex w-52 flex-col gap-0.5 select-none rounded-xl border bg-card p-2 text-xs shadow-xl"
-					>
-						{/* The two management actions first, then the extraction block
-						    (owner refinement round, 2026-09-24): Rename/Delete stay at the
-						    top, the coverage numbers + Extract affordance sit below the
-						    hairline — the block is info + a stateful affordance, the
-						    actions above it. Fetched on menu open (the block mounts WITH
-						    the menu); 409 = benign. Renders nothing on a failed read. */}
-						<button
-							type="button"
-							data-testid="ctx-rename"
-							onClick={() => {
-								setRenamingId(ctxChatId);
-								setCtxChatId(null);
-							}}
-							className="flex items-center rounded-lg px-2.5 py-1.5 text-left text-foreground transition-colors hover:bg-accent"
-						>
-							{s.rename}
-						</button>
-						<button
-							type="button"
-							data-testid="ctx-regenerate-title"
-							onClick={() => {
-								const chatId = ctxChatId;
-								setCtxChatId(null);
-								void regenerateSessionTitle(chatId);
-							}}
-							className="flex items-center rounded-lg px-2.5 py-1.5 text-left text-foreground transition-colors hover:bg-accent"
-						>
-							{s.regenerateTitle}
-						</button>
-						{/* Export as Markdown (owner, release polish 2026-10-06): the
-					    session-markdown engine's user-facing debut — same-origin
-						    anchor download; the route's Content-Disposition names the
-						    file. Sits with the management actions, above Delete (the
-						    destructive action stays last — the danger-fence law). */}
-						<button
-							type="button"
-							data-testid="ctx-export-md"
-							onClick={() => {
-								const chatId = ctxChatId;
-								setCtxChatId(null);
-								const a = document.createElement("a");
-								a.href = `/api/chats/${chatId}/markdown`;
-								a.download = ""; // the route's filename wins
-								document.body.appendChild(a);
-								a.click();
-								a.remove();
-							}}
-							className="flex items-center rounded-lg px-2.5 py-1.5 text-left text-foreground transition-colors hover:bg-accent"
-						>
-							{s.exportMarkdown}
-						</button>
-						<MoveToProjectItems
-							projects={projects}
-							sessionProjectId={projectId}
-							expanded={moveOpen}
-							onToggle={() => setMoveOpen((o) => !o)}
-							onMove={(target) => {
-								const chatId = ctxChatId;
-								setCtxChatId(null);
-								void moveSession(chatId, target);
-							}}
-						/>
-						{(() => {
-							const isArchived = chats?.find((c) => c.id === ctxChatId)?.archivedAt !== undefined;
-							return (
-								<button
-									type="button"
-									data-testid="ctx-archive"
-									onClick={() => {
-										const chatId = ctxChatId;
-										setCtxChatId(null);
-										void archiveSessions([chatId], !isArchived);
-									}}
-									className="flex items-center rounded-lg px-2.5 py-1.5 text-left text-foreground transition-colors hover:bg-accent"
-								>
-									{isArchived ? s.unarchive : s.archive}
-								</button>
-							);
-						})()}
-						<button
-							type="button"
-							data-testid="ctx-delete"
-							onClick={() => {
-								const target = chats?.find((c) => c.id === ctxChatId);
-								if (target) setDeleting(target);
-								setCtxChatId(null);
-							}}
-							className="flex items-center rounded-lg px-2.5 py-1.5 text-left text-muted-foreground/80 transition-colors hover:bg-accent hover:text-foreground"
-						>
-							{s.deleteEllipsis}
-						</button>
-						<div className="my-0.5 border-t border-border/60" aria-hidden="true" />
-						<CoverageMenuBlock chatId={ctxChatId} />
-					</MenuShell>
-				)}
+							{canMove && <ContextMenuSeparator />}
+							{organization && (
+								<MoveToFolderSubmenu
+									organization={organization}
+									current={placedFolder(chatId) !== null && organization.folders.some((f) => f.id === placedFolder(chatId)) ? placedFolder(chatId) : null}
+									testid="ctx-move-folder"
+									onMove={(folderId) => moveToFolder("source", [chatId], folderId)}
+								/>
+							)}
+							<MoveToProjectSubmenu projects={projects} sessionProjectId={projectId} onMove={(target) => void moveSession(chatId, target)} />
+							<ContextMenuSeparator />
+							<ContextMenuItem testid="ctx-archive" label={isArchived ? s.unarchive : s.archive} shortcut="A" onSelect={() => void archiveSessions([chatId], !isArchived)} />
+							<ContextMenuItem testid="ctx-delete" label={s.deleteEllipsis} shortcut={deleteKeyLabel()} destructive onSelect={() => setDeleting(chat)} />
+							<ContextMenuSeparator />
+							<CoverageMenuBlock chatId={chatId} />
+						</ContextMenu>
+					);
+				})()}
 
-				{/* The folder menu (approved plan): Rename, New subfolder, Delete.
-				    Delete only removes folders that are empty everywhere and
-				    otherwise explains why, keeping the menu open. */}
-				{ctxFolderId !== null && (
-					<MenuShell onClose={() => { setCtxFolderId(null); return "closed"; }}
-						anchorRef={folderAnchorRef}
-						testid="folder-context-menu"
-						preferredSide="down"
-						menuClass="flex w-52 flex-col gap-0.5 select-none rounded-xl border bg-card p-2 text-xs shadow-xl"
-					>
-						<button
-							type="button"
-							data-testid="folder-ctx-rename"
-							onClick={() => { setRenamingFolderId(ctxFolderId); setCtxFolderId(null); }}
-							className="flex items-center rounded-lg px-2.5 py-1.5 text-left text-foreground transition-colors hover:bg-accent"
-						>
-							{s.rename}
-						</button>
-						<button
-							type="button"
-							data-testid="folder-ctx-new-subfolder"
-							onClick={() => {
-								const id = ctxFolderId;
-								setCtxFolderId(null);
-								if (searching) setSearchFolds((previous) => ({ query, ids: new Set([...(previous.query === query ? previous.ids : [])].filter((f) => f !== id)) }));
-								else setFolderOpen(id, true);
-								setCreatingFolder({ parentId: id });
-							}}
-							className="flex items-center rounded-lg px-2.5 py-1.5 text-left text-foreground transition-colors hover:bg-accent"
-						>
-							{s.newSubfolder}
-						</button>
-						<button
-							type="button"
-							data-testid="folder-ctx-delete"
-							onClick={() => deleteFolder(ctxFolderId)}
-							className="flex items-center rounded-lg px-2.5 py-1.5 text-left text-muted-foreground/80 transition-colors hover:bg-accent hover:text-foreground"
-						>
-							{s.delete}
-						</button>
-					</MenuShell>
-				)}
+				{/* The folder menu: Rename, New subfolder, Move to folder, then
+				    Delete (the folder, its subfolders and every session inside,
+				    after the delete dialog). */}
+				{ctxFolderId !== null && (() => {
+					const folderId = ctxFolderId;
+					const folder = organization?.folders.find((f) => f.id === folderId);
+					return (
+						<ContextMenu testid="folder-context-menu" point={ctxPoint} anchorRef={folderAnchorRef} onClose={() => setCtxFolderId(null)}>
+							<ContextMenuItem testid="folder-ctx-rename" label={s.rename} shortcut="R" onSelect={() => setRenamingFolderId(folderId)} />
+							<ContextMenuItem
+								testid="folder-ctx-new-subfolder"
+								label={s.newSubfolder}
+								shortcut="N"
+								onSelect={() => {
+									if (searching) setSearchFolds((previous) => ({ query, ids: new Set([...(previous.query === query ? previous.ids : [])].filter((f) => f !== folderId)) }));
+									else setFolderOpen(folderId, true);
+									setCreatingFolder({ parentId: folderId });
+								}}
+							/>
+							{organization && folder && (
+								<MoveToFolderSubmenu
+									organization={organization}
+									current={folder.parentId !== null && organization.folders.some((f) => f.id === folder.parentId) ? folder.parentId : null}
+									excludeSubtree={folderId}
+									testid="folder-ctx-move"
+									onMove={(parentId) => moveToFolder("folder", [folderId], parentId)}
+								/>
+							)}
+							<ContextMenuSeparator />
+							<ContextMenuItem testid="folder-ctx-delete" label={s.delete} shortcut={deleteKeyLabel()} destructive onSelect={() => deleteFolder(folderId)} />
+						</ContextMenu>
+					);
+				})()}
 
 				{/* The two-option delete dialog (wave 6) — portaled to body
 				    by the component itself, lives here for state locality. */}

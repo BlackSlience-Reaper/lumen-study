@@ -14,7 +14,6 @@ import { ProjectMenuBody } from "../components/project-switcher.tsx";
 import {
 	NewProjectBody, ProjectSettingsBody, newProjectRequest, projectDeleteBlock, projectDeleteConfirmation, projectSettingsRequest,
 } from "../components/project-dialogs.tsx";
-import { MoveToProjectItems } from "../components/move-to-project-menu.tsx";
 import { AdoptSessionProject, ProjectProvider, useProject, type ProjectSummary } from "../components/project-context.tsx";
 import { ServerEventsProvider, type NotifySource } from "../components/server-events.tsx";
 
@@ -39,27 +38,7 @@ describe("project menu", () => {
 	});
 });
 
-describe("Move to project menu item", () => {
-	const render = (over: Partial<React.ComponentProps<typeof MoveToProjectItems>> = {}) => renderToStaticMarkup(
-		<MoveToProjectItems projects={[DEFAULT, PHYSICS]} sessionProjectId="default" expanded={false} onToggle={noop} onMove={noop} {...over} />);
-	it("is a collapsed item until opened", () => {
-		const html = render();
-		assert.match(html, /data-testid="ctx-move"/);
-		assert.match(html, /aria-expanded="false"/);
-		assert.doesNotMatch(html, /ctx-move-list/);
-	});
-	it("lists the other projects only, never the session's own", () => {
-		const html = render({ expanded: true });
-		assert.match(html, /data-testid="ctx-move-p-physics"/);
-		assert.doesNotMatch(html, /data-testid="ctx-move-default"/);
-		const fromPhysics = render({ expanded: true, sessionProjectId: "p-physics" });
-		assert.match(fromPhysics, /data-testid="ctx-move-default"/);
-		assert.doesNotMatch(fromPhysics, /data-testid="ctx-move-p-physics"/);
-	});
-	it("renders nothing with a single project", () => {
-		assert.equal(render({ projects: [DEFAULT] }), "");
-	});
-});
+// The context menu's Move to project submenu: tests/context-menu.test.tsx.
 
 describe("New project dialog", () => {
 	const render = (over: Partial<React.ComponentProps<typeof NewProjectBody>> = {}) => renderToStaticMarkup(

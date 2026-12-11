@@ -92,6 +92,9 @@ export interface ChatRecord {
 	/** When the session was archived; absent means not archived. Archiving only
 	 * moves the session to the sidebar's Archived tab. */
 	archivedAt?: string;
+	/** When the session was pinned; absent means not pinned. Pinned sessions
+	 * sit in the sidebar's Pinned group, above the folders. */
+	pinnedAt?: string;
 	/** Durable clarification threads. Each explanation and associated check
 	 * shares one thread. Every main request appends new raw exchanges across
 	 * all threads; already-recorded teacher history is never rewritten. */
@@ -615,6 +618,8 @@ export interface ChatSummary {
 	projectId: string;
 	/** Copied from the record; absent means not archived. */
 	archivedAt?: string;
+	/** Copied from the record; absent means not pinned. */
+	pinnedAt?: string;
 	/** Copied from the record; "verify" runs stay out of the sidebar. */
 	flow?: ChatFlow;
 	messageCount: number;
