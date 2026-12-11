@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createRoot } from "react-dom/client";
 import { parseHTML } from "linkedom";
-import { StatsBar } from "../components/stats-bar.tsx";
+import { StatsBar as StatsBarBase } from "../components/stats-bar.tsx";
+import { withTelemetry } from "./telemetry-on.tsx";
+const StatsBar = withTelemetry(StatsBarBase);
 import { InteractionLayersProvider } from "../components/interaction-layers.tsx";
 import type { ModelCatalogResponse, SessionPricing, TurnUsage } from "../src/core/index.ts";
 

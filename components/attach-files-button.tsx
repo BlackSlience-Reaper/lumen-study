@@ -7,6 +7,7 @@ import { directoryReferencePath, quoteFilePath } from "@/src/core";
 import { Hint } from "@/components/ui/hint";
 import { INSERT_FILE_PATHS_EVENT } from "@/components/path-input";
 import { BROWSER_NOTICE } from "@/components/file-path-drop-zone";
+import { useHomeStrings } from "@/components/i18n/home";
 import { InteractionLayerOwner, useInteractionLayer, useInteractionLayers, useOptionalInteractionLayers } from "./interaction-layers";
 import { INTERACTION_LAYER_Z_BASE } from "./host-dialog";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
@@ -107,6 +108,8 @@ export function AttachFilesButton({ editorRef, variant = "paperclip" }: {
 	variant?: "paperclip" | "plus";
 }) {
 	const controller = useOptionalInteractionLayers();
+	const t = useHomeStrings();
+	const browserNotice = t.browserNotice ?? BROWSER_NOTICE;
 	const pickerRef = useRef<HTMLInputElement>(null);
 	const desktop = useDesktopPaths();
 	const buttonRef = useRef<HTMLButtonElement>(null);
@@ -156,14 +159,14 @@ export function AttachFilesButton({ editorRef, variant = "paperclip" }: {
 		const choose = window.lh?.chooseAttachmentFolder;
 		setOpen(false);
 		setNotice("");
-		if (!choose) { setNotice(BROWSER_NOTICE); return; }
+		if (!choose) { setNotice(browserNotice); return; }
 		choosingFolder.current = true;
 		try {
 			const chosen = await choose();
 			if (chosen === null) return; // Native cancellation leaves the draft intact.
 			const path = directoryReferencePath(chosen);
 			if (editor?.isConnected && editor === editorRef.current) editor.dispatchEvent(new CustomEvent(INSERT_FILE_PATHS_EVENT, { detail: [path] }));
-		} catch { setNotice("Could not choose a folder. Try again."); }
+		} catch { setNotice(t.folderFailed); }
 		finally { choosingFolder.current = false; }
 	};
 	return (
@@ -182,11 +185,11 @@ export function AttachFilesButton({ editorRef, variant = "paperclip" }: {
 					e.currentTarget.value = ""; // allow re-picking the same file
 				}}
 			/>
-			<Hint label={desktop ? "Attach files or a folder" : BROWSER_NOTICE}>
+			<Hint label={desktop ? t.attachHint : browserNotice}>
 				<button
 					ref={buttonRef}
 					type="button"
-					aria-label="Attach files"
+					aria-label={t.attachFiles}
 					aria-disabled={!desktop}
 					aria-haspopup="menu"
 					aria-expanded={open}
@@ -198,7 +201,7 @@ export function AttachFilesButton({ editorRef, variant = "paperclip" }: {
 				</button>
 			</Hint>
 			{(open || notice) && <AttachmentPopup anchorRef={buttonRef} rootRef={popupRef} open={open} close={() => setOpen(false)}><div ref={popupRef} role={open ? "menu" : "status"}
-				aria-label={open ? "Attach files or a folder" : undefined}
+				aria-label={open ? t.attachHint : undefined}
 				data-testid="attachment-popup"
 				style={{ position: "fixed", zIndex: 60, ...(placement ?? { left: 0, top: 0, visibility: "hidden" }), overflowY: "auto" }}
 				className={open ? "w-max min-w-56 rounded-xl border bg-card p-1.5 shadow-lg" : "w-64 rounded-lg border bg-card p-2 text-xs text-muted-foreground shadow-lg"}
@@ -210,9 +213,9 @@ export function AttachFilesButton({ editorRef, variant = "paperclip" }: {
 				}}>
 				{open ? <>
 					<button type="button" role="menuitem" className={MENU_ITEM}
-						onClick={() => { setOpen(false); pickerRef.current?.click(); }}><PaperclipIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />Upload or add files</button>
+						onClick={() => { setOpen(false); pickerRef.current?.click(); }}><PaperclipIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />{t.uploadFiles}</button>
 					<button type="button" role="menuitem" className={MENU_ITEM}
-						onClick={() => { void chooseFolder(); }}><FolderPlusIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />Add folder</button>
+						onClick={() => { void chooseFolder(); }}><FolderPlusIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />{t.addFolder}</button>
 				</> : notice}
 			</div></AttachmentPopup>}
 		</div>

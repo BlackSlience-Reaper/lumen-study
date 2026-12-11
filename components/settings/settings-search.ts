@@ -70,6 +70,7 @@ function buildIndex(s: SettingsStrings): SettingEntry[] {
 		{ title: s.compactList, section: "appearance", keywords: "sidebar density 侧边栏 紧凑" },
 		{ title: s.sessionWidth, section: "appearance", keywords: "transcript width chat column 宽度 对话" },
 		{ title: s.fitQuestions, section: "appearance", keywords: "adapt question layout quiz figures 题目 布局" },
+		{ title: s.showTelemetry, section: "appearance", keywords: "telemetry usage cost tokens context debug 用量 费用 上下文 调试" },
 		{ title: s.colors, section: "appearance", advanced, keywords: "colors palette override accent background 颜色 配色" },
 		{ title: s.ligatures, section: "appearance", advanced, keywords: "font code ligatures 连字 代码" },
 		{ title: s.headingWeight, section: "appearance", advanced, keywords: "heading weight bold font 标题 粗细 字重" },

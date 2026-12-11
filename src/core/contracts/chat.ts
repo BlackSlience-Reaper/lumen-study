@@ -29,6 +29,10 @@ export type ChatKind = "teach" | "practice" | "intake" | "ask" | "auto";
 /** A special run of a kind (ChatRecord.flow). Only intake has one. */
 export type ChatFlow = "verify";
 
+/** How fast a session moves (core/pacing.ts, finals-week plan #13): deep
+ *  understanding (the default) or exam cram. */
+export type ChatPacing = "deep" | "cram";
+
 /** Where a session's title came from.
  * - `"prompt"`: the learner's first message, set at creation. The title model
  *   may still replace it.
@@ -54,6 +58,9 @@ export interface ChatRecord {
 	imageSnapshots?: Record<string, ImageSnapshot>;
 	/** The session's kind; an absent field reads as teach. */
 	kind?: ChatKind;
+	/** Exam-cram pacing (core/pacing.ts); absent means deep. Only "cram" is
+	 *  ever written. */
+	pacing?: ChatPacing;
 	/** The session's plan tree, written by the native plan tools. */
 	tree?: PlanTree;
 	/** Append-only usage log, separate from message history: one entry per billed
@@ -165,6 +172,10 @@ export interface ExtractionRunUsage {
 	stages: {
 		extractor: ExtractionStageUsage;
 		auditor: ExtractionStageUsage;
+		/** Scanned PDF pages read by the vision model before an import
+		 *  (finals-week plan #7); its own ledger entry, counted with
+		 *  extraction. */
+		ocr?: ExtractionStageUsage;
 	};
 }
 

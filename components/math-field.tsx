@@ -6,6 +6,7 @@ import type { MathfieldElement } from "mathlive";
 import { IS_MAC, mathPlainText, readContentSpans } from "@/src/core";
 import { PathText } from "@/components/file-path-chip";
 import { cn } from "@/lib/utils";
+import { useQuestionDockStrings } from "@/components/i18n/question-dock";
 
 /**
  * FORMULA INPUT (owner, 2026-12-06): the card's math boxes — the thinking
@@ -204,6 +205,7 @@ export function FormulaInsertRow({ onInsert, onCancel, claimEscape, className }:
 	claimEscape?: (event: ReactKeyboardEvent<HTMLSpanElement>) => void;
 	className?: string;
 }) {
+	const t = useQuestionDockStrings().formulaRow;
 	const [latex, setLatex] = useState("");
 	const latexRef = useRef(latex);
 	const insert = () => {
@@ -215,8 +217,8 @@ export function FormulaInsertRow({ onInsert, onCancel, claimEscape, className }:
 		<div data-testid="formula-insert-row" className={cn("flex items-center gap-2 rounded-md border border-border bg-background px-2 py-1", className)}>
 			<MathField
 				autoFocus
-				ariaLabel="Formula"
-				placeholder="Formula — / fraction, sqrt root, ^ power"
+				ariaLabel={t.ariaLabel}
+				placeholder={t.placeholder}
 				value={latex}
 				onChange={(next) => { latexRef.current = next; setLatex(next); }}
 				onKeyDownCapture={(event) => {
@@ -236,7 +238,7 @@ export function FormulaInsertRow({ onInsert, onCancel, claimEscape, className }:
 				}}
 				className="lh-math-field-wide block min-w-0 flex-1 text-sm"
 			/>
-			<span aria-hidden className="shrink-0 text-xs text-muted-foreground">↵ insert · esc cancel</span>
+			<span aria-hidden className="shrink-0 text-xs text-muted-foreground">{t.hint}</span>
 		</div>
 	);
 }

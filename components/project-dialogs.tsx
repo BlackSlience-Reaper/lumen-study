@@ -4,8 +4,10 @@ import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "
 import { HostDialog } from "@/components/host-dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { DEFAULT_PROJECT_ID } from "@/src/core";
+import { DEFAULT_PROJECT_ID, PROJECT_GOAL_MAX, type AppLanguage } from "@/src/core";
 import { useProject, type ProjectSummary } from "@/components/project-context";
+import { useAppLocale } from "@/components/app-locale";
+import { projectStrings } from "@/components/i18n/projects";
 
 /*
  * The two project dialogs behind the sidebar switcher: New project and
@@ -27,49 +29,56 @@ export interface ProjectDeletionPreview {
 	memoryTopics: number;
 }
 
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
 /** Why Delete project is unavailable, or null when it is allowed. The
  *  preview is null until it has been read: nothing is known, so no delete. */
-export function projectDeleteBlock(projectId: string, preview: ProjectDeletionPreview | null): string | null {
-	if (projectId === DEFAULT_PROJECT_ID) return "The default project can’t be deleted.";
-	if (!preview) return "Checking what this project contains…";
+export function projectDeleteBlock(projectId: string, preview: ProjectDeletionPreview | null, locale: AppLanguage = "en"): string | null {
+	const t = projectStrings(locale);
+	if (projectId === DEFAULT_PROJECT_ID) return t.defaultCantDelete;
+	if (!preview) return t.checkingContents;
 	if (preview.sessionCount > 0) {
-		return `This project still has ${count(preview.sessionCount, "session", "sessions")}. Move them to another project or delete them first.`;
+		return t.stillHasSessions(preview.sessionCount);
 	}
 	return null;
 }
 
 /** The confirmation's body: the imported notes and memory topics that go with the project. */
-export function projectDeleteConfirmation(name: string, preview: Pick<ProjectDeletionPreview, "importedNotes" | "memoryTopics">): string {
-	const goes = [
-		preview.importedNotes > 0 ? count(preview.importedNotes, "imported notes file", "imported notes files") : null,
-		preview.memoryTopics > 0 ? count(preview.memoryTopics, "memory topic", "memory topics") : null,
-	].filter((part): part is string => part !== null);
-	const what = goes.length === 0
-		? "It has no imported notes or memory topics."
-		: `Its ${goes.join(" and ")} (and the knowledge graph built from them) will be deleted with it.`;
-	return `Delete “${name}”? ${what} This cannot be undone.`;
+export function projectDeleteConfirmation(name: string, preview: Pick<ProjectDeletionPreview, "importedNotes" | "memoryTopics">, locale: AppLanguage = "en"): string {
+	return projectStrings(locale).deleteConfirmation(name, preview.importedNotes, preview.memoryTopics);
+}
+
+/** The exam date ("YYYY-MM-DD", "" for none) and goal as the forms hold
+ *  them (finals-week plan #9). */
+export interface ExamFields {
+	examDate: string;
+	goal: string;
 }
 
 /** The POST /api/projects body for the New project form, or why it can't be sent. */
-export function newProjectRequest(name: string, instructions: string): { ok: true; body: { name: string; instructions: string } } | { ok: false; error: string } {
-	if (name.trim() === "") return { ok: false, error: "Give the project a name." };
-	return { ok: true, body: { name: name.trim(), instructions } };
+export function newProjectRequest(name: string, instructions: string, locale: AppLanguage = "en", exam?: ExamFields): { ok: true; body: { name: string; instructions: string; examDate?: string; goal?: string } } | { ok: false; error: string } {
+	if (name.trim() === "") return { ok: false, error: projectStrings(locale).nameMissing };
+	return { ok: true, body: {
+		name: name.trim(),
+		instructions,
+		...(exam?.examDate ? { examDate: exam.examDate } : {}),
+		...(exam?.goal.trim() ? { goal: exam.goal.trim() } : {}),
+	} };
 }
 
-/** The PATCH body for the settings form: only what changed; null when nothing did. */
-export function projectSettingsRequest(project: Pick<ProjectSummary, "name" | "instructions">, name: string, instructions: string): { ok: true; body: { name?: string; instructions?: string } | null } | { ok: false; error: string } {
-	if (name.trim() === "") return { ok: false, error: "The name can’t be empty." };
-	const body: { name?: string; instructions?: string } = {};
+/** The PATCH body for the settings form: only what changed; null when nothing
+ *  did. A cleared exam date goes as null, a cleared goal as "". */
+export function projectSettingsRequest(project: Pick<ProjectSummary, "name" | "instructions" | "examDate" | "goal">, name: string, instructions: string, locale: AppLanguage = "en", exam?: ExamFields): { ok: true; body: { name?: string; instructions?: string; examDate?: string | null; goal?: string } | null } | { ok: false; error: string } {
+	if (name.trim() === "") return { ok: false, error: projectStrings(locale).nameEmpty };
+	const body: { name?: string; instructions?: string; examDate?: string | null; goal?: string } = {};
 	if (name.trim() !== project.name) body.name = name.trim();
 	if (instructions !== project.instructions) body.instructions = instructions;
+	if (exam && exam.examDate !== (project.examDate ?? "")) body.examDate = exam.examDate || null;
+	if (exam && exam.goal.trim() !== (project.goal ?? "")) body.goal = exam.goal.trim();
 	return { ok: true, body: Object.keys(body).length === 0 ? null : body };
 }
 
-async function failureOf(res: Response, fallback: string): Promise<string> {
+async function failureOf(res: Response, fallback: (status: number) => string): Promise<string> {
 	const body = (await res.json().catch(() => ({}))) as { error?: unknown };
-	return typeof body.error === "string" ? body.error : `${fallback} (${res.status})`;
+	return typeof body.error === "string" ? body.error : fallback(res.status);
 }
 
 // ── shared frame ────────────────────────────────────────────────────────────
@@ -94,11 +103,39 @@ const QUIET_BUTTON = "rounded-sm px-3 py-1.5 text-xs text-muted-foreground trans
 const PRIMARY_BUTTON = "rounded-sm border border-border bg-accent px-3 py-1.5 text-xs text-foreground transition-colors hover:bg-accent/70 disabled:opacity-40";
 const DANGER_BUTTON = "rounded-sm border border-destructive/50 bg-destructive/10 px-3 py-1.5 text-xs text-destructive transition-colors hover:bg-destructive/20 disabled:opacity-40";
 
+/** The exam date and goal fields (finals-week plan #9), shared by both forms. */
+export interface ExamInputs extends ExamFields {
+	onExamDate: (next: string) => void;
+	onGoal: (next: string) => void;
+}
+
+function ExamFieldset({ exam, busy, testIdPrefix }: { exam: ExamInputs; busy: boolean; testIdPrefix: string }) {
+	const t = projectStrings(useAppLocale());
+	return (
+		<div className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+			<label className="block">
+				<span className={LABEL_CLASS}>{t.examDateOptional}</span>
+				<span className="flex items-center gap-1">
+					<Input type="date" data-testid={`${testIdPrefix}-exam-date`} value={exam.examDate} onChange={(e) => exam.onExamDate(e.target.value)} disabled={busy} className="h-8 w-40 text-sm" />
+					{exam.examDate && <button type="button" data-testid={`${testIdPrefix}-exam-date-clear`} onClick={() => exam.onExamDate("")} disabled={busy} className={QUIET_BUTTON}>{t.clearExamDate}</button>}
+				</span>
+			</label>
+			<label className="block min-w-0">
+				<span className={LABEL_CLASS}>{t.goalOptional}</span>
+				<Input data-testid={`${testIdPrefix}-goal`} value={exam.goal} onChange={(e) => exam.onGoal(e.target.value)} disabled={busy} maxLength={PROJECT_GOAL_MAX} placeholder={t.goalPlaceholder} className="h-8 text-sm" />
+			</label>
+			<span className="col-span-2 block text-xs text-muted-foreground">{t.examDateHint}</span>
+		</div>
+	);
+}
+
 // ── New project ─────────────────────────────────────────────────────────────
 
-export function NewProjectBody({ name, instructions, busy, failure, onName, onInstructions, onCancel, onCreate, nameRef, renderFrame }: {
+export function NewProjectBody({ name, instructions, exam, busy, failure, onName, onInstructions, onCancel, onCreate, nameRef, renderFrame }: {
 	name: string;
 	instructions: string;
+	/** The exam date and goal fields; absent, the form has none. */
+	exam?: ExamInputs;
 	busy: boolean;
 	failure: string | null;
 	onName: (next: string) => void;
@@ -108,28 +145,31 @@ export function NewProjectBody({ name, instructions, busy, failure, onName, onIn
 	nameRef?: React.RefObject<HTMLInputElement | null>;
 	renderFrame?: (frame: ReactElement<{ children: ReactNode }>) => ReactNode;
 }) {
-	const request = newProjectRequest(name, instructions);
+	const locale = useAppLocale();
+	const t = projectStrings(locale);
+	const request = newProjectRequest(name, instructions, locale, exam);
 	const frame = (
-		<form role="dialog" aria-modal="true" aria-label="New project" data-testid="new-project-dialog" className={DIALOG_CLASS}
+		<form role="dialog" aria-modal="true" aria-label={t.newProject} data-testid="new-project-dialog" className={DIALOG_CLASS}
 			onClick={(e) => e.stopPropagation()}
 			onSubmit={(e) => { e.preventDefault(); if (request.ok && !busy) onCreate(); }}>
-			<h2 className="text-sm font-semibold text-foreground">New project</h2>
-			<p className="mt-1 text-xs text-muted-foreground">A project keeps its own sessions, knowledge graph and memory topics. Your Profile is shared by all projects.</p>
+			<h2 className="text-sm font-semibold text-foreground">{t.newProject}</h2>
+			<p className="mt-1 text-xs text-muted-foreground">{t.newProjectIntro}</p>
 			<label className="mt-4 block">
-				<span className={LABEL_CLASS}>Name</span>
+				<span className={LABEL_CLASS}>{t.name}</span>
 				<Input ref={nameRef} data-testid="new-project-name" value={name} onChange={(e) => onName(e.target.value)} disabled={busy} className="h-8 text-sm" />
 			</label>
 			<label className="mt-3 block">
-				<span className={LABEL_CLASS}>Instructions (optional)</span>
+				<span className={LABEL_CLASS}>{t.instructionsOptional}</span>
 				<Textarea data-testid="new-project-instructions" value={instructions} onChange={(e) => onInstructions(e.target.value)} disabled={busy} rows={4}
-					placeholder="For example: Analog electronics, textbook by Tong Shibai, 5th edition, graduate-exam level."
+					placeholder={t.instructionsPlaceholder}
 					className="min-h-24 text-sm" />
-				<span className="mt-1 block text-xs text-muted-foreground">The teacher sees this in every session started in this project.</span>
+				<span className="mt-1 block text-xs text-muted-foreground">{t.instructionsHint}</span>
 			</label>
+			{exam && <ExamFieldset exam={exam} busy={busy} testIdPrefix="new-project" />}
 			{failure && <div role="alert" data-testid="new-project-failure" className="mt-3 rounded-sm border border-border/60 px-3 py-2 text-xs text-foreground">{failure}</div>}
 			<div className="mt-4 flex justify-end gap-2">
-				<button type="button" data-testid="new-project-cancel" onClick={onCancel} disabled={busy} className={QUIET_BUTTON}>Cancel</button>
-				<button type="submit" data-testid="new-project-create" disabled={busy || !request.ok} className={PRIMARY_BUTTON}>{busy ? "Creating…" : "Create project"}</button>
+				<button type="button" data-testid="new-project-cancel" onClick={onCancel} disabled={busy} className={QUIET_BUTTON}>{t.cancel}</button>
+				<button type="submit" data-testid="new-project-create" disabled={busy || !request.ok} className={PRIMARY_BUTTON}>{busy ? t.creating : t.createProject}</button>
 			</div>
 		</form>
 	);
@@ -148,30 +188,33 @@ export function NewProjectDialog({ open, onClose, onCreated }: {
 
 function NewProjectForm({ onClose, onCreated }: { onClose: () => void; onCreated?: (id: string) => void }) {
 	const { refresh } = useProject();
+	const t = projectStrings(useAppLocale());
 	const [name, setName] = useState("");
 	const [instructions, setInstructions] = useState("");
+	const [examDate, setExamDate] = useState("");
+	const [goal, setGoal] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [failure, setFailure] = useState<string | null>(null);
 	const nameRef = useRef<HTMLInputElement>(null);
 	const create = async () => {
-		const request = newProjectRequest(name, instructions);
+		const request = newProjectRequest(name, instructions, "en", { examDate, goal });
 		if (!request.ok || busy) return;
 		setBusy(true);
 		setFailure(null);
 		try {
 			const res = await fetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request.body) });
-			if (!res.ok) { setFailure(await failureOf(res, "Could not create the project")); setBusy(false); return; }
+			if (!res.ok) { setFailure(await failureOf(res, t.createFailed)); setBusy(false); return; }
 			const created = (await res.json().catch(() => ({}))) as { project?: { id?: unknown } };
 			await refresh();
 			if (typeof created.project?.id === "string") onCreated?.(created.project.id);
 			onClose();
 		} catch {
-			setFailure("Could not create the project — network error.");
+			setFailure(t.createNetwork);
 			setBusy(false);
 		}
 	};
 	return (
-		<NewProjectBody name={name} instructions={instructions} busy={busy} failure={failure}
+		<NewProjectBody name={name} instructions={instructions} exam={{ examDate, goal, onExamDate: setExamDate, onGoal: setGoal }} busy={busy} failure={failure}
 			onName={setName} onInstructions={setInstructions} onCancel={onClose} onCreate={() => void create()} nameRef={nameRef}
 			renderFrame={(frame) => framed(frame, onClose, busy, nameRef)} />
 	);
@@ -181,11 +224,13 @@ function NewProjectForm({ onClose, onCreated }: { onClose: () => void; onCreated
 
 export type SettingsStep = "edit" | "confirm-delete";
 
-export function ProjectSettingsBody({ project, step, name, instructions, preview, busy, failure, onName, onInstructions, onCancel, onSave, onAskDelete, onBack, onDelete, nameRef, renderFrame }: {
+export function ProjectSettingsBody({ project, step, name, instructions, exam, preview, busy, failure, onName, onInstructions, onCancel, onSave, onAskDelete, onBack, onDelete, nameRef, renderFrame }: {
 	project: ProjectSummary;
 	step: SettingsStep;
 	name: string;
 	instructions: string;
+	/** The exam date and goal fields; absent, the form has none. */
+	exam?: ExamInputs;
 	/** Null until read. */
 	preview: ProjectDeletionPreview | null;
 	busy: boolean;
@@ -200,42 +245,45 @@ export function ProjectSettingsBody({ project, step, name, instructions, preview
 	nameRef?: React.RefObject<HTMLInputElement | null>;
 	renderFrame?: (frame: ReactElement<{ children: ReactNode }>) => ReactNode;
 }) {
-	const change = projectSettingsRequest(project, name, instructions);
-	const block = projectDeleteBlock(project.id, preview);
+	const locale = useAppLocale();
+	const t = projectStrings(locale);
+	const change = projectSettingsRequest(project, name, instructions, locale, exam);
+	const block = projectDeleteBlock(project.id, preview, locale);
 	const frame = step === "confirm-delete" && preview ? (
-		<div role="dialog" aria-modal="true" aria-label="Delete project" data-testid="delete-project-dialog" className={DIALOG_CLASS} onClick={(e) => e.stopPropagation()}>
-			<h2 className="text-sm font-semibold text-destructive">Delete project?</h2>
-			<p data-testid="delete-project-copy" className="mt-2 text-sm text-muted-foreground">{projectDeleteConfirmation(project.name, preview)}</p>
+		<div role="dialog" aria-modal="true" aria-label={t.deleteProject} data-testid="delete-project-dialog" className={DIALOG_CLASS} onClick={(e) => e.stopPropagation()}>
+			<h2 className="text-sm font-semibold text-destructive">{t.deleteProjectHeading}</h2>
+			<p data-testid="delete-project-copy" className="mt-2 text-sm text-muted-foreground">{projectDeleteConfirmation(project.name, preview, locale)}</p>
 			{failure && <div role="alert" data-testid="delete-project-failure" className="mt-3 rounded-sm border border-border/60 px-3 py-2 text-xs text-foreground">{failure}</div>}
 			<div className="mt-4 flex justify-end gap-2">
-				<button type="button" data-testid="delete-project-back" onClick={onBack} disabled={busy} className={QUIET_BUTTON}>Cancel</button>
-				<button type="button" data-testid="delete-project-confirm" onClick={onDelete} disabled={busy} className={DANGER_BUTTON}>{busy ? "Deleting…" : "Delete project"}</button>
+				<button type="button" data-testid="delete-project-back" onClick={onBack} disabled={busy} className={QUIET_BUTTON}>{t.cancel}</button>
+				<button type="button" data-testid="delete-project-confirm" onClick={onDelete} disabled={busy} className={DANGER_BUTTON}>{busy ? t.deleting : t.deleteProject}</button>
 			</div>
 		</div>
 	) : (
-		<form role="dialog" aria-modal="true" aria-label="Project settings" data-testid="project-settings-dialog" className={DIALOG_CLASS}
+		<form role="dialog" aria-modal="true" aria-label={t.projectSettings} data-testid="project-settings-dialog" className={DIALOG_CLASS}
 			onClick={(e) => e.stopPropagation()}
 			onSubmit={(e) => { e.preventDefault(); if (change.ok && change.body && !busy) onSave(); }}>
-			<h2 className="text-sm font-semibold text-foreground">Project settings</h2>
+			<h2 className="text-sm font-semibold text-foreground">{t.projectSettings}</h2>
 			<label className="mt-4 block">
-				<span className={LABEL_CLASS}>Name</span>
+				<span className={LABEL_CLASS}>{t.name}</span>
 				<Input ref={nameRef} data-testid="project-settings-name" value={name} onChange={(e) => onName(e.target.value)} disabled={busy} className="h-8 text-sm" />
 			</label>
 			<label className="mt-3 block">
-				<span className={LABEL_CLASS}>Instructions</span>
+				<span className={LABEL_CLASS}>{t.instructions}</span>
 				<Textarea data-testid="project-settings-instructions" value={instructions} onChange={(e) => onInstructions(e.target.value)} disabled={busy} rows={4} className="min-h-24 text-sm" />
-				<span data-testid="project-settings-instructions-hint" className="mt-1 block text-xs text-muted-foreground">Changes apply to sessions started afterwards; existing sessions keep the instructions they began with.</span>
+				<span data-testid="project-settings-instructions-hint" className="mt-1 block text-xs text-muted-foreground">{t.instructionsChangeHint}</span>
 			</label>
+			{exam && <ExamFieldset exam={exam} busy={busy} testIdPrefix="project-settings" />}
 			{!change.ok && <div role="alert" data-testid="project-settings-invalid" className="mt-3 text-xs text-error">{change.error}</div>}
 			{failure && <div role="alert" data-testid="project-settings-failure" className="mt-3 rounded-sm border border-border/60 px-3 py-2 text-xs text-foreground">{failure}</div>}
 			<div className="mt-4 flex items-start justify-between gap-3 border-t border-border/60 pt-4">
 				<div className="min-w-0">
-					<button type="button" data-testid="project-settings-delete" onClick={onAskDelete} disabled={busy || block !== null} className={DANGER_BUTTON}>Delete project</button>
+					<button type="button" data-testid="project-settings-delete" onClick={onAskDelete} disabled={busy || block !== null} className={DANGER_BUTTON}>{t.deleteProject}</button>
 					{block && <p data-testid="project-settings-delete-reason" className="mt-1.5 text-xs text-muted-foreground">{block}</p>}
 				</div>
 				<div className="flex shrink-0 gap-2">
-					<button type="button" data-testid="project-settings-cancel" onClick={onCancel} disabled={busy} className={QUIET_BUTTON}>Cancel</button>
-					<button type="submit" data-testid="project-settings-save" disabled={busy || !change.ok || change.body === null} className={PRIMARY_BUTTON}>{busy ? "Saving…" : "Save"}</button>
+					<button type="button" data-testid="project-settings-cancel" onClick={onCancel} disabled={busy} className={QUIET_BUTTON}>{t.cancel}</button>
+					<button type="submit" data-testid="project-settings-save" disabled={busy || !change.ok || change.body === null} className={PRIMARY_BUTTON}>{busy ? t.saving : t.save}</button>
 				</div>
 			</div>
 		</form>
@@ -257,9 +305,12 @@ export function ProjectSettingsDialog({ open, projectId, onClose }: {
 
 function ProjectSettingsForm({ project, onClose }: { project: ProjectSummary; onClose: () => void }) {
 	const { refresh } = useProject();
+	const t = projectStrings(useAppLocale());
 	const projectId = project.id;
 	const [name, setName] = useState(project.name);
 	const [instructions, setInstructions] = useState(project.instructions);
+	const [examDate, setExamDate] = useState(project.examDate ?? "");
+	const [goal, setGoal] = useState(project.goal ?? "");
 	const [step, setStep] = useState<SettingsStep>("edit");
 	const [preview, setPreview] = useState<ProjectDeletionPreview | null>(null);
 	const [busy, setBusy] = useState(false);
@@ -280,17 +331,17 @@ function ProjectSettingsForm({ project, onClose }: { project: ProjectSummary; on
 	}, [projectId]);
 
 	const save = async () => {
-		const change = projectSettingsRequest(project, name, instructions);
+		const change = projectSettingsRequest(project, name, instructions, "en", { examDate, goal });
 		if (!change.ok || !change.body || busy) return;
 		setBusy(true);
 		setFailure(null);
 		try {
 			const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change.body) });
-			if (!res.ok) { setFailure(await failureOf(res, "Could not save the project")); setBusy(false); return; }
+			if (!res.ok) { setFailure(await failureOf(res, t.saveFailed)); setBusy(false); return; }
 			await refresh();
 			onClose();
 		} catch {
-			setFailure("Could not save the project — network error.");
+			setFailure(t.saveNetwork);
 			setBusy(false);
 		}
 	};
@@ -300,16 +351,16 @@ function ProjectSettingsForm({ project, onClose }: { project: ProjectSummary; on
 		setFailure(null);
 		try {
 			const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}`, { method: "DELETE" });
-			if (!res.ok) { setFailure(await failureOf(res, "Could not delete the project")); setBusy(false); return; }
+			if (!res.ok) { setFailure(await failureOf(res, t.deleteFailed)); setBusy(false); return; }
 			await refresh();
 			onClose();
 		} catch {
-			setFailure("Could not delete the project — network error.");
+			setFailure(t.deleteNetwork);
 			setBusy(false);
 		}
 	};
 	return (
-		<ProjectSettingsBody project={project} step={step} name={name} instructions={instructions} preview={preview} busy={busy} failure={failure}
+		<ProjectSettingsBody project={project} step={step} name={name} instructions={instructions} exam={{ examDate, goal, onExamDate: setExamDate, onGoal: setGoal }} preview={preview} busy={busy} failure={failure}
 			onName={setName} onInstructions={setInstructions} onCancel={onClose} onSave={() => void save()}
 			onAskDelete={() => { setFailure(null); setStep("confirm-delete"); }} onBack={() => { setFailure(null); setStep("edit"); }} onDelete={() => void remove()}
 			nameRef={nameRef} renderFrame={(frame) => framed(frame, onClose, busy, nameRef)} />

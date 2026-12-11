@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { MessageCircleQuestionIcon } from "lucide-react";
-import { CITATION_MAX_TEXT_LENGTH, type TutorCitation } from "@/src/core";
+import { CITATION_MAX_TEXT_LENGTH, type AppLanguage, type TutorCitation } from "@/src/core";
 import { MenuShell } from "./menu-shell";
 import { useInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
 import { CitationCommentEditor, type CommentEditorCopy } from "./citation-comment-editor";
 import { highlightRange } from "./citation-source";
 import type { SelectionAction } from "./selection-toolbar";
+import { sideThreadStrings, useSideThreadStrings } from "./i18n/side-thread";
 
 /** Copy for the question ask box while the question can't take an aside. */
 export const ASK_BROKEN_QUESTION_FIRST = "Retry or discard the broken question first";
@@ -16,15 +17,6 @@ export const ASK_WAIT_FOR_TEACHER = "Wait for the teacher to finish";
 /** The selection Ask while its side chat is still answering. */
 export const ASK_WAIT_FOR_SIDE_ANSWER = "Wait for the side answer to finish";
 
-/** The Cite comment field's words, for a question to the teacher. */
-const ASK_COPY: CommentEditorCopy = {
-	label: "Ask the teacher about this selection",
-	description: "Enter to send the question to the teacher; Shift+Enter for a new line; Escape to discard it.",
-	placeholder: "Ask the teacher about this…",
-	save: "Send",
-	tooLong: "Questions can contain up to 8,000 characters.",
-	shorten: "Shorten question",
-};
 
 /** A selection waiting for its question: the cited text and where it sits. */
 export interface AskTarget {
@@ -37,18 +29,21 @@ export interface AskTarget {
  * popover on the selection; on Send the question goes to the side chat of
  * the passage's segment (owner, 2026-12-05), whatever owns the dock.
  */
-export function createAskTeacherAction({ chatId, open }: {
+export function createAskTeacherAction({ chatId, open, locale = "en" }: {
 	chatId: string;
 	open: (target: AskTarget) => void;
+	/** The words' language (English unless given). */
+	locale?: AppLanguage;
 }): SelectionAction {
+	const t = sideThreadStrings(locale);
 	return {
 		id: "ask-teacher",
-		label: "Ask",
-		ariaLabel: "Ask the teacher about this selection",
+		label: t.ask,
+		ariaLabel: t.askAboutSelection,
 		icon: MessageCircleQuestionIcon,
 		visible: () => true,
 		// The same length rule as Cite.
-		disabledLabel: (capture) => capture.selector.text.length > CITATION_MAX_TEXT_LENGTH ? "Shorten selection" : null,
+		disabledLabel: (capture) => capture.selector.text.length > CITATION_MAX_TEXT_LENGTH ? t.shortenSelection : null,
 		onSelect: (capture) => {
 			open({ citation: { version: 1, chatId, messageId: capture.messageId, ...capture.selector }, range: capture.range.cloneRange() });
 			return true;
@@ -71,6 +66,9 @@ export function AskTeacherPopover({ target, blocked, onSend, onClose }: {
 	onClose: () => void;
 }) {
 	const controller = useInteractionLayers();
+	const t = useSideThreadStrings();
+	// The Cite comment field's words, for a question to the teacher.
+	const copy: CommentEditorCopy = t.askCopy;
 	const rootRef = useRef<HTMLDivElement>(null);
 	const anchorRef = useRef<HTMLElement | null>(null);
 	const [sending, setSending] = useState(false);
@@ -105,13 +103,13 @@ export function AskTeacherPopover({ target, blocked, onSend, onClose }: {
 	return (
 		<MenuShell testid="ask-teacher-popover" anchorRef={anchorRef} getAnchorRect={getAnchorRect} preferredSide="down" align="right"
 			menuClass="w-80 rounded-xl border bg-popover p-2 text-sm shadow-xl" onClose={() => { onCloseRef.current(); return "closed"; }}>
-			<div ref={rootRef} role="dialog" aria-label="Ask the teacher about this selection" className="flex flex-col gap-2">
+			<div ref={rootRef} role="dialog" aria-label={t.askAboutSelection} className="flex flex-col gap-2">
 				<blockquote data-testid="ask-teacher-quote" className="line-clamp-3 border-l-2 border-border pl-2 text-xs italic text-muted-foreground">{target.citation.text}</blockquote>
 				<CitationCommentEditor
 					initial=""
-					copy={ASK_COPY}
+					copy={copy}
 					requireText
-					blocked={blocked}
+					blocked={blocked === ASK_WAIT_FOR_SIDE_ANSWER ? t.waitForSideAnswer : blocked}
 					onDraftChange={() => {}}
 					onSave={(question) => { void send(question); }}
 					onCancel={() => onCloseRef.current()}

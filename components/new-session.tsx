@@ -1,6 +1,11 @@
 "use client";
 
-import { DEFAULT_SESSION_MODE, SESSION_MODE_LABEL, SESSION_MODE_PLACEHOLDER, type SessionMode } from "@/components/session-modes";
+import { DEFAULT_SESSION_MODE, type SessionMode } from "@/components/session-modes";
+import { ModeMenu } from "@/components/mode-menu";
+import { PacingMenu } from "@/components/pacing-menu";
+import { modeStrings, useModeStrings } from "@/components/i18n/modes";
+import { useHomeStrings } from "@/components/i18n/home";
+import { useAppLocale } from "@/components/app-locale";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { SurfaceRegion, usePageSurfaceBoundary, useSurfaceChromeStyle } from "./plugin-surfaces";
@@ -20,7 +25,6 @@ import { useInteractionLayers } from "@/components/interaction-layers";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import { ChainTableOverlay } from "@/components/chain-table.tsx";
 import { ComposerActions, NodePickerControl } from "@/components/composer-actions";
-import { OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
 import { SessionStarter } from "@/components/start-session";
 import { useDraftImages } from "@/components/draft-images";
 import type { DraftImage } from "@/components/pasted-images";
@@ -28,7 +32,7 @@ import type { ImageContent } from "@earendil-works/pi-ai";
 import { useProject } from "@/components/project-context";
 import { ComposerLock, SetupLock, useIntakeLock, useQuickCheck } from "@/components/intake-lock";
 import { projectFetch } from "@/components/project-fetch";
-import type { ChatSettings, GraphSnapshot, IntakeLockState } from "@/src/core";
+import type { AppLanguage, ChatPacing, ChatSettings, GraphSnapshot, IntakeLockState } from "@/src/core";
 
 /** The draft's pick set (owner round 10): the SAME shape the home pick
  *  bar lifts — resolved nodes as the learner SAW them at pick time. */
@@ -50,72 +54,9 @@ export type DraftPick = { id: string; name: string; statement: string };
 const DOCK = "mx-auto w-full max-w-[46rem] px-4";
 
 /** The greeting over the empty draft (Claude-style start screen): the
- *  learner's name from the identity check when it is known. */
-export function draftGreeting(mode: SessionMode, name?: string): string {
-	if (mode === "intake") return name ? `Let's get to know you, ${name}.` : "Let's get to know you.";
-	const verb = mode === "practice" ? "practice" : mode === "ask" ? "figure out" : "learn";
-	return name ? `What shall we ${verb}, ${name}?` : `What shall we ${verb}?`;
-}
-
-/** The modes the draft's mode menu offers (intake keeps its own entry). */
-const MENU_MODES = ["auto", "teach", "practice", "ask"] as const satisfies readonly SessionMode[];
-const MENU_MODE_HINT: Record<(typeof MENU_MODES)[number], string> = {
-	auto: "The agent picks teaching, practice or a direct answer as it goes.",
-	teach: "The teacher opens by probing what you already know.",
-	practice: "Practice nodes from your graph, a topic, or your own problem.",
-	ask: "Ask a question directly, with images, text or PDFs.",
-};
-
-/** Where Claude shows its permission mode: the draft's Teach / Practice
- *  menu, a quiet text button that opens a two-row menu. */
-function ModeMenu({ mode, onChange }: { mode: SessionMode; onChange: (mode: SessionMode) => void }) {
-	const [open, setOpen] = useState(false);
-	const anchorRef = useRef<HTMLButtonElement>(null);
-	const interactions = useInteractionLayers();
-	useEffect(() => {
-		if (!open) return;
-		const onPointerDown = (e: PointerEvent) => {
-			if (!interactions.isElementEligible(document.querySelector<HTMLElement>('[data-testid="draft-mode-menu"]'))) return;
-			const target = e.target as Node;
-			if (target instanceof Element && target.closest("[data-lh-menu]")) return;
-			if (anchorRef.current?.contains(target)) return;
-			setOpen(false);
-		};
-		document.addEventListener("pointerdown", onPointerDown);
-		return () => document.removeEventListener("pointerdown", onPointerDown);
-	}, [open, interactions]);
-	return (
-		<>
-			<button
-				ref={anchorRef}
-				type="button"
-				data-testid="draft-mode"
-				aria-haspopup="menu"
-				aria-expanded={open}
-				onClick={() => setOpen((o) => !o)}
-				className="flex items-center gap-1 rounded-md px-2 py-1 font-ui text-sm text-foreground transition-colors hover:bg-accent"
-			>
-				{SESSION_MODE_LABEL[mode]}
-				<ChevronDownIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
-			</button>
-			{open && (
-				<MenuShell onClose={() => { setOpen(false); return "closed"; }} anchorRef={anchorRef} testid="draft-mode-menu" preferredSide="down" align="right"
-					menuClass="flex w-72 flex-col gap-0.5 select-none rounded-xl border bg-card p-1.5 text-sm shadow-xl">
-					{MENU_MODES.map((m) => (
-						<button key={m} type="button" role="menuitemradio" aria-checked={m === mode} data-testid={`draft-mode-${m}`}
-							onClick={() => { setOpen(false); if (m !== mode) onChange(m); }}
-							className="flex items-start gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-accent">
-							<span className="min-w-0 flex-1">
-								<span className="block text-foreground">{SESSION_MODE_LABEL[m]}</span>
-								<span className="mt-0.5 block text-xs text-muted-foreground">{MENU_MODE_HINT[m]}</span>
-							</span>
-							<CheckIcon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 text-foreground ${m === mode ? "opacity-100" : "opacity-0"}`} />
-						</button>
-					))}
-				</MenuShell>
-			)}
-		</>
-	);
+ *  learner's name from the learner profile when it is known. */
+export function draftGreeting(mode: SessionMode, name?: string, locale: AppLanguage = "en"): string {
+	return modeStrings(locale).greeting(mode, name);
 }
 
 /**
@@ -133,6 +74,7 @@ export async function startDraftSession(
 	settingsIdentity?: string,
 	projectId?: string,
 	images: readonly DraftImage[] = [],
+	pacing: ChatPacing = "deep",
 ): Promise<string | null> {
 	const t = text.trim();
 	if (!t && images.length === 0) return null;
@@ -141,11 +83,13 @@ export async function startDraftSession(
 	// same contract as the home screen's practice send (the marker with
 	// [id] name: statement lines, target validation's truth set).
 	const project = projectId === undefined ? {} : { projectId };
+	// Exam cram rides the create only when chosen, on a kind that takes a pace.
+	const pace = pacing === "cram" && mode !== "intake" && mode !== "ask" ? { pacing: "cram" as const } : {};
 	return starter.start(
 		mode === "practice"
-			? { title: t, ...project, kind: "practice", ...(picks && picks.length > 0 ? { graphContext: { propositions: picks } } : {}) }
-			: mode === "auto" ? { title: t, ...project, kind: mode, ...(picks && picks.length > 0 ? { graphContext: { propositions: picks } } : {}) }
-				: mode === "intake" || mode === "ask" ? { title: t, ...project, kind: mode } : { title: t, ...project },
+			? { title: t, ...project, kind: "practice", ...(picks && picks.length > 0 ? { graphContext: { propositions: picks } } : {}), ...pace }
+			: mode === "auto" ? { title: t, ...project, kind: mode, ...(picks && picks.length > 0 ? { graphContext: { propositions: picks } } : {}), ...pace }
+				: mode === "intake" || mode === "ask" ? { title: t, ...project, kind: mode } : { title: t, ...project, ...pace },
 		fetchLike,
 		settingsIdentity,
 		images,
@@ -166,6 +110,8 @@ export function DraftShell({
 	setupCta,
 	mode = DEFAULT_SESSION_MODE,
 	onModeChange,
+	pacing = "deep",
+	onPacingChange,
 	profileName,
 	picks = [],
 	onOpenPicker,
@@ -192,6 +138,10 @@ export function DraftShell({
 	mode?: SessionMode;
 	/** The Teach / Practice menu's switch; absent hides the menu. */
 	onModeChange?: (mode: SessionMode) => void;
+	/** The pacing menu (finals-week plan #13); absent hides it. Shown for
+	 *  the modes that take a pace (not ask). */
+	pacing?: ChatPacing;
+	onPacingChange?: (pacing: ChatPacing) => void;
 	/** The learner's display name (settings profile.name) for the greeting. */
 	profileName?: string;
 	/** The first-run CTA (fix wave chunk B): the same "Set up your models"
@@ -218,6 +168,9 @@ export function DraftShell({
 	 *  "Verification Required" button while `locked`. */
 	composerLock?: { locked: boolean; onVerify: () => void };
 }) {
+	const locale = useAppLocale();
+	const modeT = useModeStrings();
+	const t = useHomeStrings();
 	const controller = useOptionalInteractionLayers();
 	const pathname = usePathname();
 	const bodyRef = useRef<HTMLDivElement>(null);
@@ -289,7 +242,7 @@ export function DraftShell({
 							<div className={`${DOCK} mb-8 flex items-center justify-center gap-3`}>
 								<LhMark className="size-9 shrink-0" />
 								<h1 data-testid="draft-greeting" className="min-w-0 font-title text-4xl tracking-tight text-foreground">
-									{draftGreeting(mode, profileName)}
+									{draftGreeting(mode, profileName, locale)}
 								</h1>
 							</div>
 							<div>
@@ -300,7 +253,7 @@ export function DraftShell({
 										)}
 										setup={setupCta}
 									/>
-									{startError && <p role="alert" className="pointer-events-auto mb-2 text-sm text-destructive">{OPENING_PROMPT_FAILURE}</p>}
+									{startError && <p role="alert" className="pointer-events-auto mb-2 text-sm text-destructive">{t.openingFailure}</p>}
 									<ComposerLock locked={!!composerLock?.locked} onVerify={() => composerLock?.onVerify()}>
 									{/* THE CLAUDE-STYLE BOX (2026-12-06): text on top, + and the
 									    mic inside the box, the send button only once there is
@@ -322,7 +275,7 @@ export function DraftShell({
 											// input (owner refinement round, 2026-09-24) — no lesson has
 											// started yet, so the composer must not read like one is in
 											// flight.
-											placeholder={SESSION_MODE_PLACEHOLDER[mode]}
+											placeholder={modeT.placeholder[mode]}
 											images={images}
 											onPasteImages={onPasteImages}
 											onRemoveImage={onRemoveImage}
@@ -334,6 +287,7 @@ export function DraftShell({
 										<ProjectSwitcher variant="inline" />
 										<div className="flex shrink-0 items-center gap-1">
 											<ModelControl plain />
+											{onPacingChange && mode !== "intake" && mode !== "ask" && <PacingMenu pacing={pacing} onChange={onPacingChange} testid="draft-pacing" />}
 											{onModeChange && mode !== "intake" && <ModeMenu mode={mode} onChange={onModeChange} />}
 										</div>
 									</div>
@@ -369,11 +323,13 @@ export function NewSession({ initialConfigured, mode: initialMode = DEFAULT_SESS
 	intakeLock?: IntakeLockState;
 }) {
 	const router = useRouter();
+	const t = useHomeStrings();
 	// THE MODE MENU: Teach / Practice switch in place; the URL follows
 	// (?mode=practice) so a reload keeps the pick. A navigation that brings
 	// another ?mode= (the sidebar, a shortcut) wins.
 	const [mode, setMode] = useState<SessionMode>(initialMode);
 	useEffect(() => { setMode(initialMode); }, [initialMode]);
+	const [pacing, setPacing] = useState<ChatPacing>("deep");
 	const changeMode = useCallback((next: SessionMode) => {
 		setMode(next);
 		window.history.replaceState(null, "", next === DEFAULT_SESSION_MODE ? "/chat/new" : `/chat/new?mode=${next}`);
@@ -481,7 +437,7 @@ export function NewSession({ initialConfigured, mode: initialMode = DEFAULT_SESS
 		setBusy(true);
 		setStartError(false);
 		void startDraftSession(draft, fetch, mode === "teach" ? undefined : mode, mode === "practice" || mode === "auto" ? picksRef.current : undefined,
-			starterRef.current, JSON.stringify(catalog?.slots.strong), projectId, images)
+			starterRef.current, JSON.stringify(catalog?.slots.strong), projectId, images, pacing)
 			.then((target) => {
 				if (target) router.push(target);
 				else { startingRef.current = false; setBusy(false); }
@@ -506,6 +462,8 @@ export function NewSession({ initialConfigured, mode: initialMode = DEFAULT_SESS
 				onRemoveImage={draftImages.remove}
 				mode={mode}
 				onModeChange={changeMode}
+				pacing={pacing}
+				onPacingChange={setPacing}
 				profileName={profileName}
 				lock={<SetupLock initialConfigured={initialConfigured} onOpenSetup={() => setSetupOpen(true)} />}
 				composerLock={{ locked: quickCheck.composerLocked, onVerify: openCheck }}
@@ -548,7 +506,7 @@ export function NewSession({ initialConfigured, mode: initialMode = DEFAULT_SESS
 								onClick={() => setSetupOpen(true)}
 								className="rounded-sm border border-border bg-card px-3 py-1.5 font-ui text-xs text-foreground transition-colors hover:border-muted-foreground/50 hover:bg-accent cursor-pointer"
 							>
-								Set up your models
+								{t.setUpModels}
 							</button>
 						)
 					)

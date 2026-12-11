@@ -21,7 +21,7 @@ import { CLAUDE_CODE_ROUTED_PROVIDER, CUSTOM_PROVIDER, fuzzyScore, subscriptionL
 import { formatTokens, shortModelName } from "@/components/usage-format";
 import { THINKING_LABEL } from "@/components/thinking-default";
 import { MenuRowHint } from "@/components/menu-row-hint";
-import { EFFORT_HINTS } from "@/components/model-hints";
+import { effortHints } from "@/components/model-hints";
 import { shortlistKey, useModelShortlist } from "@/components/model-shortlist";
 import { compareVendors, modelVendor } from "@/components/model-vendor";
 import { SearchMenuList } from "./search-menu-list";
@@ -231,7 +231,7 @@ export function ThinkingMenuList({
 				<div className="px-2 py-3 text-center text-muted-foreground">{empty ?? s.noThinkingLevels}</div>
 			) : (
 				levels.map((level) => (
-					<MenuRowHint key={level} text={hintSide ? EFFORT_HINTS[level] : undefined} side={hintSide}>
+					<MenuRowHint key={level} text={hintSide ? effortHints(s.locale)[level] : undefined} side={hintSide}>
 					<button
 						key={level}
 						type="button"

@@ -5,6 +5,7 @@ import { forwardRef, Fragment, useImperativeHandle, useMemo, useRef, type Keyboa
 import { mathPlainText, readTemplateValues, templatePieces, type TemplatePiece } from "@/src/core";
 import { MathField, StaticMath, unwrapMath, wrapMath, type MathFieldHandle } from "@/components/math-field";
 import { cn } from "@/lib/utils";
+import { useQuestionDockStrings } from "@/components/i18n/question-dock";
 
 /**
  * THE FILL-IN FORM (owner, 2026-12-05): a question's thinking template is
@@ -63,6 +64,7 @@ export const TemplateFill = forwardRef<TemplateFillHandle, {
 	readOnly?: boolean;
 	className?: string;
 }>(function TemplateFill({ template, values, onChange, onSubmit, onKeyDown, readOnly, className }, ref) {
+	const t = useQuestionDockStrings();
 	const pieces = useMemo<TemplatePiece[]>(() => templatePieces(template), [template]);
 	const boxes = useRef<(MathFieldHandle | null)[]>([]);
 	const focused = useRef<number | null>(null);
@@ -105,7 +107,7 @@ export const TemplateFill = forwardRef<TemplateFillHandle, {
 				const latex = piece.math ? value.trim() : unwrapMath(value);
 				if (readOnly) {
 					return (
-						<span key={i} data-template-blank={index} aria-label={`Blank ${index + 1}`} className={BOX}>
+						<span key={i} data-template-blank={index} aria-label={t.blank(index + 1)} className={BOX}>
 							<StaticMath latex={latex} />
 						</span>
 					);
@@ -115,7 +117,7 @@ export const TemplateFill = forwardRef<TemplateFillHandle, {
 						key={i}
 						ref={(handle) => { boxes.current[index] = handle; }}
 						data-template-blank={index}
-						ariaLabel={`Blank ${index + 1}`}
+						ariaLabel={t.blank(index + 1)}
 						value={latex}
 						onChange={(next) => onChange(index, piece.math ? next.trim() : wrapMath(next))}
 						onFocus={() => { focused.current = index; }}

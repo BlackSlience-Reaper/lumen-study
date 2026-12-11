@@ -8,6 +8,7 @@ import type { ImageContent } from "@earendil-works/pi-ai";
 import { SubmittedImages } from "./submitted-images";
 import { MathPathText } from "@/components/math-field";
 import { FilledTemplate } from "@/components/template-fill";
+import { useSessionStrings } from "@/components/i18n/session";
 
 /** The unified user-thinking row (owner round, 2026-10-05): ONE visual
  *  language for every surface where the learner's own thinking renders —
@@ -39,7 +40,7 @@ import { FilledTemplate } from "@/components/template-fill";
  *  every row through the disclosure store. */
 
 export function ThinkingBlock({
-	label = "Your thinking",
+	label,
 	text,
 	images,
 	testId,
@@ -47,6 +48,7 @@ export function ThinkingBlock({
 	inCard = false,
 	template,
 }: {
+	/** The row's heading; "Your thinking" in the app's language by default. */
 	label?: string;
 	text: string;
 	images?: readonly Readonly<ImageContent>[];
@@ -58,6 +60,7 @@ export function ThinkingBlock({
 	/** The question's thinking template: the text shows as the filled-in form. */
 	template?: string;
 }) {
+	const str = useSessionStrings();
 	const [open, setOpen] = useDisclosure("userThinking");
 	return (
 		/* The rail GROUPS and the rail IS THE MISSING CHARACTER (owner
@@ -92,7 +95,7 @@ export function ThinkingBlock({
 				aria-expanded={open}
 				className="flex w-full items-center gap-2 font-medium uppercase tracking-wide text-muted-foreground transition-colors hover:text-foreground"
 			>
-				{label}
+				{label ?? str.yourThinking}
 				<ChevronDownIcon className={cn("size-4 shrink-0 transition-transform", open ? "rotate-180" : "rotate-0")} />
 			</button>
 			{open && (

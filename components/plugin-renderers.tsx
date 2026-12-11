@@ -13,6 +13,7 @@ import { sourceMessageIdOf, useRenderFailureReport } from "@/components/render-f
 import { FigureCommentArea } from "@/components/figure-comment";
 import { BrailleSpinner } from "@/components/braille-spinner";
 import { Shimmer } from "@/components/ai-elements/shimmer";
+import { usePluginStrings } from "@/components/i18n/plugins";
 
 /** The Markdown dispatch uses this same exclusive built-in language. */
 export const BUILTIN_MERMAID_LANGUAGE = "mermaid";
@@ -23,10 +24,13 @@ export function reservedToolRendererNames(): string[] {
 	return [...new Set([...Object.keys(artifactRenderers), ...QUESTION_TOOLS, "plan_init"])];
 }
 
-function RendererMount({ registration, mount, label, fallback, onFailure, figure }: {
+function RendererMount({ registration, mount, label, displayLabel, fallback, onFailure, figure }: {
 	registration: CodeBlockRegistration | ToolRendererRegistration;
 	mount: PluginMount;
 	label: string;
+	/** The label before an error the learner reads, in the app's language
+	 *  (`label` itself marks the renderer's host element). */
+	displayLabel?: string;
 	fallback: ReactNode;
 	/** Told the error the learner is shown and the message the block sits in
 	 *  (the render-failure report). */
@@ -46,7 +50,7 @@ function RendererMount({ registration, mount, label, fallback, onFailure, figure
 		return manager.mountRenderer(registration, mount, host, error => { onFailureRef.current?.(error, sourceMessageIdOf(host)); setFailure({ mount, error }); });
 	}, [manager, registration, mount]);
 	if (!manager || failed) return <>
-		{failed && <p role="alert" className="text-xs text-destructive">{label}: {failure.error}</p>}
+		{failed && <p role="alert" className="text-xs text-destructive">{displayLabel ?? label}: {failure.error}</p>}
 		{fallback}
 	</>;
 	const host = <div ref={container} data-plugin-renderer={label} className="min-w-0" />;
@@ -56,10 +60,11 @@ function RendererMount({ registration, mount, label, fallback, onFailure, figure
 /** A figure still being written or drawn (owner, 2026-12-05: "Drawing
  *  for figures"): the working grammar of the teacher's group header. */
 export function DrawingStatus() {
+	const t = usePluginStrings();
 	return (
 		<div data-testid="figure-drawing" aria-busy="true" className="my-2 flex items-center gap-2 text-sm text-muted-foreground">
-			<BrailleSpinner label="Drawing" />
-			<Shimmer duration={3} spread={0.4} className="text-sm">Drawing</Shimmer>
+			<BrailleSpinner label={t.drawing} />
+			<Shimmer duration={3} spread={0.4} className="text-sm">{t.drawing}</Shimmer>
 		</div>
 	);
 }
@@ -70,6 +75,7 @@ export function PluginCodeBlock({ language, source, meta, incomplete, fallback, 
 	 *  of the drawing once the fence is complete, when a plugin draws it. */
 	windowRow?: ReactNode;
 }) {
+	const t = usePluginStrings();
 	const { snapshot } = usePlugins();
 	const report = useRenderFailureReport();
 	const registration = snapshot.codeBlocks.find(entry => entry.renderer.language === language);
@@ -91,7 +97,7 @@ export function PluginCodeBlock({ language, source, meta, incomplete, fallback, 
 	// A fence still being written is not a failure of the finished block.
 	return <>
 		{(incomplete || drawing === mount) && <DrawingStatus />}
-		<RendererMount registration={registration} mount={mount} label={`Plugin code block (${language})`} fallback={fallback}
+		<RendererMount registration={registration} mount={mount} label={`Plugin code block (${language})`} displayLabel={t.codeBlockRenderer(language)} fallback={fallback}
 			onFailure={report && !incomplete ? (error, messageId) => report({ kind: "code-block", language, source, error, ...(messageId ? { messageId } : {}) }) : undefined}
 			figure={incomplete ? undefined : { language, source }} />
 	</>;
@@ -115,6 +121,7 @@ export function toolFallbackPart(part: LhViewPart): ArtifactPartProps["part"] {
  * the native dispatch/status card. Custom renderers replace either default body.
  * Disabled, failed, or uninstalled renderers never make native results vanish. */
 export function PluginToolRenderer({ part, fallback: suppliedFallback }: { part: LhViewPart; fallback?: ReactNode }) {
+	const t = usePluginStrings();
 	const { snapshot } = usePlugins();
 	const jobs = useContext(JobsContext);
 	const toolName = part.type.slice("tool-".length);
@@ -138,12 +145,12 @@ export function PluginToolRenderer({ part, fallback: suppliedFallback }: { part:
 		jobs.some(job => job.kind === "plugin" && job.toolCallId === part.toolCallId) ||
 		(ack !== null && typeof ack === "object" && typeof ack.jobId === "string" && ack.dispatched === true)
 	);
-	if (part.pluginQuestion) return <p role="status" className="text-xs text-muted-foreground">Question unavailable</p>;
+	if (part.pluginQuestion) return <p role="status" className="text-xs text-muted-foreground">{t.questionUnavailable}</p>;
 	const fallback = suppliedFallback ?? (dispatched
 		? <DispatchCard kind="plugin" toolCallId={part.toolCallId ?? ""} />
 		: <ToolCallCard part={toolFallbackPart(part)} />);
 	if (!registration || !isToolState(part.state)) return fallback;
-	return <RendererMount registration={registration} mount={mount} label={`Plugin tool (${toolName})`} fallback={fallback} />;
+	return <RendererMount registration={registration} mount={mount} label={`Plugin tool (${toolName})`} displayLabel={t.toolRenderer(toolName)} fallback={fallback} />;
 }
 
 function isToolState(state: unknown): state is PluginToolRenderProps["state"] {
@@ -154,9 +161,10 @@ function isToolState(state: unknown): state is PluginToolRenderProps["state"] {
  * handling. Built-in cards and the hidden settled plan call remain exclusive;
  * only the generic fallback slot is extensible by plugins. */
 export function ToolPartRenderer({ part }: { part: LhViewPart }) {
+	const t = usePluginStrings();
 	// Attempts/unreadable metadata must never fall through to raw payloads or
 	// validator error text, including when the renderer is missing.
-	if (part.pluginQuestion) return <p role="status" className="text-xs text-muted-foreground">Question unavailable</p>;
+	if (part.pluginQuestion) return <p role="status" className="text-xs text-muted-foreground">{t.questionUnavailable}</p>;
 	const toolName = part.type.slice("tool-".length);
 	// The teacher's working list shows in the panel above the composer
 	// (components/todo-panel.tsx), never in the transcript.

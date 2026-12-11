@@ -231,8 +231,8 @@ export function AppearanceSection({
 				<SettingsRow label={s.sessionWidth} hint={s.sessionWidthHint} testid="row-transcript-width">
 					<TranscriptWidthSlider
 						value={resolved.transcriptMaxWidth}
-						// Full = absence (the unset representation for numbers).
-						onCommit={(rem) => { void onSectionChange({ ...appearance, transcriptMaxWidth: rem ?? undefined }); }}
+						// Full = null: absence is the factory reading width.
+						onCommit={(rem) => { void onSectionChange({ ...appearance, transcriptMaxWidth: rem }); }}
 					/>
 				</SettingsRow>
 				<SettingsRow label={s.fitQuestions} hint={s.fitQuestionsHint} testid="row-adaptive-questions">
@@ -241,6 +241,14 @@ export function AppearanceSection({
 						label={s.fitQuestions}
 						testid="toggle-adapt-question-layout"
 						onChange={(on) => onSectionChange({ ...appearance, adaptiveQuestions: on })}
+					/>
+				</SettingsRow>
+				<SettingsRow label={s.showTelemetry} hint={s.showTelemetryHint} testid="row-show-telemetry">
+					<Toggle
+						checked={resolved.showTelemetry}
+						label={s.showTelemetry}
+						testid="toggle-show-telemetry"
+						onChange={(on) => onSectionChange({ ...appearance, showTelemetry: on })}
 					/>
 				</SettingsRow>
 			</SettingsCard>

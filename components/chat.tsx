@@ -46,6 +46,9 @@ import { assistantCheckAnchors, assistantSendText, emptyDockSelection, type Assi
 import { ChatSessionComposer } from "@/components/composer";
 import { useEnterSubmits } from "@/components/enter-submits";
 import { blurAfterPointerClick } from "@/components/focus-hygiene";
+import { ReadingWidthToggle } from "@/components/reading-width-toggle";
+import { useSessionStrings } from "@/components/i18n/session";
+import { useAppLocale } from "@/components/app-locale";
 import { dockStateKey } from "@/components/dock-state-key";
 import { clearOpeningPrompt, readOpeningImages, readOpeningPromptEntry, stashOpeningPrompt, OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
 import { useDraftImages } from "@/components/draft-images";
@@ -59,6 +62,8 @@ import { QueuedSteersBody, type QueuedSteerLine } from "@/components/queued-stee
 import { TodoPanel } from "@/components/todo-panel";
 import { latestTodo, type TodoItem } from "@/src/core";
 import { activeAutoMode, effectiveKindOf, effectiveKindOfMode } from "@/src/core";
+import { pacingApplies, type ChatPacing } from "@/src/core";
+import { mockQuizApplies, mockQuizFor, type MockQuizAnswerMeta } from "@/src/core";
 import { DictationBar, finishDictation, joinDictation, useDictation, type Dictation } from "@/components/dictation";
 import { useFieldCycle } from "@/components/field-cycle";
 import { useOptionalInteractionLayers } from "./interaction-layers";
@@ -89,7 +94,7 @@ import {
 	type LhMessage,
 	type ModelSlotName,
 } from "@/src/core";
-import { PlanBlock, PlanPopup } from "@/components/plan-block";
+import { latestTree, PlanBlock, PlanPopup } from "@/components/plan-block";
 import { PlanMarginalia, planExists, usePlanMarginHidden } from "@/components/plan-window";
 import { PlanApprovalCard } from "@/components/plan-approval-card";
 import { MermaidOverlay, SessionMermaidContext, type SessionImage } from "@/components/session-overlay";
@@ -126,6 +131,10 @@ import { CitationActionsContext, type CitationActions } from "@/components/citat
 import { CitationCommentPopover } from "@/components/citation-comment-popover";
 import { revealCitationSource } from "@/components/citation-source";
 import { SideThreadBody, SideThreadPanel, SideThreadPopover } from "@/components/side-thread";
+import { SessionOutlineButton, SessionOutlineDrawer, revealOutlineTarget } from "@/components/session-outline";
+import { SessionPacingMenu } from "@/components/pacing-menu";
+import { MockQuizBar, MockQuizLauncher, MockQuizRequestLine, useMockQuizRun, usePracticeMockMistakes } from "@/components/mock-quiz";
+import { outlineKeyOfPart, sessionOutline, type OutlineSideEntry, type OutlineTarget } from "@/components/session-outline-model";
 import { FigureWindowContext, diagramLanguages, useFigureWindowState } from "@/components/figure-window-context";
 import { FigureWindow } from "@/components/figure-window";
 import { useSideThread, type SideThreadOpenArgs } from "@/components/use-side-thread";
@@ -304,10 +313,11 @@ function SystemLine({ children, testId }: { children: React.ReactNode; testId?: 
 /** One immediate optimistic placeholder; only its wording changes during
  * host-managed submission evaluation. The spinner keeps its identity. */
 export function PendingTurnIndicator({ evaluating }: { evaluating: boolean }) {
+	const str = useSessionStrings();
 	return (
 		<span className="flex items-center gap-2 font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground">
-			<BrailleSpinner label={evaluating ? "Evaluating" : "Thinking"} />
-			<Shimmer duration={1}>{evaluating ? "EVALUATING…" : "THINKING…"}</Shimmer>
+			<BrailleSpinner label={evaluating ? str.evaluating : str.thinking} />
+			<Shimmer duration={1}>{evaluating ? str.evaluatingShimmer : str.thinkingShimmer}</Shimmer>
 		</span>
 	);
 }
@@ -334,8 +344,16 @@ export function Chat({
 	memorySnapshot,
 	projectId,
 	intakeLock,
+	compactionThresholdTokens,
+	pacing: initialPacing = "deep",
 }: {
 	chatId: string;
+	/** The session's pacing at load (finals-week plan #13): the stats row's
+	 *  pacing menu, on the kinds that take one. */
+	pacing?: ChatPacing;
+	/** Settings → Tutor's compaction threshold, for the stats row's
+	 *  near-compaction reminder (finals-week plan #10). */
+	compactionThresholdTokens?: number;
 	/** The intake lock's server-rendered state; absent on an intake
 	 *  session, which is never locked (components/intake-lock.tsx). */
 	intakeLock?: IntakeLockState;
@@ -369,6 +387,8 @@ export function Chat({
 	// THE INTAKE LOCK (components/intake-lock.tsx): a teach or practice
 	// session waits for an intake; an intake session is never locked.
 	const intakeLockView = useIntakeLock(intakeLock);
+	// The page's own text in the app's language (components/i18n/session.ts).
+	const str = useSessionStrings();
 	// A send while locked opens the quick identity check; once it has been
 	// closed, the dock is the "Verification Required" button.
 	// The draft rides along to the verification flow and back.
@@ -681,6 +701,14 @@ export function Chat({
 	const questionSet = useQuestionSet(questionSetMembers);
 	const questionSetRef = useRef(questionSet);
 	questionSetRef.current = questionSet;
+	// A MOCK QUIZ (finals-week plan #13): the open set answers his mock
+	// request. It opens at once (no reveal), runs without hints or the ask
+	// box, against its clock, and is handed in as a whole.
+	const mockRequest = useMemo(() => questionSet.active && questionSet.setId ? mockQuizFor(nativeMessages, questionSet.setId) : null,
+		[questionSet.active, questionSet.setId, nativeMessages]);
+	const mockRun = useMockQuizRun(chatId, mockRequest);
+	const mockRunRef = useRef(mockRun);
+	mockRunRef.current = mockRun;
 	const pending = findPendingToolCall(messages, questionSet.shown ?? pendingQuestionOf(nativeMessages));
 	const malformedQuestions = malformedQuestionsOf(nativeMessages);
 	// The abort handler reads the pending question from a ref (the window
@@ -766,7 +794,7 @@ export function Chat({
 	// ends at the question call), so the session's current phase IS the
 	// question's phase.
 	// A set arrives behind one reveal when any of its questions needs one.
-	const requiresReveal = pendingPlugin ? pendingPlugin.variant === "teach" && pendingPlugin.input.type === "check" : pending !== null && (questionSet.active
+	const requiresReveal = pendingPlugin ? pendingPlugin.variant === "teach" && pendingPlugin.input.type === "check" : pending !== null && !mockRequest && (questionSet.active
 		? questionSetMembers.some((member) => questionNeedsReveal(member.tool, member.input, phaseAt3(messages)))
 		: questionNeedsReveal(pending.tool, pending.input, phaseAt3(messages)));
 
@@ -905,7 +933,7 @@ export function Chat({
 	 *  skipped (then it closes silently, like one discarded question). The
 	 *  set's numeric answers are checked first, all at once; when a send
 	 *  fails they stay held with their verdicts, never checked again. */
-	const sendQuestionSet = async (initial: ReadonlyMap<string, HeldAnswer>) => {
+	const sendQuestionSet = async (initial: ReadonlyMap<string, HeldAnswer>): Promise<boolean> => {
 		setSetSending(true);
 		try {
 			const set = questionSetRef.current;
@@ -920,20 +948,81 @@ export function Chat({
 			const { steps, continueAfter } = sendPlan(set.members, held);
 			for (const step of steps) {
 				if (step.held.kind === "skip") {
-					await dismissQuestion(step.member.toolCallId, step.held.answer, step.member.key);
+					// Awaited: the set's closing continue must never overtake
+					// a skip (the teacher would answer with it still open).
+					if (!(await dismissQuestion(step.member.toolCallId, step.held.answer, step.member.key))) {
+						for (const [key, entry] of checked) set.hold(key, entry);
+						return false;
+					}
 					continue;
 				}
 				markAnswerFresh(step.member.toolCallId);
 				if (!(await send(step.held.input, undefined, step.member.key))) {
 					for (const [key, entry] of checked) set.hold(key, entry);
-					return;
+					return false;
 				}
 			}
 			if (continueAfter) await send({ type: "continue" });
+			return true;
 		} finally {
 			setSetSending(false);
 		}
 	};
+	/** The mock's hand-in: every question goes, the unanswered ones as
+	 *  skips, each carrying the mock's facts (start, hand-in, limit, his
+	 *  flag) for the result card; then the set sends as any set does. */
+	const mockHandingIn = useRef(false);
+	const mockTimedOut = useRef(false);
+	const finishMock = (held: ReadonlyMap<string, HeldAnswer>) => {
+		const run = mockRunRef.current;
+		const set = questionSetRef.current;
+		if (!run || mockHandingIn.current) return;
+		mockHandingIn.current = true;
+		const startedAt = new Date(run.startedAt).toISOString();
+		const submittedAt = new Date().toISOString();
+		const all = new Map<string, HeldAnswer>();
+		for (const member of set.members) {
+			const mock: MockQuizAnswerMeta = {
+				startedAt, submittedAt,
+				...(run.request.minutes ? { minutes: run.request.minutes } : {}),
+				...(mockTimedOut.current ? { timedOut: true } : {}),
+				...(run.flagged.has(member.toolCallId) ? { flagged: true } : {}),
+			};
+			const entry = held.get(member.key);
+			if (entry?.kind === "answer") {
+				all.set(member.key, { ...entry, answer: { ...entry.answer, mock }, input: { ...entry.input, answer: { ...entry.input.answer, mock } } });
+			} else {
+				const question = (member.input as { question?: string } | null)?.question ?? "";
+				all.set(member.key, { kind: "skip", answer: { ...(entry?.answer ?? dismissedAnswer(toolQuestionKind(member.tool), question)), mock } });
+			}
+		}
+		void sendQuestionSet(all).then((sent) => {
+			if (sent) run.finish();
+		}).finally(() => { mockHandingIn.current = false; });
+	};
+	/** Hand in (his press, or the countdown): the shown question's form is
+	 *  held first, through the same leave path as the arrows. */
+	const handInMock = (timedOut: boolean) => {
+		const set = questionSetRef.current;
+		if (!mockRunRef.current || mockHandingIn.current) return;
+		mockTimedOut.current = timedOut;
+		if (setLeaveRef.current) {
+			set.aim.current = "submit";
+			setLeaveRef.current();
+		} else finishMock(set.held);
+	};
+	const handInMockRef = useRef(handInMock);
+	handInMockRef.current = handInMock;
+	const mockDeadline = mockRun?.deadline ?? null;
+	useEffect(() => {
+		// Only a countdown that runs out while the session is open hands in
+		// by itself; opened later, the clock shows the time is up.
+		if (mockDeadline === null) return;
+		const wait = mockDeadline - Date.now();
+		if (wait <= 0) return;
+		const timer = setTimeout(() => handInMockRef.current(true), wait);
+		return () => clearTimeout(timer);
+	}, [mockDeadline]);
 	/** After a hold: the aimed question, else the next, else (the last) the send. */
 	const advanceQuestionSet = (key: string, held: ReadonlyMap<string, HeldAnswer>) => {
 		const set = questionSetRef.current;
@@ -942,7 +1031,8 @@ export function Chat({
 		set.aim.current = null;
 		const target = aimed ?? (index < set.members.length - 1 ? index + 1 : "submit");
 		if (target === "submit") {
-			if (allReady(set.members, held)) void sendQuestionSet(held);
+			if (mockRunRef.current) finishMock(held);
+			else if (allReady(set.members, held)) void sendQuestionSet(held);
 			return;
 		}
 		set.go(target);
@@ -969,7 +1059,9 @@ export function Chat({
 	};
 	const questionSetStep: QuestionSetStep | undefined = questionSet.active && questionSet.shown ? {
 		last: questionSet.shownIndex === questionSet.members.length - 1,
-		othersReady: setOthersReady(questionSet.members, questionSet.held, questionSet.shown.key),
+		// A mock hands in whatever is answered: the rest go as unanswered.
+		othersReady: mockRun ? true : setOthersReady(questionSet.members, questionSet.held, questionSet.shown.key),
+		mock: !!mockRun,
 		waiting: setCheckWaits(questionSet.members, questionSet.held, currentPhase),
 		checking: setChecking,
 		onLeaveUnheld: () => {
@@ -978,6 +1070,13 @@ export function Chat({
 			set.release(set.shown.key);
 			const aimed = set.aim.current;
 			set.aim.current = null;
+			if (aimed === "submit" && mockRunRef.current) {
+				const held = new Map(set.held);
+				const shown = held.get(set.shown.key);
+				if (shown && !(shown.kind === "answer" && shown.locked)) held.delete(set.shown.key);
+				finishMock(held);
+				return;
+			}
 			const target = aimed ?? (set.shownIndex < set.members.length - 1 ? set.shownIndex + 1 : null);
 			if (typeof target === "number") set.go(target);
 		},
@@ -1003,10 +1102,27 @@ export function Chat({
 			card: shownHeld.kind === "answer" ? <AnsweredCard answer={shownHeld.answer} input={questionSet.shown.input} toolCallId={questionSet.shown.toolCallId} /> : undefined,
 			onPrimary: () => {
 				const set = questionSetRef.current;
-				if (questionSetStep.last) { if (allReady(set.members, set.held) && !setCheckWaits(set.members, set.held, currentPhase)) void sendQuestionSet(set.held); }
+				if (questionSetStep.last) {
+					if (mockRunRef.current) finishMock(set.held);
+					else if (allReady(set.members, set.held) && !setCheckWaits(set.members, set.held, currentPhase)) void sendQuestionSet(set.held);
+				}
 				else set.go(set.shownIndex + 1);
 			},
 			onUnskip: () => { if (questionSet.shown) questionSet.release(questionSet.shown.key); },
+		} : undefined,
+		mock: mockRun ? {
+			flagged: questionSet.members.map((member) => mockRun.flagged.has(member.toolCallId)),
+			bar: (
+				<MockQuizBar
+					flagged={mockRun.flagged.has(questionSet.shown.toolCallId)}
+					onToggleFlag={() => { const shown = questionSetRef.current.shown; if (shown) mockRun.toggleFlag(shown.toolCallId); }}
+					startedAt={mockRun.startedAt}
+					deadline={mockRun.deadline}
+					unanswered={questionSet.members.filter((member) => member.key !== questionSet.shown!.key && questionSet.held.get(member.key)?.kind !== "answer").length}
+					onHandIn={() => handInMock(false)}
+					disabled={setSending}
+				/>
+			),
 		} : undefined,
 	} : undefined;
 	const thinkingTarget = (): Extract<PluginSubmissionTarget, { type: "thinking" }> | undefined => {
@@ -1287,9 +1403,10 @@ export function Chat({
 		document.addEventListener("focusin", remember);
 		return () => document.removeEventListener("focusin", remember);
 	}, [cycleChatFields]);
+	const citeLocale = useAppLocale();
 	const citeAction = useMemo(
-		() => createCiteAction({ chatId, composer: citeInput, openEditor: setCitationEdit }),
-		[chatId, citeInput],
+		() => createCiteAction({ chatId, composer: citeInput, openEditor: setCitationEdit, locale: citeLocale }),
+		[chatId, citeInput, citeLocale],
 	);
 	// One durable companion per explanation/check, in teaching AND practice.
 	// Main requests append new raw exchanges from every thread; closing only hides the UI.
@@ -1335,8 +1452,8 @@ export function Chat({
 		const hasHistory = sideThread.threads.some((thread) => thread.anchor.messageId === sourceMessageId && thread.messages.length > 0);
 		return <div className="mt-1 flex justify-end">
 			<Button type="button" variant="ghost" size="icon-xs" data-testid="side-conversation-button" data-side-segment-id={sourceMessageId}
-				data-has-history={hasHistory} aria-label={hasHistory ? "Open side conversation" : "Ask a side question"}
-				title={hasHistory ? "Open side conversation" : "Ask a side question"}
+				data-has-history={hasHistory} aria-label={hasHistory ? str.openSideConversation : str.askSideQuestion}
+				title={hasHistory ? str.openSideConversation : str.askSideQuestion}
 				className={hasHistory ? "border border-border/60 text-muted-foreground" : "text-muted-foreground/40 hover:text-muted-foreground"}
 				onClick={(event) => openSideThread({ sourceMessageId, anchor: { kind: "element", element: event.currentTarget } })}>
 				<MessageCircleQuestionIcon aria-hidden className="size-3.5" fill="currentColor" fillOpacity={hasHistory ? 0.12 : 0} />
@@ -1362,7 +1479,8 @@ export function Chat({
 	// answered in the side chat of the passage's segment, never the main one).
 	const [askTarget, setAskTarget] = useState<AskTarget | null>(null);
 	const [figureTarget, setFigureTarget] = useState<FigureCommentTarget | null>(null);
-	const askAction = useMemo(() => createAskTeacherAction({ chatId, open: setAskTarget }), [chatId]);
+	const appLocale = useAppLocale();
+	const askAction = useMemo(() => createAskTeacherAction({ chatId, open: setAskTarget, locale: appLocale }), [chatId, appLocale]);
 	const selectionActions = useMemo(() => [citeAction, askAction], [citeAction, askAction]);
 	const router = useRouter();
 	const transcriptElementRef = useRef<HTMLElement | null>(null);
@@ -1519,10 +1637,10 @@ export function Chat({
 	// have SAVED the question before the server can pause it.
 	const askDisabledReason: string | null = !pending ? null
 		: malformedQuestions.length > 0 ? ASK_BROKEN_QUESTION_FIRST
-		: compacting ? "compacting session…"
-		: reconciliation !== "ready" ? "syncing…"
+		: compacting ? str.compactingSession
+		: reconciliation !== "ready" ? str.syncing
 		: busy || !posingSaved ? ASK_WAIT_FOR_TEACHER
-		: submissionRunner.occupied ? "preparing…"
+		: submissionRunner.occupied ? str.preparing
 		: null;
 	const askReasonRef = useRef(askDisabledReason);
 	askReasonRef.current = askDisabledReason;
@@ -1594,12 +1712,12 @@ export function Chat({
 	const closeAsk = useCallback(() => setAskTarget(null), []);
 	// With nothing open the words go as the composer's would (a steer while
 	// the teacher writes), under the composer's own gates.
-	const textSendBlocked = compacting ? "compacting session…" : reconciliation !== "ready" ? "syncing…" : submissionRunner.occupied ? "preparing…" : null;
+	const textSendBlocked = compacting ? str.compactingSession : reconciliation !== "ready" ? str.syncing : submissionRunner.occupied ? str.preparing : null;
 	// A teaching-assistant card sends as the learner would: an aside while a
 	// builtin question is open, else a plain message (a steer while the
 	// teacher writes). Other dock owners take no free text.
-	const checkSendBlocked: string | null = pluginOwnsDock ? "Answer the open question first."
-		: activeProblem ? "Finish the current problem first."
+	const checkSendBlocked: string | null = pluginOwnsDock ? str.answerOpenQuestionFirst
+		: activeProblem ? str.finishProblemFirst
 		: pending ? askDisabledReason : textSendBlocked;
 	const sendFromCheck = (text: string, onAccepted?: () => void) => {
 		void (pendingRef.current ? askTeacher(text, onAccepted) : prepareText(text, onAccepted));
@@ -1767,6 +1885,43 @@ export function Chat({
 	// (invisible, clickable) button in the bottom-right whenever a question
 	// was pending with no plan yet (owner report, UI round 2026-10-01).
 	const hasPlan = useMemo(() => planExists(messages), [messages]);
+	/* THE SESSION INDEX AND THE HALF-SCREEN LAYOUT (finals-week plan #11):
+	 * the session area's width decides both. Under 960px (a window split
+	 * 50/50 beside the course PDF) the top bar's chips drop their words, the
+	 * index floats over the transcript instead of docking, and a docked side
+	 * thread floats too — a 22rem dock would squeeze the lesson unreadable.
+	 * The dock choice itself is kept: widen the window and it docks again. */
+	const [sessionWidth, setSessionWidth] = useState<number | null>(null);
+	useEffect(() => {
+		const area = sessionFindScopeRef.current;
+		if (!area || typeof ResizeObserver === "undefined") return;
+		const measure = () => setSessionWidth(area.getBoundingClientRect().width);
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(area);
+		return () => observer.disconnect();
+	}, []);
+	const narrowSession = sessionWidth !== null && sessionWidth < 960;
+	// A mock quiz's result card names its weak points by plan node.
+	const planNodeTitles = useMemo(() => new Map((latestTree(messages)?.nodes ?? []).map((node) => [node.id, node.title] as const)), [messages]);
+	const planNodeTitle = useCallback((id: string) => planNodeTitles.get(id), [planNodeTitles]);
+	const practiceMockMistakes = usePracticeMockMistakes(chatId, projectId);
+	const [outlineOpen, setOutlineOpen] = useState(false);
+	const toggleOutline = useCallback(() => setOutlineOpen((open) => !open), []);
+	useEffect(() => { setOutlineOpen(false); }, [chatId]);
+	const outline = useMemo(() => outlineOpen ? sessionOutline(messages, sideThread.threads) : null, [outlineOpen, messages, sideThread.threads]);
+	const jumpToOutline = useCallback((target: OutlineTarget): HTMLElement | null => {
+		const context = scrollContextRef.current;
+		const scroller = context?.scrollRef.current;
+		const found = scroller ? revealOutlineTarget(target, scroller, context, revealTranscript) : null;
+		if (found && narrowSession) setOutlineOpen(false);
+		return found;
+	}, [narrowSession, revealTranscript]);
+	const openOutlineSide = useCallback((entry: OutlineSideEntry) => {
+		jumpToOutline(entry.target);
+		const button = scrollContextRef.current?.scrollRef.current?.querySelector<HTMLElement>(`[data-testid="side-conversation-button"][data-side-segment-id="${entry.segmentId.replace(/["\\]/g, "\\$&")}"]`);
+		void openSideThread({ sourceMessageId: entry.segmentId, anchor: button ? { kind: "element", element: button } : { kind: "composer" } });
+	}, [jumpToOutline, openSideThread]);
 	/* THE PLAN APPROVAL CARD (owner, 2026-12-02): the presented plan waits
 	 * for his go-ahead — the card takes the composer's slot until he sends
 	 * anything. Node comments live here (memory only) until a send is
@@ -2345,8 +2500,8 @@ ${draft}` : item.text);
 								onBlur={() => void commitRename(titleDraft)}
 								spellCheck={false}
 								data-plugin-chrome-title
-								aria-label="Session title"
-								title="Rename this session"
+								aria-label={str.sessionTitle}
+								title={str.renameThisSession}
 								className="lh-no-drag min-w-[8ch] max-w-[70%] shrink-0 bg-transparent font-ui text-sm font-medium caret-current outline-none [field-sizing:content]"
 							/>
 							{/* flex-1 spacer during rename too, so the chips stay at
@@ -2358,7 +2513,7 @@ ${draft}` : item.text);
 					<>
 						<Hint
 							// F2 renames (registry) — surfaced on the hover.
-							label="Rename session"
+							label={str.renameSession}
 							action="rename-session"
 							side="bottom"
 						>
@@ -2375,7 +2530,7 @@ ${draft}` : item.text);
 							{titleText}
 							</button>
 						</Hint>
-							{projectId !== undefined && <SessionProjectChip chatId={chatId} projectId={projectId} />}
+							{projectId !== undefined && <SessionProjectChip chatId={chatId} projectId={projectId} compact={narrowSession} />}
 							{/* flex-1 spacer: keeps the chips at the right edge AND stays a
 							    drag surface (no carve-out) — the freed bar is grippable. */}
 							<div className="min-w-4 flex-1" aria-hidden="true" />
@@ -2384,13 +2539,15 @@ ${draft}` : item.text);
 					{/* The plan chip (owner, plan-placement round): session-level
 					    structure beside the phase chip — access to the full-DAG popup
 					    at every width; the marginalia is the wide-screen glance view. */}
+					<SessionOutlineButton open={outlineOpen} onToggle={toggleOutline} />
 					{/* hasPlan, not the latest tree: plan_cancel leaves an empty one. */}
 					{hasPlan && (
-						<Hint label={planOpen ? "Close the plan" : "Open the full plan"} side="bottom">
+						<Hint label={planOpen ? str.closePlan : str.openFullPlan} side="bottom">
 							<button
 								type="button"
 								data-testid="plan-chip"
 								aria-expanded={planOpen}
+								aria-label={narrowSession ? str.planChip : undefined}
 								onClick={(e) => {
 									blurAfterPointerClick(e);
 									setPlanOpen((open) => !open);
@@ -2403,7 +2560,7 @@ ${draft}` : item.text);
 								)}
 							>
 								<WaypointsIcon className="size-3.5 text-primary" aria-hidden />
-								Plan
+								{!narrowSession && str.planChip}
 							</button>
 						</Hint>
 					)}
@@ -2425,7 +2582,7 @@ ${draft}` : item.text);
 							className="pointer-events-none flex shrink-0 select-none items-center gap-1 text-xs font-medium uppercase tracking-wide text-muted-foreground"
 						>
 							<DumbbellIcon className="size-3" />
-							Practice
+							{!narrowSession && str.kindTag.practice}
 						</span>
 					) : kind === "intake" ? (
 						// Intake sessions: no phase arc either — the same quiet tag.
@@ -2436,7 +2593,7 @@ ${draft}` : item.text);
 							className="pointer-events-none flex shrink-0 select-none items-center gap-1 text-xs font-medium uppercase tracking-wide text-muted-foreground"
 						>
 							<BookUserIcon className="size-3" />
-							Intake
+							{!narrowSession && str.kindTag.intake}
 						</span>
 					) : sessionKind === "auto" && autoMode === null ? (
 						// An auto session before any mode loads: the same quiet tag.
@@ -2447,7 +2604,7 @@ ${draft}` : item.text);
 							className="pointer-events-none flex shrink-0 select-none items-center gap-1 text-xs font-medium uppercase tracking-wide text-muted-foreground"
 						>
 							<SparklesIcon className="size-3" />
-							Auto
+							{!narrowSession && str.kindTag.auto}
 						</span>
 					) : kind === "ask" ? (
 						// Ask sessions: no phase arc either — the same quiet tag.
@@ -2458,11 +2615,12 @@ ${draft}` : item.text);
 							className="pointer-events-none flex shrink-0 select-none items-center gap-1 text-xs font-medium uppercase tracking-wide text-muted-foreground"
 						>
 							<MessageCircleQuestionIcon className="size-3" />
-							Ask
+							{!narrowSession && str.kindTag.ask}
 						</span>
 					) : (
 						<PhaseChip phase={phases.at(-1) ?? "probe"} />
 					)}
+					<span className={narrowSession ? "hidden" : "contents"}><ReadingWidthToggle /></span>
 					<PluginSessionTopBarActions readContext={actionContext} captureContext={captureActionContext} refreshRef={refreshPluginActions} />
 				</TopBar>
 
@@ -2475,14 +2633,14 @@ ${draft}` : item.text);
 						<div data-session-find-root="" className={`${COLUMN} flex flex-1 flex-col gap-4 pt-4`}>
 							{messages.length === 0 && !busy && (
 								<ConversationEmptyState
-									title="New session"
+									title={str.newSession}
 									description={kind === "intake"
-										? "The intake reads what you attached, asks a few questions, and saves what it learns to Memory."
+										? str.emptyIntake
 										: sessionKind === "auto"
-											? "The agent picks teaching, practice or a direct answer as it goes."
+											? str.emptyAuto
 										: kind === "ask"
-											? "Ask your question; attach images, PDFs or other files if it helps."
-											: "The teacher will open by probing what you already know."}
+											? str.emptyAsk
+											: str.emptyTeach}
 								/>
 							)}
 
@@ -2530,6 +2688,8 @@ ${draft}` : item.text);
 											}
 											case "data-practice-thinking":
 												return <ThinkingCard key={pi} data={part.data as PracticeThinkingData} />;
+											case "data-mock-quiz":
+												return <MockQuizRequestLine key={pi} data={part.data} />;
 											case "data-practice-next":
 												// The learner's move-on signal (owner round 16): a compact
 												// centered mono-caps line — chrome, the dismissal register.
@@ -2540,7 +2700,7 @@ ${draft}` : item.text);
 														className="my-4 flex items-center justify-center gap-1.5 font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground"
 													>
 														<ArrowRightIcon className="size-3" />
-														Next problem
+														{str.nextProblem}
 													</div>
 												);
 											default:
@@ -2592,7 +2752,7 @@ ${draft}` : item.text);
 												<SubmittedImages images={m.parts.filter((part) => part.type === "image").map(part => ({ type: "image" as const, data: part.data as string, mimeType: part.mimeType as string }))} />
 											</div>
 									) : (
-									<Message from="assistant" className="max-w-full" data-older-transcript-row={mi < newestTurnFrom ? "" : undefined}>
+									<Message from="assistant" className="max-w-full" data-outline-message={m.id} data-older-transcript-row={mi < newestTurnFrom ? "" : undefined}>
 									<MessageContent className="w-full">
 											{/* Turn groups (owner, 2026-12-05): runs of working rows (tools,
 											    thinking, retries, the plan, the assessment, answered questions,
@@ -2628,7 +2788,7 @@ ${draft}` : item.text);
 												) {
 													return (
 														<SystemLine key={`retry-${pi}`} testId="tool-retry">
-															Retrying…
+															{str.retrying}
 														</SystemLine>
 													);
 												}
@@ -2677,7 +2837,7 @@ ${draft}` : item.text);
 													case "tool-recall": {
 														const malformed = !busy && malformedQuestions.find(call => call.messageId === part.sourceMessageId && call.contentIndex === part.sourceContentIndex && call.toolCallId === part.toolCallId);
 														if (malformed) return <MalformedQuestion key={pi} disabled={!!pending || compacting}
-															reason={pending ? "Answer or discard the remaining question first." : undefined}
+															reason={pending ? str.answerOrDiscardFirst : undefined}
 															onRetry={() => {
 																draftRef.current = null;
 																void send({ type: "retry-question", messageId: malformed.messageId, contentIndex: malformed.contentIndex, toolCallId: malformed.toolCallId });
@@ -2688,9 +2848,11 @@ ${draft}` : item.text);
 															// A set posed together shows as one card where its
 															// first answered question is (owner, 2026-12-08).
 															const answeredSet = answeredQuestionSet(m.parts, part);
-															if (answeredSet) return answeredSet.first ? <AnsweredQuestionSet key={pi} members={answeredSet.members} /> : null;
+															if (answeredSet) return answeredSet.first ? <AnsweredQuestionSet key={pi} members={answeredSet.members} nodeTitle={planNodeTitle} onPracticeMistakes={practiceMockMistakes} /> : null;
 															return (
-																<AnsweredCard key={pi} answer={part.output as QuestionAnswerData} input={part.input} toolCallId={part.toolCallId} sourceMessageId={part.sourceMessageId} />
+																<div key={pi} data-outline-key={outlineKeyOfPart(part)}>
+																	<AnsweredCard answer={part.output as QuestionAnswerData} input={part.input} toolCallId={part.toolCallId} sourceMessageId={part.sourceMessageId} />
+																</div>
 															);
 														}
 														return null;
@@ -2736,8 +2898,8 @@ ${draft}` : item.text);
 							{todoAtTail && <div className="mt-3"><TodoPanel items={todoItems} /></div>}
 							{compacting && (
 								<span className="flex items-center gap-2 font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground">
-									<BrailleSpinner label="Compacting context" />
-									<Shimmer duration={1}>COMPACTING CONTEXT…</Shimmer>
+									<BrailleSpinner label={str.compactingContext} />
+									<Shimmer duration={1}>{str.compactingContextShimmer}</Shimmer>
 								</span>
 							)}
 							{/* The working status line (owner, 2026-12-06): while a turn
@@ -2754,10 +2916,10 @@ ${draft}` : item.text);
 							{openingError && <p role="alert" className="text-sm text-destructive">{OPENING_PROMPT_FAILURE}</p>}
 							{error && (
 								<div className="flex items-center justify-between gap-3 rounded-lg border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm">
-									<span>Something went wrong: {error.refusalLabel ? `[${error.refusalLabel}] ` : ""}{error.message}</span>
+									<span>{str.somethingWentWrong}{error.refusalLabel ? `[${error.refusalLabel}] ` : ""}{error.message}</span>
 									{retryable && (
 										<Button variant="outline" size="xs" data-testid="retry-failed-turn" onClick={retryFailedTurn}>
-											Retry
+											{str.retry}
 										</Button>
 									)}
 								</div>
@@ -2806,7 +2968,7 @@ ${draft}` : item.text);
 					questionResetToken={questionResetToken}
 					onSaveQuestionDraft={(form) => { if (pending) saveQuestionDraft(pending.key, { form }); }}
 					workingRef={workingRef}
-					ask={asksHere && pending ? {
+					ask={asksHere && pending && !mockRun ? {
 						value: askSeed.questionId === pending.key ? askSeed.value : draftAsk, revision: askSeed.revision, focusToken: askSeed.focusToken,
 						onChange: setAskText, images: askImages, onPasteImages: addAskImages, onRemoveImage: removeAskImage, assist, canHint, settled: posingSaved,
 						askDisabledReason, onAsk: () => { void askTeacher(); }, onHint: hintNow, onRetryHint: retryHint, contextRef: askContextRef,
@@ -2823,6 +2985,15 @@ ${draft}` : item.text);
 					onSubmitThinking={submitThinking}
 					chatId={chatId}
 					onModelChange={recordSelectedModel}
+					statsTrailing={pacingApplies(sessionKind) || mockQuizApplies(sessionKind) ? <>
+						{mockQuizApplies(sessionKind) && (
+							<MockQuizLauncher
+								disabled={busy || compacting || !!pending || pluginOwnsDock || !!activeProblem || intakeLockView.locked || submissionRunner.occupied}
+								onStart={(request) => { void send({ type: "mock-quiz", ...request }); }}
+							/>
+						)}
+						{pacingApplies(sessionKind) && <SessionPacingMenu chatId={chatId} initialPacing={initialPacing} />}
+					</> : undefined}
 					plan={hasPlan ? <PlanMarginalia messages={messages} /> : undefined}
 					onOpenPlan={() => setPlanOpen(true)}
 					requiresReveal={requiresReveal}
@@ -2833,6 +3004,7 @@ ${draft}` : item.text);
 					cliContextWindow={cliContextWindowOf(nativeMessages)}
 					pricing={pricing}
 					cacheExpiry={cacheExpiry}
+					compactionThresholdTokens={compactionThresholdTokens}
 					onReserve={setDockReserve}
 					dictationSlot={<DictationBar dictation={dictation} disabled={pluginOwnsDock && !pluginMicAvailable} />}
 					dictationCancel={dictation.cancel}
@@ -2857,7 +3029,7 @@ ${draft}` : item.text);
 										onClick={() => setSetupOpen(true)}
 										className="rounded-sm border border-border bg-card px-3 py-1.5 font-ui text-xs text-foreground transition-colors hover:border-muted-foreground/50 hover:bg-accent cursor-pointer"
 									>
-										Set up your models
+										{str.setUpModels}
 									</button>
 								</div>
 							)
@@ -2907,7 +3079,7 @@ ${draft}` : item.text);
 							// applies.
 							nextProblem={nextReady}
 							onNext={sendNext}
-							placeholder={nextReady ? "Ask anything, or press Enter for the next one." : undefined}
+							placeholder={nextReady ? str.nextReadyPlaceholder : undefined}
 						/>
 					)}
 					onSubmitAnswer={(output) => {
@@ -2934,7 +3106,7 @@ ${draft}` : item.text);
 					}}
 				/>
 				</Conversation>
-				{sideThread.state?.mode === "panel" && (
+				{sideThread.state?.mode === "panel" && !narrowSession && (
 					<SideThreadPanel>
 						<SideThreadBody
 							key={sideThread.state.threadId}
@@ -2953,9 +3125,21 @@ ${draft}` : item.text);
 					</SideThreadPanel>
 				)}
 
-				{sideThread.state?.mode === "popover" && (
+				{outline && (
+					<SessionOutlineDrawer
+						outline={outline}
+						floating={narrowSession}
+						onClose={() => setOutlineOpen(false)}
+						onJump={jumpToOutline}
+						onOpenSide={openOutlineSide}
+						onOpenPlan={hasPlan ? () => { setPlanOpen(true); if (narrowSession) setOutlineOpen(false); } : undefined}
+					/>
+				)}
+
+				{(sideThread.state?.mode === "popover" || (sideThread.state && narrowSession)) && (
 					<SideThreadPopover
 						state={sideThread.state}
+						dockable={!narrowSession}
 						chatId={chatId}
 						draft={sideThread.draftFor(sideThread.state.threadId)}
 						readDraft={sideThread.draftFor.bind(null, sideThread.state.threadId)}
@@ -3230,6 +3414,8 @@ interface DockQuestionSet {
 	step: QuestionSetStep;
 	/** The shown question is locked (checked) or skipped: no form. */
 	held?: { state: "locked" | "skipped"; card?: React.ReactNode; onPrimary: () => void; onUnskip: () => void };
+	/** A mock quiz (finals-week plan #13): the flagged dots and its controls. */
+	mock?: { flagged: readonly boolean[]; bar: React.ReactNode };
 }
 
 /** Host-only composition/test seam; never part of the plugin SDK. */
@@ -3255,10 +3441,12 @@ export function DockOverlay({
 	cliContextWindow,
 	pricing,
 	cacheExpiry,
+	compactionThresholdTokens,
 	composer,
 	onSubmitAnswer,
 	chatId,
 	onModelChange,
+	statsTrailing,
 	onReserve,
 	plan,
 	onOpenPlan,
@@ -3332,11 +3520,14 @@ export function DockOverlay({
 	pricing?: SessionPricing;
 	/** Expired-cache rewrites for the stats popover (core/cache-expiry). */
 	cacheExpiry?: CacheExpiryStats | null;
+	compactionThresholdTokens?: number;
 	composer: React.ReactNode;
 	onSubmitAnswer: (output: QuestionAnswerData) => void;
 	/** The model control's pass-through (the stats bar hosts it). */
 	chatId: string;
 	onModelChange: (model: string | undefined) => void;
+	/** Right of the model control in the stats row: the pacing menu. */
+	statsTrailing?: React.ReactNode;
 	/** Reports the dock's settled height (block + gradient) — ChatView's
 	 *  dockReserve state feeds the transcript's spacer from it. */
 	onReserve: (h: number) => void;
@@ -3375,6 +3566,7 @@ export function DockOverlay({
 	composerLock?: { locked: boolean; onVerify: () => void };
 }) {
 	const controller = useOptionalInteractionLayers();
+	const str = useSessionStrings();
 	const { isAtBottom, scrollToBottom, scrollRef } = useStickToBottomContext();
 	// Render-fresh bottom state (flicker round): the arrival block below reads
 	// it DURING RENDER — the same value the after-paint effect used to read a
@@ -3429,15 +3621,15 @@ export function DockOverlay({
 	// Highlighting the question, its details or an option offers Hint, aimed
 	// at the selected part; it fires at once and ignores the box text.
 	const hintActions = useMemo<SelectionAction[]>(() => [{
-		id: "hint", label: "Hint", ariaLabel: "Ask for a hint on this selection", icon: LightbulbIcon,
+		id: "hint", label: str.hint, ariaLabel: str.hintOnSelection, icon: LightbulbIcon,
 		visible: (capture) => hintEnabledRef.current && (capture.part === "question" || capture.part === "context" || capture.part === "option"),
-		disabledLabel: (capture) => capture.selector.text.length > HINT_FOCUS_MAX ? "Shorten selection" : null,
+		disabledLabel: (capture) => capture.selector.text.length > HINT_FOCUS_MAX ? str.shortenSelection : null,
 		onSelect: (capture) => {
 			if (!hintEnabledRef.current || !onHintRef.current) return false;
 			void onHintRef.current({ focus: { text: capture.selector.text, part: capture.part as "question" | "context" | "option" } });
 			return true;
 		},
-	}], []);
+	}], [str]);
 
 	// Teach-question ARRIVAL state, applied during render — BEFORE the
 	// first paint (owner, scroll-honesty round 2026-09-25). Until now the
@@ -3917,7 +4109,7 @@ export function DockOverlay({
 					<div ref={viewportRef} data-dock-viewport="" className="pointer-events-auto">
 					<div ref={bodyRef}>
 					{setupCta}
-					{reconciliation === "failed" && <div role="alert" className="mb-2 rounded-2xl border bg-card px-4 py-3 text-sm">Could not sync the saved session. <Button type="button" variant="ghost" onClick={onRetrySync}>Retry syncing</Button></div>}
+					{reconciliation === "failed" && <div role="alert" className="mb-2 rounded-2xl border bg-card px-4 py-3 text-sm">{str.couldNotSync}<Button type="button" variant="ghost" onClick={onRetrySync}>{str.retrySyncing}</Button></div>}
 					{/* The queued-steer indicator (owner spec 2026-10-03): quiet
 					    one-liners above the shell - right-aligned to where its corner
 					    rounding starts, truncated, no background, no container. A
@@ -3947,18 +4139,18 @@ export function DockOverlay({
 								<PluginQuestionDock viewReader={customViewReader} snapshot={pluginQuestion} chatId={chatId} draft={pluginDraft} expanded={expanded} reveal={revealPending} onExpand={expandAndReveal} ready={pluginReady} available={pluginAvailable} reconciliation={reconciliation} onMicAvailable={onPluginMicAvailable} send={onPluginSend} dismiss={onPluginDismiss} prepareSubmission={onPreparePluginQuestion} />
 							) : unreadablePlugin ? (
 								<div className="px-4 py-3">
-									{reconciliation === "syncing" && <p role="status" className="text-sm text-muted-foreground">Preparing question…</p>}
-									{reconciliation === "ready" && <><p role="status" className="text-sm text-muted-foreground">Question unavailable</p><Button type="button" variant="ghost" disabled={!pluginReady} onClick={() => { void finishDictation().then(onPluginDismiss); }}>Dismiss question</Button></>}
+									{reconciliation === "syncing" && <p role="status" className="text-sm text-muted-foreground">{str.preparingQuestion}</p>}
+									{reconciliation === "ready" && <><p role="status" className="text-sm text-muted-foreground">{str.questionUnavailable}</p><Button type="button" variant="ghost" disabled={!pluginReady} onClick={() => { void finishDictation().then(onPluginDismiss); }}>{str.dismissQuestion}</Button></>}
 								</div>
 							) : pending ? (
 								<>
 								{!!questionResetToken && (
 									<p role="status" data-testid="question-options-corrected" className="px-4 pt-2 font-ui text-xs" style={{ color: "var(--lh-info)" }}>
-										The options were corrected — choose again.
+										{str.optionsCorrected}
 									</p>
 								)}
 								{questionSet && expanded && (
-									<QuestionSetNav index={questionSet.index} states={questionSet.states} onGo={questionSet.onGo} disabled={questionSet.sending} />
+									<QuestionSetNav index={questionSet.index} states={questionSet.states} onGo={questionSet.onGo} disabled={questionSet.sending} flagged={questionSet.mock?.flagged} trailing={questionSet.mock?.bar} />
 								)}
 								{questionSet?.held ? (expanded && (
 									<QuestionSetHeldView
@@ -4057,9 +4249,11 @@ export function DockOverlay({
 						cliContextWindow={cliContextWindow}
 						pricing={pricing}
 						cacheExpiry={cacheExpiry}
+						compactionThresholdTokens={compactionThresholdTokens}
 						dictationSlot={dictationSlot}
 						chatId={chatId}
 						onModelChange={onModelChange}
+						trailingSlot={statsTrailing}
 					/>
 					{/* The scroll-down disc (moved here from the Conversation,
 					    owner refinement round 2026-09-24): anchored to the BLOCK's
@@ -4115,7 +4309,7 @@ export function DockOverlay({
 								flankShown ? "opacity-100 blur-0" : "opacity-0 blur-md"
 							}`}
 						>
-							<Hint label="Open the full plan" side="bottom">
+							<Hint label={str.openFullPlan} side="bottom">
 								<button
 									type="button"
 									data-testid="plan-marginalia"
@@ -4129,11 +4323,11 @@ export function DockOverlay({
 									{plan}
 								</button>
 							</Hint>
-							<Hint label={planHidden ? "Show the plan" : "Hide the plan"} side="left">
+							<Hint label={planHidden ? str.showPlan : str.hidePlan} side="left">
 								<button
 									type="button"
 									data-testid="plan-marginalia-toggle"
-									aria-label={planHidden ? "Show the plan" : "Hide the plan"}
+									aria-label={planHidden ? str.showPlan : str.hidePlan}
 									onClick={() => setPlanHidden(!planHidden)}
 									// pairShift: stays over the card's corner when the pair centres.
 									style={{ translate: `${pairShift}px` }}

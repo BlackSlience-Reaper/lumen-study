@@ -570,6 +570,17 @@ function projectMarker(marker: LhMarkerMessage, out: LhViewMessage[]): void {
 			});
 			return;
 		}
+		case "mock-quiz": {
+			// The learner's mock-quiz request (finals-week plan #13): a
+			// centered line drawn off the details (count, minutes); the
+			// model reads the marker's content.
+			out.push({
+				id: marker.id,
+				role: "user",
+				parts: [{ type: "data-mock-quiz", id: `mq_${marker.id}`, data: marker.details }],
+			});
+			return;
+		}
 		case "side-question":
 		case "side-question-told":
 			// Raw context entries do not split the teaching segment or render

@@ -8,6 +8,7 @@ import { deepgramListenUrl, type DictationLanguage } from "@/src/core";
 import { useDictationLanguage } from "@/components/dictation-preference";
 import { setDictationActive } from "@/components/dictation-state";
 import { dispatchFocusedPluginShortcut } from "@/components/plugin-input-focus";
+import { useDictationStrings } from "@/components/i18n/dictation";
 export { isDictationActive } from "@/components/dictation-state";
 
 /**
@@ -765,6 +766,10 @@ export function DictationBar({ dictation, disabled = false, compact = false }: {
 }) {
 	const { phase, error, levelRef, toggle, active, clearError, blocked } = dictation;
 	const { open: openSettings } = useSettingsDialog();
+	const t = useDictationStrings();
+	// The hook's errors stay English (keyless is recognized by its text);
+	// only what the button shows is worded in the app's language.
+	const errorText = error === null ? null : t.error(error);
 	/** The keyless click (zero-keys wave, owner dictation trio): the errored
 	 *  idle button deep-links Settings → Keys → the Deepgram row and clears
 	 *  the error — the surface is clean when the user returns. Any other
@@ -815,7 +820,7 @@ export function DictationBar({ dictation, disabled = false, compact = false }: {
 		return (
 			<Hint
 				// The error line truncates in the button; its tooltip reveals it.
-				label={error ?? "Dictate"}
+				label={errorText ?? t.dictate}
 				action={error ? undefined : "toggle-dictation"}
 				side="top"
 			>
@@ -830,14 +835,14 @@ export function DictationBar({ dictation, disabled = false, compact = false }: {
 						}
 					}}
 					disabled={disabled || blocked}
-					aria-label={error ? `Dictation failed: ${error}` : "Start dictation"}
+					aria-label={errorText ? t.failed(errorText) : t.start}
 					data-testid="dictation-toggle"
 					className={compact
 						? `flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40 ${error ? "text-destructive" : "text-muted-foreground"}`
 						: "flex h-7 w-full items-center justify-center gap-1.5 rounded-md border border-border/50 bg-card/50 text-xs text-muted-foreground/70 shadow-lg backdrop-blur transition-colors hover:border-border hover:text-muted-foreground"}
 				>
 					<MicIcon className={compact ? "size-4" : "size-3.5"} />
-					{!compact && <span className="max-w-full truncate">{error ?? "Dictate"}</span>}
+					{!compact && <span className="max-w-full truncate">{errorText ?? t.dictate}</span>}
 				</button>
 			</Hint>
 		);
@@ -845,17 +850,17 @@ export function DictationBar({ dictation, disabled = false, compact = false }: {
 
 	return (
 		<div className="flex w-full min-w-0 items-center gap-2" data-testid="dictation-bar">
-			<Hint label="Stop dictation (Esc)" side="top">
+			<Hint label={t.stopHint} side="top">
 				<button
 					type="button"
 					onClick={toggle}
 					disabled={phase === "stopping"}
-					aria-label="Stop dictation"
+					aria-label={t.stopLabel}
 					data-testid="dictation-toggle"
 					className="flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-destructive/10 px-2 text-xs font-medium text-destructive transition-colors hover:bg-destructive/20"
 				>
 					{phase === "stopping" ? <Loader2Icon className="size-3.5 animate-spin" /> : <MicIcon className="size-3.5" />}
-					Stop
+					{t.stop}
 				</button>
 			</Hint>
 			<span className="size-1.5 shrink-0 animate-pulse rounded-full bg-destructive" aria-hidden />

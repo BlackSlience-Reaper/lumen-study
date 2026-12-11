@@ -285,6 +285,40 @@ body {
 	color: var(--lh-ink-italic);
 }
 
+/* Key points and pitfalls (finals-week plan #4, 2026-12-11): a GitHub
+   alert callout (md-blocks.tsx) is a quiet left rule over a faint tint of
+   the same hue, so it stands apart from the paragraphs around it without
+   a box: the accent for [!IMPORTANT] / [!NOTE] / [!TIP], the warning hue
+   for the pitfalls ([!WARNING] / [!CAUTION]). Sharp corners, no label
+   (owner rulings, 2026-10-07). A plain quote is its quieter sibling. */
+.lh-callout {
+	--lh-callout-hue: var(--primary);
+	margin-block: 1rem;
+	padding: 0.625rem 0.875rem;
+	border-left: 3px solid color-mix(in oklab, var(--lh-callout-hue) 80%, transparent);
+	background-color: color-mix(in oklab, var(--lh-callout-hue) 7%, transparent);
+}
+
+.lh-callout:is([data-alert-kind="warning"], [data-alert-kind="caution"]) {
+	--lh-callout-hue: var(--lh-warning);
+}
+
+.lh-quote {
+	margin-block: 1rem;
+	padding: 0.375rem 0.875rem;
+	border-left: 3px solid color-mix(in oklab, var(--foreground) 24%, transparent);
+	background-color: color-mix(in oklab, var(--foreground) 3%, transparent);
+	color: color-mix(in oklab, var(--foreground) 82%, var(--background));
+}
+
+.lh-quote > :first-child {
+	margin-top: 0;
+}
+
+.lh-quote > :last-child {
+	margin-bottom: 0;
+}
+
 /* Markdown lists indent from the prose edge (owner ask, 2026-09-24):
    streamdown ships list-inside with no container padding (top-level
    markers sit ON the text edge — nested lists get their pl-6 only via

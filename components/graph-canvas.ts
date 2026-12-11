@@ -660,6 +660,10 @@ export class GraphCanvasRenderer {
 	private geoVersion = 0; // bump = geometry inputs changed
 	private builtVersion = -1; // version the cache was built at
 	private nodesPath: Path2D | null = null;
+	/** Per-node fill colors (the mastery colors, finals-week plan #5): one
+	 *  path per color; null paints every node in the palette's node color. */
+	private nodeColors: ReadonlyMap<string, string> | null = null;
+	private coloredNodePaths: { color: string; path: Path2D }[] = [];
 	private shaftsPath: Path2D = new Path2D();
 	private headsPath: Path2D = new Path2D();
 	private regionCanvas: HTMLCanvasElement | null = null;
@@ -917,6 +921,15 @@ export class GraphCanvasRenderer {
 		);
 		ctx.font = prevFont;
 		if (changed) this.markDirty();
+	}
+
+	/** Paint nodes in their own colors (hex), or all alike with null. */
+	setNodeColors(colors: ReadonlyMap<string, string> | null): void {
+		if (colors === null && this.nodeColors === null) return;
+		if (colors && this.nodeColors && colors.size === this.nodeColors.size && [...colors].every(([id, c]) => this.nodeColors!.get(id) === c)) return;
+		this.nodeColors = colors;
+		this.geoVersion++;
+		this.markDirty();
 	}
 
 	setVisible(visible: ReadonlySet<string> | null): void {
@@ -1294,12 +1307,21 @@ export class GraphCanvasRenderer {
 		// Node discs: one Path2D, one fill() per frame. Implication nodes
 		// are pure geometry — never a disc, never a label, never picked.
 		const nodesPath = new Path2D();
+		const byColor = new Map<string, Path2D>();
 		for (const n of data.nodes) {
 			if (!isVisible(n.id) || isImpNodeId(n.id)) continue;
 			nodesPath.moveTo(n.x + nodeR, n.y);
 			nodesPath.arc(n.x, n.y, nodeR, 0, Math.PI * 2);
+			const color = this.nodeColors?.get(n.id);
+			if (color) {
+				let path = byColor.get(color);
+				if (!path) byColor.set(color, path = new Path2D());
+				path.moveTo(n.x + nodeR, n.y);
+				path.arc(n.x, n.y, nodeR, 0, Math.PI * 2);
+			}
 		}
 		this.nodesPath = nodesPath;
+		this.coloredNodePaths = [...byColor].map(([color, path]) => ({ color, path }));
 
 		// Edge shafts + arrowheads (rendering arc, owner 2026-09-30): all
 		// arrows are PLAIN single shafts — the old double-shaft glyph is
@@ -1716,9 +1738,14 @@ export class GraphCanvasRenderer {
 			ctx.fill(this.headsPath);
 		}
 
-		// 4. Nodes: one cached Path2D, one fill.
+		// 4. Nodes: one cached Path2D, one fill — then, with per-node colors
+		//    on, each color's discs over it.
 		ctx.fillStyle = data.colors.node;
 		ctx.fill(this.nodesPath);
+		for (const { color, path } of this.coloredNodePaths) {
+			ctx.fillStyle = color;
+			ctx.fill(path);
+		}
 
 		// 6. Node labels — one global gate, faded together. World-scaled
 		// with the graph (they grow as you zoom in, Obsidian-style).
@@ -1744,8 +1771,9 @@ export class GraphCanvasRenderer {
 				: this.hoverNode;
 			if (n) {
 				const glow = ctx.createRadialGradient(n.x, n.y, nodeR, n.x, n.y, glowOuter);
-				glow.addColorStop(0, rgbaFromHex(data.colors.node, GLOW_ALPHA * this.hoverFade));
-				glow.addColorStop(1, rgbaFromHex(data.colors.node, 0));
+				const glowColor = this.nodeColors?.get(n.id) ?? data.colors.node;
+				glow.addColorStop(0, rgbaFromHex(glowColor, GLOW_ALPHA * this.hoverFade));
+				glow.addColorStop(1, rgbaFromHex(glowColor, 0));
 				ctx.fillStyle = glow;
 				ctx.beginPath();
 				ctx.arc(n.x, n.y, glowOuter, 0, Math.PI * 2);

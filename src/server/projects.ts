@@ -11,7 +11,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { DEFAULT_PROJECT_ID, isProjectId, projectIdOf, type ProjectInstructionsSnapshot, type ProjectRecord } from "../core/contracts/projects.ts";
+import { DEFAULT_PROJECT_ID, isExamDate, isProjectId, PROJECT_GOAL_MAX, projectIdOf, type ProjectInstructionsSnapshot, type ProjectRecord } from "../core/contracts/projects.ts";
 import { currentProjectOf, mintProjectId, projectInstructionsSnapshot } from "../core/projects.ts";
 import { projectExtractionBusy } from "../agent/subagents/extraction.ts";
 import { removeProjectDirectory } from "../store/project-dirs.ts";
@@ -101,35 +101,69 @@ function parseInstructions(value: unknown): string {
 	return value;
 }
 
-/** POST /api/projects {name, instructions?}: a new project, not made current. */
+/** examDate: "YYYY-MM-DD", or null (or "") to clear it. */
+function parseExamDate(value: unknown): string | null {
+	if (value === null || value === "") return null;
+	if (!isExamDate(value)) throw new ProjectError("examDate must be a date as YYYY-MM-DD, or null", 400, "bad_exam_date");
+	return value;
+}
+
+/** goal: free text; empty clears it. */
+function parseGoal(value: unknown): string | null {
+	if (typeof value !== "string") throw new ProjectError("goal must be a string", 400, "bad_goal");
+	return value.trim() ? value.trim().slice(0, PROJECT_GOAL_MAX) : null;
+}
+
+/** The exam date and goal a body sets (null clears), absent when untouched. */
+function examFields(body: Record<string, unknown>): { examDate?: string | null; goal?: string | null } {
+	return {
+		...(body.examDate !== undefined ? { examDate: parseExamDate(body.examDate) } : {}),
+		...(body.goal !== undefined ? { goal: parseGoal(body.goal) } : {}),
+	};
+}
+
+function withExamFields(project: ProjectRecord, fields: { examDate?: string | null; goal?: string | null }): ProjectRecord {
+	const next = { ...project };
+	if (fields.examDate !== undefined) { if (fields.examDate === null) delete next.examDate; else next.examDate = fields.examDate; }
+	if (fields.goal !== undefined) { if (fields.goal === null) delete next.goal; else next.goal = fields.goal; }
+	return next;
+}
+
+/** POST /api/projects {name, instructions?, examDate?, goal?}: a new
+ *  project, not made current. */
 export function createProject(raw: unknown): ProjectRecord {
 	const body = bodyObject(raw);
 	const name = parseName(body.name);
 	const instructions = body.instructions === undefined ? "" : parseInstructions(body.instructions);
+	const exam = examFields(body);
 	const state = stores.projectStore.read();
 	const now = new Date().toISOString();
-	const project: ProjectRecord = { id: mintProjectId(state, () => randomUUID()), name, instructions, createdAt: now, updatedAt: now };
+	const project: ProjectRecord = withExamFields({ id: mintProjectId(state, () => randomUUID()), name, instructions, createdAt: now, updatedAt: now }, exam);
 	stores.projectStore.write({ ...state, projects: [...state.projects, project] });
 	return project;
 }
 
-/** PATCH /api/projects/:id {name?, instructions?}. Changed instructions
- *  reach only sessions created afterwards; existing sessions keep their
- *  snapshot. The default project can be renamed like any other. */
+/** PATCH /api/projects/:id {name?, instructions?, examDate?, goal?}.
+ *  Changed instructions reach only sessions created afterwards; existing
+ *  sessions keep their snapshot. The default project can be renamed like
+ *  any other. examDate null (or "") and goal "" clear them. */
 export function updateProject(id: string, raw: unknown): ProjectRecord {
 	const body = bodyObject(raw);
-	if (body.name === undefined && body.instructions === undefined) throw new ProjectError("Body must set name or instructions", 400, "bad_request");
+	if (body.name === undefined && body.instructions === undefined && body.examDate === undefined && body.goal === undefined) {
+		throw new ProjectError("Body must set name, instructions, examDate or goal", 400, "bad_request");
+	}
 	const name = body.name === undefined ? undefined : parseName(body.name);
 	const instructions = body.instructions === undefined ? undefined : parseInstructions(body.instructions);
+	const exam = examFields(body);
 	const state = stores.projectStore.read();
 	const existing = state.projects.find((p) => p.id === id);
 	if (!existing) throw new ProjectError("No such project", 404, "not_found");
-	const project: ProjectRecord = {
+	const project: ProjectRecord = withExamFields({
 		...existing,
 		...(name !== undefined ? { name } : {}),
 		...(instructions !== undefined ? { instructions } : {}),
 		updatedAt: new Date().toISOString(),
-	};
+	}, exam);
 	stores.projectStore.write({ ...state, projects: state.projects.map((p) => (p.id === id ? project : p)) });
 	return project;
 }

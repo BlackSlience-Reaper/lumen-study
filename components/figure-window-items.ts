@@ -26,6 +26,8 @@ import {
 	type VisualResult,
 } from "@/src/core";
 import { clampDragged, type SideThreadViewport } from "./side-thread-float";
+import { figureStrings } from "./i18n/figures";
+import type { AppLanguage } from "@/src/core";
 
 export type FigureWindowKind = "figure" | "demo" | "image" | "diagram";
 
@@ -115,9 +117,9 @@ export function imageItemName(details: Pick<ShowImageDetails, "path" | "caption"
 }
 
 /** "figure-3" → "Figure 3"; anything else → "Figure". */
-export function figureItemName(label: string | undefined): string {
+export function figureItemName(label: string | undefined, locale: AppLanguage = "en"): string {
 	const n = label ? /^figure-(\d+)$/.exec(label)?.[1] : undefined;
-	return n ? `Figure ${n}` : "Figure";
+	return figureStrings(locale).figureName(n);
 }
 
 type MdNode = {
@@ -196,11 +198,13 @@ function artifactOf(message: LhViewMessage): SubagentArtifactData | undefined {
  * (mermaid, plus the installed plugins' figure languages). The message still
  * streaming only contributes the diagrams whose fence has closed.
  */
-export function figureWindowItems({ record, view, figureLanguages, streamingMessageId = null }: {
+export function figureWindowItems({ record, view, figureLanguages, streamingMessageId = null, locale = "en" }: {
 	record: readonly LhMessage[];
 	view: readonly LhViewMessage[];
 	figureLanguages: ReadonlySet<string>;
 	streamingMessageId?: string | null;
+	/** The names' language ("Figure 3" / "图 3"). */
+	locale?: AppLanguage;
 }): FigureWindowItem[] {
 	const labels = new Map(transcriptRefsOf(record).map((ref) => [`${ref.kind}:${ref.key}`, ref.label]));
 	const items: FigureWindowItem[] = [];
@@ -218,7 +222,7 @@ export function figureWindowItems({ record, view, figureLanguages, streamingMess
 			if (artifact.kind === "visual") {
 				const result = artifact.result as VisualResult;
 				if (typeof result?.svg === "string" && result.svg.length > 0) {
-					push({ kind: "figure", key: figureItemKey(message.id), name: figureItemName(labels.get(`figure:${message.id}`)), messageId: message.id, result, inverted });
+					push({ kind: "figure", key: figureItemKey(message.id), name: figureItemName(labels.get(`figure:${message.id}`), locale), messageId: message.id, result, inverted });
 				}
 			} else if (artifact.kind === "demo") {
 				const result = artifact.result as DemoResult;
@@ -237,7 +241,7 @@ export function figureWindowItems({ record, view, figureLanguages, streamingMess
 					const key = diagramItemKey(fence.language, fence.source);
 					if (seen.has(key)) continue;
 					push({
-						kind: "diagram", key, name: `Diagram ${++diagrams}`, language: fence.language, source: fence.source,
+						kind: "diagram", key, name: figureStrings(locale).diagramName(++diagrams), language: fence.language, source: fence.source,
 						...(fence.meta ? { meta: fence.meta } : {}), ...(sourceId ? { messageId: sourceId } : {}),
 					});
 				}

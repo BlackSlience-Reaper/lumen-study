@@ -58,6 +58,12 @@ export function createServerLearningData() {
 			try { return JSON.parse(fs.readFileSync(name === "format.json" ? format : RENDER_SETTINGS_FILE, "utf8")); }
 			catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return null; throw error; }
 		},
+		readProject(projectId) {
+			const id = pluginProject(projectId);
+			const project = stores.projectStore.read().projects.find((p) => p.id === id);
+			if (!project) throw new Error("Unknown project");
+			return { id, name: project.name, ...(project.examDate ? { examDate: project.examDate } : {}), ...(project.goal ? { goal: project.goal } : {}) };
+		},
 	});
 }
 

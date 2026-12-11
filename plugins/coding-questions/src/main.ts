@@ -4,7 +4,7 @@ import { mountCommandCard } from "./command-card.ts";
 import { COMMAND_TOOL } from "./command-name.ts";
 import { QUESTION_TYPE_ID, PROBLEM_TYPE_ID, type CodingPayload, type CodingQuestionPayload } from "./contract.ts";
 import { mountAnswered, mountAnswerEditor, mountSubmissionEditor, type EditorEnvironment } from "./editor.ts";
-import { setLanguage } from "./i18n.ts";
+import { setLanguage, t } from "./i18n.ts";
 import { mountTestResult } from "./result-view.ts";
 import { mountSettingsPage } from "./settings-view.ts";
 import { mountModelSolution } from "./solution-view.ts";
@@ -15,7 +15,7 @@ function mountRecordedTests(container: HTMLElement, ctx: PluginFrontendContext, 
   const result = "result" in outcome ? readTestResult(outcome.result) : null;
   const failure: CodingTestResult = {
     status: "error", exitCode: null, stdout: "", stderr: "", stdoutTruncated: false, stderrTruncated: false,
-    message: "error" in outcome ? outcome.error : "Saved test result is unavailable.",
+    message: "error" in outcome ? outcome.error : t().savedResultUnavailable,
   };
   return mountTestResult(container, ctx.ui, result ?? failure, signal, headerContainer, expandOnFailure);
 }

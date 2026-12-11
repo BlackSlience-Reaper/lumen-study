@@ -29,6 +29,8 @@ import {
 } from "@/components/question-layout";
 import { useQuestionLayout, type QuestionLayoutRequest } from "@/components/use-question-layout";
 import { SOURCE_ATTRIBUTE } from "@/components/selection-text";
+import { useAppLocale } from "@/components/app-locale";
+import { answerCardStrings, useAnswerCardStrings } from "@/components/i18n/answer-cards";
 
 /** Marks the teacher's side of an answered question as quotable text of its
  *  message (owner, 2026-12-04): the transcript's Cite / Ask toolbar reads
@@ -47,6 +49,7 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
 /** "Hints used (n)": the hints he was given on this question, collapsed.
  *  Plain local state: not one of the Mod+T / Mod+Y / Appearance disclosures. */
 function HintsUsed({ hints, source }: { hints: QuestionHintSnapshot[]; source: SourceMark }) {
+	const t = useAnswerCardStrings();
 	const [open, setOpen] = useState(false);
 	return (
 		<div className="mt-2.5" data-testid="hints-used">
@@ -57,13 +60,13 @@ function HintsUsed({ hints, source }: { hints: QuestionHintSnapshot[]; source: S
 				className="lh-disclosure-toggle -ml-1.5 inline-flex cursor-pointer select-none items-center gap-1.5 rounded-md px-1.5 py-1 text-[13.5px] font-medium text-foreground/78 hover:text-foreground"
 			>
 				<ChevronRight aria-hidden className={cn("lh-chevron size-3.5 opacity-75", open && "rotate-90 opacity-100")} />
-				<span>{open ? "Hide hints" : `Hints used (${hints.length})`}</span>
+				<span>{open ? t.hideHints : t.hintsUsed(hints.length)}</span>
 			</button>
 			{open && (
 				<ol className="lh-why-box lh-disclosure-reveal mt-2 flex flex-col gap-2 rounded-lg px-3.5 py-2.5 text-[14.5px] leading-[1.65]">
 					{hints.map((hint, i) => (
 						<li key={`${hint.at}-${i}`} data-testid="used-hint">
-							<span className="mr-1 font-semibold text-foreground">Hint {i + 1}:</span>
+							<span className="mr-1 font-semibold text-foreground">{t.hintLabel(i + 1)}</span>
 							<span {...source}><ToolContentResponse className="inline [font-size:inherit]! [line-height:inherit]! [&>p:first-child]:inline [&>p:first-child]:m-0">{hint.text}</ToolContentResponse></span>
 						</li>
 					))}
@@ -95,7 +98,9 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 	/** Its place in a question set posed together ("Question 2 of 4"). */
 	setPosition?: { index: number; total: number } | null;
 }) {
-	const setLabel = setPosition ? <span data-testid="question-set-label" className="font-ui text-[13px] font-medium normal-case tracking-normal text-foreground/70">Question {setPosition.index} of {setPosition.total}</span> : null;
+	const locale = useAppLocale();
+	const t = answerCardStrings(locale);
+	const setLabel = setPosition ? <span data-testid="question-set-label" className="font-ui text-[13px] font-medium normal-case tracking-normal text-foreground/70">{t.questionOf(setPosition.index, setPosition.total)}</span> : null;
 	const answer = answerForPresentation(savedAnswer, input);
 	// The question's fill-in form: its submitted text shows as the filled form.
 	const rawTemplate = (input as { thinkingTemplate?: unknown } | undefined)?.thinkingTemplate;
@@ -159,7 +164,7 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 		? { available: cardInner, base: geometry.base, floor: geometry.floor, key: fontKey }
 		: null;
 	const multiSelect = (answer.kind === "quiz" ? parseQuizInput(input)?.multiSelect : parseAskInput(input)?.multiSelect) ?? false;
-	const label = questionCardLabel(answer.tool, answer.kind, answer.questionType, answer.format);
+	const label = questionCardLabel(answer.tool, answer.kind, answer.questionType, answer.format, locale);
 	// The question helper's part: a challenge's attempts, its give-up, a grade.
 	const assist = savedAnswer.assist;
 	const attemptsStrip = assist?.attempts?.length
@@ -186,7 +191,7 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 				context: detailsRef.current,
 				options: labels,
 				optionLetters: answer.options?.map(({ index }) => optionLetters.get(index)),
-			});
+			}, locale);
 			return { root: live.root, ...standIn, media: { question: live.question, options: live.options } };
 		},
 	});
@@ -199,7 +204,7 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 		return (
 			<div className="lh-answered-card rounded-xl border p-4 text-[14.5px] text-foreground/80">
 				{setLabel && <div className="mb-1.5">{setLabel}</div>}
-				<span className="font-medium text-foreground" {...source}>{answer.questionText}</span> — skipped
+				<span className="font-medium text-foreground" {...source}>{answer.questionText}</span>{t.skippedSuffix}
 				{attemptsStrip}
 				{answer.hints?.length ? <HintsUsed hints={answer.hints} source={source} /> : null}
 			</div>
@@ -212,7 +217,7 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 		return (
 			<div className="lh-answered-card rounded-xl border p-4 text-[14.5px] text-foreground/80" data-testid="paused-card">
 				{setLabel && <div className="mb-1.5">{setLabel}</div>}
-				<span className="font-medium text-foreground" {...source}>{answer.questionText}</span> — paused{answer.aside.role === "asked" ? ": you asked the teacher" : ""}
+				<span className="font-medium text-foreground" {...source}>{answer.questionText}</span>{t.pausedSuffix(answer.aside.role === "asked")}
 				{answer.hints?.length ? <HintsUsed hints={answer.hints} source={source} /> : null}
 			</div>
 		);
@@ -271,7 +276,7 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 		    ThinkingBlock, instead of an inset inside the answer. Same muted
 		    rail as before; the label is now plain "Your thinking". */}
 		{(answer.readingThinking || answer.images?.readingThinking?.length) && (
-			<ThinkingBlock testId="reading-thinking-block" label="Your thinking" text={answer.readingThinking ?? ""} images={answer.images?.readingThinking} />
+			<ThinkingBlock testId="reading-thinking-block" label={t.yourThinking} text={answer.readingThinking ?? ""} images={answer.images?.readingThinking} />
 		)}
 		{/* [&>*:last-child]:mb-0 (owner round, 2026-10-07): on ask cards the
 		    thinking row is the last child — its my-3 stacked with the card's
@@ -296,14 +301,14 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 			    transcript. No `tool` on old records: kind labels as before. */}
 				{label}
 				{gaveUp ? (
-					<StatusBadge text="showed answer" />
+					<StatusBadge text={t.verdict["showed answer"]} />
 				) : (isQuiz || (isExplain && typeof answer.correct === "boolean")) &&
 					(answer.dontKnow ? (
-						<StatusBadge text="didn't know" />
+						<StatusBadge text={t.verdict["didn't know"]} />
 					) : answer.correct ? (
-						<StatusBadge text={answer.questionType === "challenge" && hintCount > 0 ? `correct · ${hintCount} ${hintCount === 1 ? "hint" : "hints"}` : "correct"} color="var(--lh-success)" {...pop} />
+						<StatusBadge text={answer.questionType === "challenge" && hintCount > 0 ? t.correctWithHints(hintCount) : t.verdict.correct} color="var(--lh-success)" {...pop} />
 					) : (
-						<StatusBadge text="incorrect" color="var(--lh-error)" {...pop} />
+						<StatusBadge text={t.verdict.incorrect} color="var(--lh-error)" {...pop} />
 					))}
 				{setLabel && <span className="ml-auto">{setLabel}</span>}
 			</div>
@@ -400,7 +405,7 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 				</div>
 			) : <div className="lh-prose mt-2.5 whitespace-pre-wrap text-[15.5px] leading-[1.6] text-foreground">{typedAnswer(answer.text)}</div>)}
 			{graded?.feedback && <div data-testid="grader-feedback" className="mt-2.5 text-[14.5px] leading-[1.65] text-foreground/90" {...source}><GraderFeedback>{graded.feedback}</GraderFeedback></div>}
-			{grade && "error" in grade && <div data-testid="not-graded" className="mt-2 text-[13px] text-foreground/70">Not graded automatically</div>}
+			{grade && "error" in grade && <div data-testid="not-graded" className="mt-2 text-[13px] text-foreground/70">{t.notGraded}</div>}
 			<SubmittedImages images={answer.images?.answer} />
 
 			{/* The confidence record (owner round 6): the slider's rail, disc
@@ -420,7 +425,7 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 				</div>
 			)}
 			{answer.dontKnow && isQuiz && (
-				<div className="mt-2.5 text-[14.5px] text-foreground/80">Answered “I don't know”.</div>
+				<div className="mt-2.5 text-[14.5px] text-foreground/80">{t.answeredDontKnow}</div>
 			)}
 			</div>
 			</div>
@@ -434,7 +439,7 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 				    the accent lift read too light); rail only, heights identical. */
 				<ThinkingBlock
 					testId="your-thinking"
-					label="Your thinking"
+					label={t.yourThinking}
 					text={answer.thinking ?? answer.note ?? ""}
 					images={answer.images?.thinking}
 					inCard
@@ -456,11 +461,11 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 						className="lh-disclosure-toggle -ml-1.5 inline-flex cursor-pointer select-none items-center gap-1.5 rounded-md px-1.5 py-1 text-[13.5px] font-medium text-foreground/78 hover:text-foreground"
 					>
 						<ChevronRight aria-hidden className={cn("lh-chevron size-3.5 opacity-75", whyOpen && "rotate-90 opacity-100")} />
-						<span>{whyOpen ? "Hide why" : "Why"}</span>
+						<span>{whyOpen ? t.hideWhy : t.why}</span>
 					</button>
 					{whyOpen && (
 						<div className="lh-why-box lh-disclosure-reveal mt-2 rounded-lg px-3.5 py-2.5 text-[14.5px] leading-[1.68]">
-							<span className="font-semibold text-foreground">Why: </span>
+							<span className="font-semibold text-foreground">{t.whyLabel}</span>
 							{/* Keep the first paragraph beside the label, not every paragraph:
 							   later paragraphs must retain their recovered document structure. */}
 							<span {...source}><ToolContentResponse className="inline [font-size:inherit]! [line-height:inherit]! [&>p:first-child]:inline [&>p:first-child]:m-0">{answer.explanation}</ToolContentResponse></span>
@@ -475,7 +480,7 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 			{isExplain && finalAnswer && (
 				<div data-testid="numeric-reveal" className="mt-3.5">
 					<div className="lh-answer-box rounded-lg px-3.5 py-2.5 text-[15px] leading-[1.6]">
-						<span className="font-semibold text-foreground">The answer: </span>
+						<span className="font-semibold text-foreground">{t.theAnswer}</span>
 						<span className="font-medium text-foreground" {...source}><ToolContentResponse className="inline [font-size:inherit]! [line-height:inherit]! [&>p:first-child]:inline [&>p:first-child]:m-0">{finalAnswer}</ToolContentResponse></span>
 					</div>
 					{answer.committed && (
@@ -487,11 +492,11 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 								className="lh-disclosure-toggle -ml-1.5 inline-flex cursor-pointer select-none items-center gap-1.5 rounded-md px-1.5 py-1 text-[13.5px] font-medium text-foreground/78 hover:text-foreground"
 							>
 								<ChevronRight aria-hidden className={cn("lh-chevron size-3.5 opacity-75", whyOpen && "rotate-90 opacity-100")} />
-								<span>{whyOpen ? "Hide why" : "Why"}</span>
+								<span>{whyOpen ? t.hideWhy : t.why}</span>
 							</button>
 							{whyOpen && (
 								<div className="lh-why-box lh-disclosure-reveal mt-2 rounded-lg px-3.5 py-2.5 text-[14.5px] leading-[1.68]">
-									<span className="font-semibold text-foreground">Why: </span>
+									<span className="font-semibold text-foreground">{t.whyLabel}</span>
 									<span {...source}><ToolContentResponse className="inline [font-size:inherit]! [line-height:inherit]! [&>p:first-child]:inline [&>p:first-child]:m-0">{answer.committed}</ToolContentResponse></span>
 								</div>
 							)}
@@ -501,7 +506,7 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId, sourceMes
 			)}
 			{isExplain && !finalAnswer && answer.committed && (
 				<div className="lh-answer-box mt-3.5 rounded-lg px-3.5 py-2.5 text-[15px] leading-[1.6]">
-					<span className="font-semibold text-foreground">The answer: </span>
+					<span className="font-semibold text-foreground">{t.theAnswer}</span>
 					<span {...source}><ToolContentResponse className="inline [font-size:inherit]! [line-height:inherit]! [&>p:first-child]:inline [&>p:first-child]:m-0">{answer.committed}</ToolContentResponse></span>
 				</div>
 			)}

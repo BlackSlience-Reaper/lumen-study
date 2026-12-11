@@ -23,6 +23,7 @@ import { Hint } from "@/components/ui/hint";
 import { useAppearance } from "@/components/settings/appearance";
 import { InteractionLayerOwner, useInteractionLayer } from "./interaction-layers";
 import { PlanCommentEditor } from "./plan-approval-card";
+import { usePlanStrings } from "@/components/i18n/plan";
 
 /**
  * PLAN BLOCKS — the plan lives in the chat (wave 4): persisted
@@ -415,6 +416,7 @@ export function PlanDiagram({
 	/** Nodes carrying a learner comment get a dot on their corner. */
 	commentedIds?: ReadonlySet<string>;
 }) {
+	const str = usePlanStrings();
 	// Pad only the full-extent render — the plan window's override viewBox is
 	// a deliberate viewport crop, and the popup keeps its own fit margins.
 	const pad = viewBoxOverride ? 0 : (padUnits ?? 0);
@@ -442,7 +444,7 @@ export function PlanDiagram({
 						: {}),
 			}}
 			role={onNodeClick ? "group" : "img"}
-			aria-label="Plan diagram"
+			aria-label={str.planDiagram}
 		>
 			<defs>
 				<marker
@@ -532,7 +534,7 @@ export function PlanDiagram({
 						data-plan-node={onNodeClick ? n.id : undefined}
 						role={onNodeClick ? "button" : undefined}
 						tabIndex={onNodeClick ? 0 : undefined}
-						aria-label={onNodeClick ? `Comment on ${n.title}` : undefined}
+						aria-label={onNodeClick ? str.commentOn(n.title) : undefined}
 						className={onNodeClick ? "group cursor-pointer outline-none" : undefined}
 						onClick={onNodeClick ? () => onNodeClick(n.id) : undefined}
 						onKeyDown={onNodeClick ? (e) => {
@@ -601,12 +603,13 @@ export function PlanBlock({ data, onOpen }: { data: PlanBlockData; onOpen: () =>
 	const statusOf = (id: string): PlanNodeStatus => statusMap.get(id) ?? "upcoming";
 	const plan = usePlanLayout(data);
 	const { appearance } = useAppearance();
+	const str = usePlanStrings();
 	return (
-		<Hint label="Open the full plan" side="bottom">
+		<Hint label={str.openFullPlan} side="bottom">
 <button
 			type="button"
 			data-testid="plan-block-full"
-			aria-label="Open the full plan"
+			aria-label={str.openFullPlan}
 			onClick={onOpen}
 			className="block w-full text-left"
 		>
@@ -813,6 +816,7 @@ export function PlanPopup({ messages, onClose, commenting }: { messages: readonl
 	};
 
 	const markerId = useId().replace(/[^a-zA-Z0-9-]/g, "");
+	const str = usePlanStrings();
 
 	return (
 		<InteractionLayerOwner.Provider value={layer.id}>
@@ -826,21 +830,21 @@ export function PlanPopup({ messages, onClose, commenting }: { messages: readonl
 			// Ranked inside the session's bounded view stack, below app modals.
 			style={{ zIndex: 100 + layer.order }}
 			role="region"
-			aria-label="The full plan"
+			aria-label={str.theFullPlan}
 			onClick={(e) => {
 				if (e.target === e.currentTarget) onClose();
 			}}
 		>
 			<div className="mb-2 flex items-center gap-2">
-				<span className="text-sm font-medium">The plan</span>
+				<span className="text-sm font-medium">{str.thePlan}</span>
 				<span className="text-xs text-muted-foreground">
-					{commenting ? "click a node to comment on it" : "live — statuses derive from your check outcomes"}
+					{commenting ? str.popupCommentHint : str.popupLiveHint}
 				</span>
-				<Hint label="Close" binding="escape" side="left">
+				<Hint label={str.close} binding="escape" side="left">
 <button
 					type="button"
 					onClick={onClose}
-					aria-label="Close"
+					aria-label={str.close}
 					data-testid="plan-popup-close"
 					className="ml-auto rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 				>
@@ -920,22 +924,22 @@ export function PlanPopup({ messages, onClose, commenting }: { messages: readonl
 							);
 						})()}
 						<div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between p-2">
-							<span className="text-xs text-muted-foreground/60">Drag to pan · scroll to zoom</span>
+							<span className="text-xs text-muted-foreground/60">{str.panZoomHint}</span>
 							<div className="flex gap-1">
-								<Hint label="Zoom out" side="bottom">
+								<Hint label={str.zoomOut} side="bottom">
 <button
 									type="button"
-									aria-label="Zoom out"
+									aria-label={str.zoomOut}
 									onClick={() => stepZoom(1 / 1.25)}
 									className="pointer-events-auto flex size-7 items-center justify-center rounded-md border border-border/70 bg-card/80 text-muted-foreground backdrop-blur transition-colors hover:bg-accent hover:text-foreground"
 								>
 									<MinusIcon className="size-3.5" />
 								</button>
 </Hint>
-								<Hint label="Fit plan to screen" side="bottom">
+								<Hint label={str.fitToScreen} side="bottom">
 <button
 									type="button"
-									aria-label="Fit plan to screen"
+									aria-label={str.fitToScreen}
 									onClick={fitView}
 									data-testid="plan-popup-fit"
 									className="pointer-events-auto flex size-7 items-center justify-center rounded-md border border-border/70 bg-card/80 text-muted-foreground backdrop-blur transition-colors hover:bg-accent hover:text-foreground"
@@ -943,10 +947,10 @@ export function PlanPopup({ messages, onClose, commenting }: { messages: readonl
 									<MaximizeIcon className="size-3.5" />
 								</button>
 </Hint>
-								<Hint label="Zoom in" side="bottom">
+								<Hint label={str.zoomIn} side="bottom">
 <button
 									type="button"
-									aria-label="Zoom in"
+									aria-label={str.zoomIn}
 									onClick={() => stepZoom(1.25)}
 									className="pointer-events-auto flex size-7 items-center justify-center rounded-md border border-border/70 bg-card/80 text-muted-foreground backdrop-blur transition-colors hover:bg-accent hover:text-foreground"
 								>
@@ -958,7 +962,7 @@ export function PlanPopup({ messages, onClose, commenting }: { messages: readonl
 					</>
 				) : (
 					<div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-						No plan in this session yet.
+						{str.noPlanYet}
 					</div>
 				)}
 			</div>

@@ -11,6 +11,7 @@ import { NEW_PROJECT_PATH, pathAfterSwitch } from "@/components/project-navigati
 import { cn } from "@/lib/utils";
 import { SOURCE_DRAG_TYPE } from "@/components/source-folder-tree";
 import { isSessionDrag, parseSessionDrag } from "@/components/session-drag";
+import { useProjectStrings } from "@/components/i18n/projects";
 
 /*
  * The sidebar's project switcher: the current project's name on a quiet row
@@ -33,6 +34,7 @@ export function ProjectMenuBody({ projects, current, onSelect, onNew, onSettings
 	 *  project is not a target: the sessions already live there. */
 	onDropSessions?: (projectId: string, ids: string[]) => void;
 }) {
+	const t = useProjectStrings();
 	const [dropOver, setDropOver] = useState<string | null>(null);
 	const dropProps = (id: string) => onDropSessions ? {
 		onDragOver(e: DragEvent) {
@@ -53,7 +55,7 @@ export function ProjectMenuBody({ projects, current, onSelect, onNew, onSettings
 	} : {};
 	return (
 		<>
-			<div role="group" aria-label="Projects" className="flex flex-col gap-0.5">
+			<div role="group" aria-label={t.projects} className="flex flex-col gap-0.5">
 				{projects.map((p) => (
 					<button key={p.id} type="button" role="menuitemradio" aria-checked={p.id === current} data-testid={`project-option-${p.id}`}
 						data-current={p.id === current ? "true" : undefined} data-drop-active={dropOver === p.id ? "true" : undefined}
@@ -65,10 +67,10 @@ export function ProjectMenuBody({ projects, current, onSelect, onNew, onSettings
 			</div>
 			<div className="my-0.5 border-t border-border/60" aria-hidden="true" />
 			<button type="button" data-testid="project-new" onClick={onNew} className={ITEM}>
-				<PlusIcon aria-hidden="true" className="size-3 shrink-0" />New project
+				<PlusIcon aria-hidden="true" className="size-3 shrink-0" />{t.newProject}
 			</button>
 			<button type="button" data-testid="project-settings" onClick={onSettings} className={ITEM}>
-				<SettingsIcon aria-hidden="true" className="size-3 shrink-0" />Project settings
+				<SettingsIcon aria-hidden="true" className="size-3 shrink-0" />{t.projectSettings}
 			</button>
 		</>
 	);
@@ -81,6 +83,7 @@ export function ProjectSwitcher({ onDropSessions, variant = "sidebar" }: {
 	variant?: "sidebar" | "inline";
 }) {
 	const inline = variant === "inline";
+	const t = useProjectStrings();
 	const { projects, current, currentProject, switchProject } = useProject();
 	const interactions = useInteractionLayers();
 	const pathname = usePathname();
@@ -126,7 +129,7 @@ export function ProjectSwitcher({ onDropSessions, variant = "sidebar" }: {
 
 	return (
 		<div className={inline ? "lh-no-drag min-w-0" : "lh-no-drag px-2 pb-1"}>
-			<button ref={anchorRef} type="button" data-testid={inline ? "draft-project-switcher" : "project-switcher"} aria-haspopup="menu" aria-expanded={open} title="Switch project"
+			<button ref={anchorRef} type="button" data-testid={inline ? "draft-project-switcher" : "project-switcher"} aria-haspopup="menu" aria-expanded={open} title={t.switchProject}
 				onClick={() => setOpen((o) => !o)}
 				onDragOver={onDropSessions ? (e) => {
 					if (!isSessionDrag(e.dataTransfer.types)) return;
@@ -137,7 +140,7 @@ export function ProjectSwitcher({ onDropSessions, variant = "sidebar" }: {
 				className={inline
 					? "flex h-7 max-w-64 min-w-0 items-center gap-1 rounded-md px-2 text-sm text-foreground transition-colors hover:bg-accent"
 					: "flex h-8 w-full min-w-0 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent"}>
-				<span className="sr-only">Project:</span>
+				<span className="sr-only">{t.projectPrefix}</span>
 				<span data-testid="project-current-name" className="min-w-0 flex-1 truncate text-left">{currentProject.name}</span>
 				{inline
 					? <ChevronDownIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />

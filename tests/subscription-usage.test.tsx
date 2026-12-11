@@ -8,6 +8,12 @@ import { sessionCost, callCost } from "../src/server/pricing.ts";
 import { graphCostSummary } from "../src/core/cost-summary.ts";
 import { costLabel } from "../components/usage-format.ts";
 import { StatsBar } from "../components/stats-bar.tsx";
+import { AppearanceProvider } from "../components/settings/appearance.tsx";
+import { DEFAULT_THEME } from "../src/core/themes.ts";
+
+// The usage numbers show only with Settings → Appearance → usage metrics on
+// (finals-week plan #10: off by default).
+const Telemetry = ({ children }: { children: React.ReactNode }) => <AppearanceProvider initialAppearance={{ showTelemetry: true }} initialTheme={DEFAULT_THEME}>{children}</AppearanceProvider>;
 import { ModelMenuList } from "../components/settings/model-menu.tsx";
 import { toModelDto } from "../src/server/model-catalog.ts";
 import { piModels } from "../src/agent/models.ts";
@@ -50,7 +56,7 @@ test("mixed session pricing sums every route's dollars and shows no plan label",
 	const sum = ["github-copilot:grok-4.6", "xai:grok-4.6", "openai:gpt-5", "google:gemini-4-neon", "openai:gpt-5"].reduce((total, model) => total + callCost(step, model)!, 0);
 	assert.ok(Math.abs(pricing.cost - sum) < 1e-12);
 	assert(pricing.modelCosts.every((row) => row.cost !== null && row.cost > 0));
-	const html = renderToStaticMarkup(<StatsBar turns={turns} pricing={pricing} />);
+	const html = renderToStaticMarkup(<Telemetry><StatsBar turns={turns} pricing={pricing} /></Telemetry>);
 	assert.match(html, /data-testid="stats-cost">\$[\d.]+<\/span>/);
 	for (const label of ["+ GitHub Copilot", "+ Grok", "+ ChatGPT", "+ Antigravity"]) assert(!html.includes(label), label);
 });

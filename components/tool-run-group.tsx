@@ -1,6 +1,7 @@
 "use client";
 
-import { Fragment, useContext, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { ChevronRight } from "lucide-react";
 import { WorkingDots } from "@/components/working-status-line";
 import { Shimmer } from "@/components/ai-elements/shimmer";
@@ -8,40 +9,48 @@ import { blurAfterPointerClick } from "@/components/focus-hygiene";
 import { JobsContext } from "@/components/jobs-context";
 import { usePlugins } from "@/components/plugins";
 import { reservedToolRendererNames } from "@/components/plugin-renderers";
+import { useSessionStrings } from "@/components/i18n/session";
+import { toolRunStrings } from "@/components/i18n/tool-runs";
+import { useAppLocale } from "@/components/app-locale";
+import { OUTLINE_OPEN_EVENT } from "@/components/session-outline";
+import { outlineKeysOf } from "@/components/session-outline-model";
 import type { LhViewPart } from "@/src/core";
 import { displayOrder, formatElapsed, groupToolRuns, isRunningGroup, liveActionText, pluginCallDispatched, runDurationMs, runRoles, runSummary, stepsSuffix, VERDICT_COLORS, type RunCheck, type RunContext, type RunSummary } from "@/components/tool-run-groups";
 
 /** The time since `since` (ms), ticking each second. */
 function Elapsed({ since }: { since: number }) {
+	const locale = useAppLocale();
 	const [now, setNow] = useState(() => Date.now());
 	useEffect(() => {
 		const timer = setInterval(() => setNow(Date.now()), 1000);
 		return () => clearInterval(timer);
 	}, []);
-	return <span data-testid="tool-run-elapsed" className="shrink-0 tabular-nums">{formatElapsed(now - since)}</span>;
+	return <span data-testid="tool-run-elapsed" className="shrink-0 tabular-nums">{formatElapsed(now - since, locale)}</span>;
 }
 
 /** "Thought, asked (1 correct, 1 incorrect) +1 in 5 steps", results colored;
  *  "in N steps" only for two or more tool calls (stepsSuffix). */
 function SummaryWords({ summary }: { summary: RunSummary }) {
+	const locale = useAppLocale();
+	const w = toolRunStrings(locale);
 	const { verbs, more, steps } = summary;
 	if (steps === 0) return null;
 	return (
 		<span data-testid="tool-run-summary" className="min-w-0 truncate">
 			{verbs.map(({ verb, verdicts }, index) => (
 				<Fragment key={verb}>
-					{index > 0 && ", "}
+					{index > 0 && w.verbSeparator}
 					{index === 0 ? verb.charAt(0).toUpperCase() + verb.slice(1) : verb}
-					{verdicts?.length ? <> ({verdicts.map(({ verdict, count }, i) => (
+					{verdicts?.length ? <>{w.verdictsOpen}{verdicts.map(({ verdict, count }, i) => (
 						<Fragment key={verdict}>
-							{i > 0 && ", "}
-							<span className={VERDICT_COLORS[verdict] ? "font-medium" : undefined} style={VERDICT_COLORS[verdict] ? { color: VERDICT_COLORS[verdict] } : undefined}>{count} {verdict}</span>
+							{i > 0 && w.verdictSeparator}
+							<span className={VERDICT_COLORS[verdict] ? "font-medium" : undefined} style={VERDICT_COLORS[verdict] ? { color: VERDICT_COLORS[verdict] } : undefined}>{count}{w.verdictJoin}{w.verdictWord(verdict)}</span>
 						</Fragment>
-					))})</> : null}
+					))}{w.verdictsClose}</> : null}
 				</Fragment>
 			))}
-			{more > 0 && ` +${more}`}
-			{stepsSuffix(summary)}
+			{more > 0 && w.more(more)}
+			{stepsSuffix(summary, locale)}
 		</span>
 	);
 }
@@ -60,7 +69,7 @@ export interface RunRowCell {
  *  action in progress and the turn's time ("··· Reading notes.md 1m 12s"),
  *  like Claude's: it is then the one live row, on the same clock as the
  *  status line it stands in for, and still opens the rows. */
-export function ToolRunGroup({ summary, live, liveText: action, startedAt, durationMs, children }: {
+export function ToolRunGroup({ summary, live, liveText: action, startedAt, durationMs, outlineKeys, children }: {
 	summary: RunSummary;
 	/** The group is the turn's live tail. */
 	live: boolean;
@@ -70,12 +79,26 @@ export function ToolRunGroup({ summary, live, liveText: action, startedAt, durat
 	startedAt?: number;
 	/** The teacher's own time on the finished group. */
 	durationMs?: number;
+	/** The session index's keys of the checks folded in here (plan #11):
+	 *  a jump to one of them opens the group first. */
+	outlineKeys?: string;
 	children: ReactNode;
 }) {
+	const str = useSessionStrings();
+	const locale = useAppLocale();
 	const [open, setOpen] = useState(false);
-	const liveText = live ? action || "Thinking" : "";
+	const root = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		const element = root.current;
+		if (!element || !outlineKeys) return;
+		// Synchronous: the jump looks the row up right after dispatching.
+		const reveal = () => flushSync(() => setOpen(true));
+		element.addEventListener(OUTLINE_OPEN_EVENT, reveal);
+		return () => element.removeEventListener(OUTLINE_OPEN_EVENT, reveal);
+	}, [outlineKeys]);
+	const liveText = live ? action || str.activity.Thinking : "";
 	return (
-		<div data-testid="tool-run-group" className="my-1 w-full max-w-3xl">
+		<div ref={root} data-testid="tool-run-group" data-outline-group={outlineKeys} className="my-1 w-full max-w-3xl">
 			<button
 				type="button"
 				aria-expanded={open}
@@ -89,7 +112,7 @@ export function ToolRunGroup({ summary, live, liveText: action, startedAt, durat
 					{startedAt !== undefined && <Elapsed since={startedAt} />}
 				</> : <>
 					<SummaryWords summary={summary} />
-					{summary.steps > 0 && durationMs !== undefined && <span data-testid="tool-run-duration" className="shrink-0 font-normal tabular-nums text-foreground/65">{formatElapsed(durationMs)}</span>}
+					{summary.steps > 0 && durationMs !== undefined && <span data-testid="tool-run-duration" className="shrink-0 font-normal tabular-nums text-foreground/65">{formatElapsed(durationMs, locale)}</span>}
 				</> }
 				<ChevronRight aria-hidden className={`lh-chevron size-3.5 shrink-0 opacity-65 ${open ? "rotate-90 opacity-90" : ""}`} />
 			</button>
@@ -138,6 +161,7 @@ export function ToolRunRows({ parts, rows, live, turnStartedAt, stepTime, stepCa
 	/** A later message holds an answered question (laterQuestionFlags). */
 	laterQuestion: boolean;
 }) {
+	const locale = useAppLocale();
 	const ctx: RunContext = {
 		...useRunContextBase(),
 		stepCarries, sideOnly, checksAt, malformed, laterQuestion, live,
@@ -161,10 +185,11 @@ export function ToolRunRows({ parts, rows, live, turnStartedAt, stepTime, stepCa
 		if (row.kind === "part") return single(row.index);
 		const running = isRunningGroup(row, parts, live);
 		return (
-			<ToolRunGroup key={`run-${row.indices[0]}`} live={running} summary={runSummary(row.indices.map(item))}
-				liveText={running ? liveActionText(row.indices.map((index) => ({ ...item(index), index }))) : undefined}
+			<ToolRunGroup key={`run-${row.indices[0]}`} live={running} summary={runSummary(row.indices.map(item), false, locale)}
+				liveText={running ? liveActionText(row.indices.map((index) => ({ ...item(index), index })), locale) : undefined}
 				durationMs={running || row.indices.some((index) => roles[index] === "asking") ? undefined : runDurationMs(parts, row.indices, (id) => stepTime?.(id)?.durationMs)}
-				startedAt={running ? turnStartedAt : undefined}>
+				startedAt={running ? turnStartedAt : undefined}
+				outlineKeys={outlineKeysOf(row.indices.flatMap((index) => parts[index] ?? []))}>
 				{row.indices.map(cell).map(({ index, content }) => content == null ? null : <div key={`row-${index}`} className="px-3.5 py-2.5 empty:hidden *:my-0">{content}</div>)}
 			</ToolRunGroup>
 		);

@@ -11,7 +11,9 @@
 import {
 	DEFAULT_PROJECT_ID,
 	DEFAULT_PROJECT_NAME,
+	isExamDate,
 	isProjectId,
+	PROJECT_GOAL_MAX,
 	type ProjectInstructionsSnapshot,
 	type ProjectRecord,
 	type ProjectsState,
@@ -67,7 +69,14 @@ export function parseProjects(raw: unknown): ProjectsState {
 		}
 		if (seen.has(entry.id)) throw new Error(`The projects file lists project ${entry.id} twice.`);
 		seen.add(entry.id);
-		projects.push({ ...entry } as unknown as ProjectRecord);
+		// The exam date and goal (finals-week plan #9) are optional: a bad one
+		// is dropped rather than making the whole registry unreadable.
+		const { examDate, goal, ...rest } = entry;
+		projects.push({
+			...rest,
+			...(isExamDate(examDate) ? { examDate } : {}),
+			...(typeof goal === "string" && goal.trim() ? { goal: goal.trim().slice(0, PROJECT_GOAL_MAX) } : {}),
+		} as unknown as ProjectRecord);
 	}
 	const defaultIndex = projects.findIndex((p) => p.id === DEFAULT_PROJECT_ID);
 	if (defaultIndex === -1) projects.unshift(defaultProjectRecord());
@@ -100,10 +109,11 @@ export function projectContextOf(record: { projectInstructions?: ProjectInstruct
 const SESSION_CONTEXT_SEPARATOR = "\n\n---\n\n";
 
 /** The session context appended to the system prompt: the memory index,
- *  then the project instructions. A session without project instructions
+ *  then the project instructions, then the pacing block (cram only,
+ *  core/pacing.ts). A session without project instructions or cram pacing
  *  gets exactly its memory text (or nothing), byte for byte. */
-export function composeSessionContext(memoryContext: string | undefined, projectContext: string | undefined): string | undefined {
-	return [memoryContext, projectContext].filter(Boolean).join(SESSION_CONTEXT_SEPARATOR) || undefined;
+export function composeSessionContext(memoryContext: string | undefined, projectContext: string | undefined, pacingContext?: string): string | undefined {
+	return [memoryContext, projectContext, pacingContext].filter(Boolean).join(SESSION_CONTEXT_SEPARATOR) || undefined;
 }
 
 /** A fresh id for a new project: "p-" and twelve hex digits from `random`

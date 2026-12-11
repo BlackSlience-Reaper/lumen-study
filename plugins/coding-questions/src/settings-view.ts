@@ -1,17 +1,32 @@
 import type { PluginFrontendContext, PluginSettingsRow, PluginWidgetHandle } from "lumen-study-plugin-api";
 import type { ClientState, ClientStore } from "./client-state.ts";
-import { language, t } from "./i18n.ts";
+import { language, onLanguage, t } from "./i18n.ts";
 import type { RuntimeStatus } from "./runtime-report.ts";
 import { FONT_SIZE_MAX, FONT_SIZE_MIN, INDENT_WIDTHS, LANGUAGE_IDS, LANGUAGE_NAMES, OVERRIDE_MAX_LENGTH, TIMEOUT_MAX, TIMEOUT_MIN, type LanguageId } from "./settings.ts";
 
 type Ui = Pick<PluginFrontendContext["ui"], "mountSettingsRows" | "mountButton">;
+
+/** The backend's probe reasons (also read by the model) in the interface language. */
+function runtimeReason(reason: string): string {
+  const s = t();
+  if (/Microsoft Store placeholder/.test(reason)) return s.storePlaceholder;
+  if (language() !== "zh") return reason;
+  if (reason === "unrecognized version output") return s.reasonUnrecognized;
+  if (reason === "did not answer within 20 seconds") return s.reasonTimeout;
+  if (reason === "aborted") return s.reasonAborted;
+  const exit = /^exited with code (\S+?)(?:: ([\s\S]*))?$/.exec(reason);
+  if (exit) return s.reasonExit(exit[1]!, exit[2] ?? "");
+  const typescript = /^(.*) cannot run TypeScript$/.exec(reason);
+  if (typescript) return s.reasonNoTypeScript(typescript[1]!);
+  return reason;
+}
 
 function runtimeDescription(entry: RuntimeStatus | undefined, state: ClientState): string {
   const s = t();
   if (!entry) return state.detecting ? s.detecting : s.runtimesNever;
   const zh = language() === "zh";
   const unusable = entry.unusable.map(item => {
-    const reason = /Microsoft Store placeholder/.test(item.reason) ? s.storePlaceholder : item.reason;
+    const reason = runtimeReason(item.reason);
     return zh ? `${item.command}（${reason}）` : `${item.command} (${reason})`;
   });
   const parts: string[] = [];
@@ -82,7 +97,7 @@ export function mountSettingsPage(container: HTMLElement, signal: AbortSignal, s
     label: LANGUAGE_NAMES[id],
     description: runtimeDescription(state.runtimes?.languages.find(entry => entry.language === id), state),
     value: state.settings.runtimeOverrides[id] ?? "",
-    validate: (value: string) => value.length > OVERRIDE_MAX_LENGTH || /[\r\n]/.test(value) ? "Too long" : undefined,
+    validate: (value: string) => value.length > OVERRIDE_MAX_LENGTH || /[\r\n]/.test(value) ? t().tooLong : undefined,
     async onChange(value: string) { await store.set({ runtimeOverride: { language: id, command: value } }); },
   }));
 
@@ -155,6 +170,8 @@ export function mountSettingsPage(container: HTMLElement, signal: AbortSignal, s
     redetect.update({ label: state.detecting ? t().detecting : t().redetect, disabled: state.detecting });
   };
   const unsubscribe = store.subscribe(render);
+  // The page stays mounted across an interface language change: repaint it in place.
+  const offLanguage = onLanguage(() => render(store.get()));
   render(store.get());
 
   let disposed = false;
@@ -163,6 +180,7 @@ export function mountSettingsPage(container: HTMLElement, signal: AbortSignal, s
     disposed = true;
     signal.removeEventListener("abort", dispose);
     unsubscribe();
+    offLanguage();
     for (const handle of handles) { try { handle.dispose(); } catch { /* Keep releasing the rest. */ } }
     root.remove();
   };

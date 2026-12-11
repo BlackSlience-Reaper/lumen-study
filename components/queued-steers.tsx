@@ -1,4 +1,5 @@
 import { CornerDownLeftIcon, PencilIcon } from "lucide-react";
+import { useSessionStrings } from "@/components/i18n/session";
 
 /**
  * THE QUEUED-STEER INDICATOR (owner spec 2026-10-03): steers sent but not
@@ -36,6 +37,7 @@ export function QueuedSteersBody({ steers, onEdit, onSendNow }: {
 	/** Interrupt the running reply and send this message at once. */
 	onSendNow?: (id: string) => void;
 }) {
+	const str = useSessionStrings();
 	if (steers.length === 0) return null;
 	const actions = onEdit !== undefined && onSendNow !== undefined;
 	return (
@@ -54,10 +56,10 @@ export function QueuedSteersBody({ steers, onEdit, onSendNow }: {
 				return (
 					<div key={s.id} data-testid="queued-steer" className="flex items-center gap-1.5">
 						{line}
-						<button type="button" aria-label="Edit" title="Edit" data-testid="queued-steer-edit" className={ACTION} onClick={() => onEdit(s.id)}>
+						<button type="button" aria-label={str.queuedEdit} title={str.queuedEdit} data-testid="queued-steer-edit" className={ACTION} onClick={() => onEdit(s.id)}>
 							<PencilIcon className="size-3" />
 						</button>
-						<button type="button" aria-label="Send now" title="Send now" data-testid="queued-steer-send-now" className={ACTION} onClick={() => onSendNow(s.id)}>
+						<button type="button" aria-label={str.queuedSendNow} title={str.queuedSendNow} data-testid="queued-steer-send-now" className={ACTION} onClick={() => onSendNow(s.id)}>
 							<CornerDownLeftIcon className="size-3" />
 						</button>
 					</div>

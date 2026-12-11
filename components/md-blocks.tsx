@@ -46,6 +46,7 @@ import { blurAfterPointerClick } from "@/components/focus-hygiene";
 import { chartSize, useChartFont, useSessionMermaid } from "@/components/session-overlay";
 import { Hint } from "@/components/ui/hint";
 import { BUILTIN_MERMAID_LANGUAGE, DrawingStatus, PluginCodeBlock } from "@/components/plugin-renderers";
+import { useFigureStrings } from "@/components/i18n/figures";
 
 /** Local rendering profile for host-mounted, display-only Markdown. Ordinary
  * transcript rendering (including SSR/static Streamdown) stays interactive. */
@@ -126,6 +127,16 @@ export function CopyCorner({
 	);
 }
 
+/** The corner copy with its label in the app's language. Its own component,
+ *  so the span and inline-code overrides (every span of every message) do not
+ *  each read the language. */
+function FigureCopyCorner({ label, ...props }: Omit<ComponentProps<typeof CopyCorner>, "label"> & {
+	label: "copyCode" | "copyTable" | "copyEquationSource";
+}) {
+	const t = useFigureStrings();
+	return <CopyCorner {...props} label={t[label]} />;
+}
+
 // ─── Code + mermaid fences (the Streamdown `code` override) ──────────────────
 
 /** The fence source from a code element's children — a bare string in the
@@ -146,6 +157,7 @@ export function codeSource(children: ReactNode): string {
  *  chrome, no zoom pill — zoom/pan lives in the session overlay. While the
  *  fence is still streaming, a quiet skeleton avoids doomed parses. */
 function MermaidInline({ chart }: { chart: string }) {
+	const t = useFigureStrings();
 	const displayOnly = useContext(MarkdownDisplayOnlyContext);
 	const chartId = useId();
 	const holderRef = useRef<HTMLDivElement>(null);
@@ -191,17 +203,17 @@ function MermaidInline({ chart }: { chart: string }) {
 				/>
 			</FigureCommentArea>
 			{!displayOnly && <div className="absolute top-0 right-0 flex items-start gap-0.5">
-				<CopyCorner getText={() => chart} label="Copy diagram source" />
+				<CopyCorner getText={() => chart} label={t.copyDiagramSource} />
 				{overlay && (
 					<Hint
 					// Full-screen overlay copy (tooltip wave) — "session view" was
 					// internal direction-speak for the same thing.
-					label="Open full-screen"
+					label={t.openFullScreen}
 					side="bottom"
 				>
 <button
 						type="button"
-						aria-label="Expand diagram"
+						aria-label={t.expandDiagram}
 						data-testid="md-mermaid-expand"
 												className="flex size-6 items-center justify-center rounded-md text-muted-foreground/70 opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover/md:opacity-100"
 						onClick={(e) => {
@@ -260,7 +272,7 @@ export function MarkdownCode(props: ComponentProps<"code"> & ExtraProps) {
 	const lineNumbers = !/\bnoLineNumbers\b/.test(meta);
 	const fallback = (
 		<div className="group/md relative" data-testid="md-code">
-			{!displayOnly && <CopyCorner className="absolute top-1.5 right-2 z-10" getText={() => source} label="Copy code" />}
+			{!displayOnly && <FigureCopyCorner className="absolute top-1.5 right-2 z-10" getText={() => source} label="copyCode" />}
 			<CodeBlock
 				code={source}
 				language={language}
@@ -279,10 +291,11 @@ export function MarkdownCode(props: ComponentProps<"code"> & ExtraProps) {
 
 /** A teacher-drawn diagram's line in the transcript (figure-window-context.tsx). */
 function DiagramRow({ language, source, meta }: { language: string; source: string; meta: string }) {
+	const t = useFigureStrings();
 	const item: FigureWindowDiagram = {
 		kind: "diagram",
 		key: diagramItemKey(language, source),
-		name: "Diagram",
+		name: t.diagram,
 		language,
 		source: normalizeDiagramSource(source),
 		...(meta ? { meta } : {}),
@@ -313,6 +326,7 @@ export function DiagramWindowBody(props: FigureWindowBodyProps<FigureWindowDiagr
 
 /** Mermaid in the figure window: the chart scaled to fit the window. */
 function MermaidWindowBody({ item, stage, layout }: FigureWindowBodyProps<FigureWindowDiagram>) {
+	const t = useFigureStrings();
 	const chartId = useId();
 	const holderRef = useRef<HTMLDivElement>(null);
 	const [attempt, setAttempt] = useState(0);
@@ -329,9 +343,9 @@ function MermaidWindowBody({ item, stage, layout }: FigureWindowBodyProps<Figure
 	return layout({
 		controls: (
 			<>
-				<CopyCorner getText={() => item.source} label="Copy diagram source" />
+				<CopyCorner getText={() => item.source} label={t.copyDiagramSource} />
 				{overlay && (
-					<button type="button" aria-label="Expand diagram" title="Open full-screen" data-testid="md-mermaid-expand"
+					<button type="button" aria-label={t.expandDiagram} title={t.openFullScreen} data-testid="md-mermaid-expand"
 						onClick={() => overlay.openMermaid(item.source)} className={FIGURE_WINDOW_BUTTON}>
 						<MaximizeIcon className="size-3.5" />
 					</button>
@@ -421,22 +435,25 @@ export function parseAlertMarker(children: ReactNode): ParsedAlert | null {
 	return { kind, children: restChildren };
 }
 
-/** The key-idea callout (owner rulings, 2026-10-07): SHARP corners, a white
- *  stroke, NO background, NO label, NO icon — just the outline. The box
- *  hugs its text (width: fit-content, capped at the column) instead of
- *  stretching full-width into empty space. */
+/** The key-idea callout (owner rulings, 2026-10-07: sharp corners, no
+ *  label, no icon). Since the finals-week plan #4 (2026-12-11) it is a
+ *  quiet left rule over a faint tint instead of an outline, so key points
+ *  stand apart from the paragraphs around them: the accent for
+ *  [!IMPORTANT] / [!NOTE] / [!TIP], the warning hue for the pitfalls
+ *  ([!WARNING] / [!CAUTION]). The look lives in globals.css (.lh-callout). */
 export function MarkdownBlockquote(props: ComponentProps<"blockquote"> & ExtraProps) {
 	const { children, node, ...rest } = props;
 	const alert = parseAlertMarker(children);
 	if (!alert) {
-		// Plain quote — Streamdown's own styling, restored by hand: overriding
-		// `blockquote` displaced its styled component (the classes below are
-		// its verbatim defaults), and bare <blockquote> rendered unstyled
-		// (owner report, 2026-10-07).
+		// Plain quote: overriding `blockquote` displaced Streamdown's styled
+		// component, and bare <blockquote> rendered unstyled (owner report,
+		// 2026-10-07). Its look (globals.css .lh-quote) is the callout's
+		// quieter sibling since the finals-week plan #4: a soft left rule and
+		// tint, upright text.
 		return (
 			<blockquote
 				{...rest}
-				className="my-4 border-l-4 border-muted-foreground/30 pl-4 text-muted-foreground italic"
+				className="lh-quote"
 				data-streamdown="blockquote"
 			>
 				{children}
@@ -447,7 +464,7 @@ export function MarkdownBlockquote(props: ComponentProps<"blockquote"> & ExtraPr
 		<div
 			data-testid="md-callout"
 			data-alert-kind={alert.kind}
-			className="my-4 w-fit max-w-full border border-line-strong px-4 py-3 [&> :first-child]:mt-0 [&> :last-child]:mb-0"
+			className="lh-callout [&> :first-child]:mt-0 [&> :last-child]:mb-0"
 		>
 			{alert.children}
 		</div>
@@ -467,14 +484,14 @@ export function MarkdownTable(props: ComponentProps<"table"> & ExtraProps) {
 	const ref = useRef<HTMLTableElement>(null);
 	return (
 		<div className="group/md relative my-4" data-testid="md-table">
-			{!displayOnly && <CopyCorner
+			{!displayOnly && <FigureCopyCorner
 				// Contained in the table's top-right corner (owner note, 2026-09-19:
 				// the old -top-3 lifted only half the 24px button above the 12px
 				// offset, so it straddled the top outline). 4px inset, z above the
 				// cells it hovers over; the scroll container stays under it (the
 				// corner is fixed to the wrapper, not the scrolling table).
 				className="absolute top-1 right-1 z-10"
-				label="Copy table"
+				label="copyTable"
 				getText={() => (ref.current ? tableDataToMarkdown(extractTableDataFromElement(ref.current)) : "")}
 			/>}
 			<div className="overflow-x-auto">
@@ -522,9 +539,9 @@ export function MathDisplay(props: ComponentProps<"span"> & ExtraProps) {
 		// nor copies; everything else works). display:block gives the corner a
 		// real box; z-10 keeps it above the equation spans it overlays.
 		<span className="group/md relative block z-0" data-testid="md-math">
-			{!displayOnly && <CopyCorner
+			{!displayOnly && <FigureCopyCorner
 				className="absolute top-0 right-0 z-10"
-				label="Copy equation source"
+				label="copyEquationSource"
 				getText={() => ref.current?.querySelector(".katex[data-tex]")?.getAttribute("data-tex")
 					?? ref.current?.querySelector('annotation[encoding="application/x-tex"]')?.textContent
 					?? ""}

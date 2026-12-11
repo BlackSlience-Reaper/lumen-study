@@ -27,6 +27,7 @@
 - [PluginManifestText](#pluginmanifesttext)
 - [PluginNotification](#pluginnotification)
 - [PluginPageActionContext](#pluginpageactioncontext)
+- [PluginProjectInfo](#pluginprojectinfo)
 - [PluginSettingsRegistration](#pluginsettingsregistration)
 - [PluginToolContext](#plugintoolcontext)
 - [PluginToolRenderer](#plugintoolrenderer)
@@ -1543,10 +1544,11 @@ export interface PluginLearningData {
     currentProjectId(): string;
     graph(projectId?: string): GraphSnapshot;
     readGraphFile<K extends keyof PluginGraphFileData>(name: K, projectId?: string): PluginGraphFileData[K];
+    project(projectId?: string): PluginProjectInfo;
 }
 ```
 
-**Related types:** [ChatListItem](contracts-chat.md#chatlistitem), [ChatRecord](contracts-chat.md#chatrecord), [GraphSnapshot](contracts-graph.md#graphsnapshot), [PluginGraphFileData](plugins.md#plugingraphfiledata).
+**Related types:** [ChatListItem](contracts-chat.md#chatlistitem), [ChatRecord](contracts-chat.md#chatrecord), [GraphSnapshot](contracts-graph.md#graphsnapshot), [PluginGraphFileData](plugins.md#plugingraphfiledata), [PluginProjectInfo](plugins.md#pluginprojectinfo).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -1556,6 +1558,7 @@ export interface PluginLearningData {
 - [currentProjectId](#pluginlearningdata-currentprojectid)
 - [graph](#pluginlearningdata-graph)
 - [readGraphFile](#pluginlearningdata-readgraphfile)
+- [project](#pluginlearningdata-project)
 
 ### PluginLearningData directory
 
@@ -1636,6 +1639,23 @@ readGraphFile<K extends keyof PluginGraphFileData>(name: K, projectId?: string):
 | `projectId?` | `string` |
 
 **Returns:** `PluginGraphFileData[K]`.
+
+### PluginLearningData project
+
+One project as the learner set it up: its name, exam date and goal.
+projectId defaults to the project the app currently shows; an unknown
+project throws. Read fresh on every call; "projects-changed" says when
+it may have changed.
+
+```ts
+project(projectId?: string): PluginProjectInfo;
+```
+
+| Parameter | Type |
+| --- | --- |
+| `projectId?` | `string` |
+
+**Returns:** `PluginProjectInfo`.
 
 ## PluginManifest
 
@@ -1900,6 +1920,56 @@ viewId: string;
 
 ```ts
 pathname: string;
+```
+
+## PluginProjectInfo
+
+Public SDK type, exported as `PluginProjectInfo`. Import with `import type`; the SDK has no runtime exports.
+
+A project's learner-set details (PluginLearningData.project).
+
+```ts
+export interface PluginProjectInfo {
+    id: string;
+    name: string;
+    examDate?: string;
+    goal?: string;
+}
+```
+
+**Member index** (including nested object members; inherited members are defined in the linked base types):
+
+- [id](#pluginprojectinfo-id)
+- [name](#pluginprojectinfo-name)
+- [examDate](#pluginprojectinfo-examdate)
+- [goal](#pluginprojectinfo-goal)
+
+### PluginProjectInfo id
+
+```ts
+id: string;
+```
+
+### PluginProjectInfo name
+
+```ts
+name: string;
+```
+
+### PluginProjectInfo examDate
+
+The exam date as a local calendar day, "YYYY-MM-DD"; absent when none is set.
+
+```ts
+examDate?: string;
+```
+
+### PluginProjectInfo goal
+
+What the learner aims for; absent when none is set.
+
+```ts
+goal?: string;
 ```
 
 ## PluginSettingsRegistration

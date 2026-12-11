@@ -4,8 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import type { LhMessage } from "@/src/core";
 import { formatTokens } from "@/components/usage-format";
 import { estimateTextTokens } from "@/src/core";
+import { useSessionStrings } from "@/components/i18n/session";
 
-/** What the teacher is doing right now, from the newest view part. */
+/** What the teacher is doing right now, from the newest view part. The
+ *  values are keys; the line shows them in the app's language. */
 export type WorkingActivity = "Thinking" | "Writing" | "Running tools" | "Evaluating";
 
 /** "12s", "1m 12s", "1h 4m": the turn's elapsed time. */
@@ -108,6 +110,8 @@ export function WorkingDots() {
  * both count on the same TurnClock.
  */
 export function WorkingStatusLine({ nativeMessages, clock, activity }: { nativeMessages: readonly LhMessage[]; clock: TurnClock; activity: WorkingActivity }) {
+	const str = useSessionStrings();
+	const label = str.activity[activity];
 	const [now, setNow] = useState(() => Date.now());
 	useEffect(() => {
 		const id = setInterval(() => setNow(Date.now()), 1000);
@@ -115,7 +119,7 @@ export function WorkingStatusLine({ nativeMessages, clock, activity }: { nativeM
 	}, []);
 	const tokens = useMemo(() => turnOutputTokens(nativeMessages, clock.baseline), [nativeMessages, clock.baseline]);
 	return (
-		<div data-testid="working-status" role="status" aria-label={activity} className="flex items-center gap-2 py-1 font-ui text-sm text-muted-foreground">
+		<div data-testid="working-status" role="status" aria-label={label} className="flex items-center gap-2 py-1 font-ui text-sm text-muted-foreground">
 			<WorkingDots />
 			<span className="tabular-nums">{formatElapsed(now - clock.startedAt)}</span>
 			{tokens > 0 && (
@@ -125,7 +129,7 @@ export function WorkingStatusLine({ nativeMessages, clock, activity }: { nativeM
 				</>
 			)}
 			<span aria-hidden="true">·</span>
-			<span>{activity}</span>
+			<span>{label}</span>
 		</div>
 	);
 }

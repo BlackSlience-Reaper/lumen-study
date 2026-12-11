@@ -3,15 +3,15 @@ import { FAMILIES, LABELS, LABELS_ZH, LANGUAGES, parseSettings, type Family, typ
 import { RenderService } from "./render.ts";
 
 export async function activate(ctx: PluginFrontendContext): Promise<() => void> {
-  const rendering = new RenderService();
+  // Row names and figure labels in the interface language (ctx.language, owner 2026-12-06).
+  const label = (family: Family) => ctx.language === "zh" ? LABELS_ZH[family] : LABELS[family];
+  const rendering = new RenderService(label);
   let current: Settings | undefined;
   let registration: PluginWidgetHandle<PluginSettingsSchema> | undefined;
   const renderers = new Map<Family, () => void>();
   const subscriptions: (() => void)[] = [];
   let disposed = false;
   let resync: Promise<void> = Promise.resolve();
-  // Row names in the interface language (ctx.language, owner 2026-12-06).
-  const label = (family: Family) => ctx.language === "zh" ? LABELS_ZH[family] : LABELS[family];
   const rows = (settings: Settings): PluginSettingsSchema["rows"] => FAMILIES.map(family => ({
     key: family, type: "toggle" as const, label: label(family), value: settings[family],
     async onChange(enabled: boolean) {

@@ -71,8 +71,8 @@ for (const kind of ["modal", "popup", "view"] as const) test(`${kind} foreground
 	try {
 		const element = f.document.querySelector<HTMLElement>("[data-testid=foreground]")!;
 		const off = f.controller.register({ id: "cover", kind, rootRef: { current: element } });
-		await act(async () => saveOverrides({ "plugin:fixture:library": "mod+shift+l" }));
-		await f.key("d", { metaKey: true, shiftKey: true }); await f.key("l", { metaKey: true, shiftKey: true });
+		await act(async () => saveOverrides({ "plugin:fixture:library": "mod+shift+u" }));
+		await f.key("d", { metaKey: true, shiftKey: true }); await f.key("u", { metaKey: true, shiftKey: true });
 		assert.equal(f.calls.length, 0); off();
 		await f.key("d", { metaKey: true, shiftKey: true }); assert.equal(f.calls.length, 1);
 	} finally { await f.finish(); }
@@ -144,11 +144,11 @@ test("session keyboard invocation captures a fresh immutable whole-view snapshot
 	try {
 		const off = f.owner.manager.registerShortcutPage("/plugins/fixture/overview", () => createPluginSessionActionContext({ placement: "top-bar", surface: "session", sessionId: "fixture", kind: "teaching", surfaceTarget: target }, () => ({ sessionId: "fixture", kind: "teaching", title: "Fixture", messages: [], transcript: [], status: "ready", reconciliation: "ready", busy: false, compacting: false, phase: "probe", contextTokens: null, queuedSteers: [], composer: { text: draft }, input: { type: "unavailable", expanded: false, revealed: false } })));
 		// App-wide eligibility still receives the actual current session, not an app placeholder.
-		await act(async () => saveOverrides({ "plugin:fixture:library": "mod+shift+l" }));
+		await act(async () => saveOverrides({ "plugin:fixture:library": "mod+shift+u" }));
 		const plugin = f.owner.manager.getSnapshot().plugins[0]!;
 		plugin.actions.find(action => action.id === "library")!.run = context => { f.calls.push(context); };
-		await f.key("l", { metaKey: true, shiftKey: true }); draft = "second";
-		await f.key("l", { metaKey: true, shiftKey: true });
+		await f.key("u", { metaKey: true, shiftKey: true }); draft = "second";
+		await f.key("u", { metaKey: true, shiftKey: true });
 		const contexts = f.calls as Extract<PluginActionContext, { surface: "session" }>[];
 		assert.equal(contexts[0]!.view.composer.text, "first"); assert.equal(contexts[1]!.view.composer.text, "second");
 		assert.ok(Object.isFrozen(contexts[0]!.view.composer)); assert.equal(contexts[0]!.placement, "keyboard"); off();

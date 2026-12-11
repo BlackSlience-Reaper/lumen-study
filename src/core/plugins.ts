@@ -107,6 +107,20 @@ export interface PluginLearningData {
 	 * throws. Render settings are shared by every project. Host validation/version
 	 * guards apply; unknown file names throw. */
 	readGraphFile<K extends keyof PluginGraphFileData>(name: K, projectId?: string): PluginGraphFileData[K];
+	/** One project as the learner set it up: its name, exam date and goal.
+	 * projectId defaults to the project the app currently shows; an unknown
+	 * project throws. Read fresh on every call; "projects-changed" says when
+	 * it may have changed. */
+	project(projectId?: string): PluginProjectInfo;
+}
+/** A project's learner-set details (PluginLearningData.project). */
+export interface PluginProjectInfo {
+	id: string;
+	name: string;
+	/** The exam date as a local calendar day, "YYYY-MM-DD"; absent when none is set. */
+	examDate?: string;
+	/** What the learner aims for; absent when none is set. */
+	goal?: string;
 }
 /** Host owns credentials and transport; plugins configure generation only. */
 export type PluginInferenceOptions = Pick<SimpleStreamOptions,

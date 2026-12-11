@@ -56,7 +56,8 @@ describe("appearanceVars — the mapping the provider applies", () => {
 		assert.equal(vars["--lh-ink-strong"], "#faf9f5", "emphasis = Claude Dark's bold ink");
 		assert.equal(vars["--lh-prose-size"], "15px");
 		assert.equal(vars["--lh-heading-weight"], "600");
-		assert.equal(vars["--lh-transcript-max"], undefined, "no width override at factory");
+		assert.equal(vars["--lh-transcript-max"], "54rem", "the factory reading width (finals-week plan #4)");
+		assert.equal(appearanceVars(resolveAppearance({ transcriptMaxWidth: null }), DEFAULT_THEME)["--lh-transcript-max"], undefined, "no width override at Full");
 	});
 
 	it("full delta: every knob lands on its token, overrides over the theme", () => {
@@ -91,7 +92,7 @@ describe("staleVarNames — the removal half of application (owner repro: resets
 			}),
 			DEFAULT_THEME,
 		);
-		const factory = appearanceVars(resolveAppearance(undefined), DEFAULT_THEME);
+		const factory = appearanceVars(resolveAppearance({ transcriptMaxWidth: null }), DEFAULT_THEME);
 		const stale = staleVarNames(Object.keys(fullDelta), factory);
 		assert.ok(stale.includes("--lh-transcript-max"), "width back to Full must clear the width override");
 		assert.ok(!stale.includes("--background"), "a theme always sets every color");

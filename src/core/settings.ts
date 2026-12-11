@@ -502,13 +502,20 @@ export interface AppearanceSettings {
 	/** Single-line rows in the session sidebar. Default false. */
 	compactSessionList?: boolean;
 	/** Session transcript maximum width in rem (TRANSCRIPT_WIDTH_MIN_REM–
-	 *  TRANSCRIPT_WIDTH_MAX_REM, even steps). Absent = Full (no cap). Caps
-	 *  everything in the transcript, centered; narrow windows keep the
-	 *  column's own margins. It is also the adapted question card's limit. */
-	transcriptMaxWidth?: number;
+	 *  TRANSCRIPT_WIDTH_MAX_REM, even steps); null = Full (no cap). Absent =
+	 *  the factory reading width (54rem since the finals-week plan #4,
+	 *  2026-12-11; Full before, so a Full chosen earlier — stored as absence
+	 *  then — now reads as 54rem). Caps everything in the transcript,
+	 *  centered; narrow windows keep the column's own margins. It is also
+	 *  the adapted question card's limit. */
+	transcriptMaxWidth?: number | null;
 	/** Native questions adapt the bottom region's width/layout while
 	 *  expanded (wide content; question/answers side by side). Default true. */
 	adaptiveQuestions?: boolean;
+	/** Show the live usage figures: the session's context and cost under the
+	 *  composer, the graph pipeline's cost pill. Default false (finals-week
+	 *  plan #10, 2026-12-11): a context close to compaction still shows. */
+	showTelemetry?: boolean;
 	mdRendering?: MdRenderingSettings;
 	/** Which DISCLOSURES kinds start expanded; an absent kind takes its
 	 *  factory value. */
@@ -707,6 +714,7 @@ export interface FactorySettings {
 		/** null = Full (no transcript cap). */
 		transcriptMaxWidth: number | null;
 		adaptiveQuestions: boolean;
+		showTelemetry: boolean;
 		mdRendering: {
 			headingWeight: number;
 			boldColor: string | null;
@@ -731,8 +739,9 @@ export const FACTORY_SETTINGS: FactorySettings = {
 		proseFontSize: 15,
 		codeLigatures: false,
 		compactSessionList: false,
-		transcriptMaxWidth: null, // Full
+		transcriptMaxWidth: 54, // 864px reading column (finals-week plan #4); null = Full
 		adaptiveQuestions: true,
+		showTelemetry: false,
 		mdRendering: { headingWeight: 600, boldColor: null, italicColor: null },
 		expandByDefault: Object.fromEntries(
 			DISCLOSURE_KINDS.map((kind) => [kind, DISCLOSURES[kind].expandByDefault]),
@@ -1012,10 +1021,13 @@ function sanitizeAppearance(raw: Record<string, unknown>): AppearanceSettings {
 	if (codeLigatures !== undefined) out.codeLigatures = codeLigatures;
 	const compactSessionList = boolOrDrop(raw.compactSessionList);
 	if (compactSessionList !== undefined) out.compactSessionList = compactSessionList;
-	// Invalid widths drop on read (= Full); the PUT parser rejects them.
-	if (isTranscriptMaxWidth(raw.transcriptMaxWidth)) out.transcriptMaxWidth = raw.transcriptMaxWidth;
+	// null = Full, kept; invalid widths drop on read (= the factory width);
+	// the PUT parser rejects them.
+	if (raw.transcriptMaxWidth === null || isTranscriptMaxWidth(raw.transcriptMaxWidth)) out.transcriptMaxWidth = raw.transcriptMaxWidth;
 	const adaptiveQuestions = boolOrDrop(raw.adaptiveQuestions);
 	if (adaptiveQuestions !== undefined) out.adaptiveQuestions = adaptiveQuestions;
+	const showTelemetry = boolOrDrop(raw.showTelemetry);
+	if (showTelemetry !== undefined) out.showTelemetry = showTelemetry;
 	if (raw.mdRendering !== undefined) out.mdRendering = sanitizeMdRendering(raw.mdRendering);
 	if (raw.expandByDefault !== null && typeof raw.expandByDefault === "object" && !Array.isArray(raw.expandByDefault)) {
 		const stored = raw.expandByDefault as Record<string, unknown>;

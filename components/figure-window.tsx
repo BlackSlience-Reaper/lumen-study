@@ -28,6 +28,7 @@ import {
 	type FigureWindowItem,
 	type FigureWindowResizeEdge,
 } from "@/components/figure-window-items";
+import { useFigureStrings } from "@/components/i18n/figures";
 
 /**
  * THE FIGURE WINDOW (owner, 2026-12-11; figure-window-items.ts explains the
@@ -71,6 +72,7 @@ export function FigureWindow({ api, areaRef }: { api: FigureWindowApi; areaRef: 
 }
 
 function FigureWindowShell({ api, item, areaRef }: { api: FigureWindowApi; item: FigureWindowItem; areaRef: RefObject<HTMLElement | null> }) {
+	const t = useFigureStrings();
 	const layers = useOptionalInteractionLayers();
 	const [frame, setFrame] = useState<FigureWindowFrame | null>(null);
 	const frameRef = useRef(frame);
@@ -158,7 +160,7 @@ function FigureWindowShell({ api, item, areaRef }: { api: FigureWindowApi; item:
 		(direction < 0 ? nextRef : previousRef).current?.focus();
 	}, [item.key]);
 	const Icon = FIGURE_WINDOW_ICONS[item.kind];
-	const tag = FIGURE_WINDOW_TAGS[item.kind];
+	const tag = (t.tags ?? FIGURE_WINDOW_TAGS)[item.kind];
 
 	// The title bar belongs to the window, not to the item: stepping to
 	// another item keeps it (and the focused ‹ › button) in place. Each
@@ -180,7 +182,7 @@ function FigureWindowShell({ api, item, areaRef }: { api: FigureWindowApi; item:
 	return (
 		<div
 			role="dialog"
-			aria-label={`Figure window: ${item.name}`}
+			aria-label={t.figureWindow(item.name)}
 			data-testid="figure-window"
 			data-item-kind={item.kind}
 			style={{ position: "fixed", zIndex: 50, ...style }}
@@ -205,19 +207,19 @@ function FigureWindowShell({ api, item, areaRef }: { api: FigureWindowApi; item:
 				<span className="min-w-0 flex-1 truncate text-sm font-medium" title={item.name} data-testid="figure-window-name">{item.name}</span>
 				{index >= 0 && api.items.length > 1 && (
 					<div className="flex shrink-0 items-center">
-						<button type="button" aria-label="Previous figure" title="Previous" data-testid="figure-window-previous"
+						<button type="button" aria-label={t.previousFigure} title={t.previous} data-testid="figure-window-previous"
 							ref={previousRef} disabled={!previous} onClick={() => previous && step(previous, -1)} className={FIGURE_WINDOW_BUTTON}>
 							<ChevronLeftIcon className="size-4" />
 						</button>
 						<span className="px-0.5 text-xs tabular-nums text-muted-foreground" data-testid="figure-window-position">{index + 1} / {api.items.length}</span>
-						<button type="button" aria-label="Next figure" title="Next" data-testid="figure-window-next"
+						<button type="button" aria-label={t.nextFigure} title={t.next} data-testid="figure-window-next"
 							ref={nextRef} disabled={!next} onClick={() => next && step(next, 1)} className={FIGURE_WINDOW_BUTTON}>
 							<ChevronRightIcon className="size-4" />
 						</button>
 					</div>
 				)}
 				<div ref={setControlsHost} data-testid="figure-window-controls" className="flex shrink-0 items-center gap-0.5 empty:hidden" />
-				<button type="button" aria-label="Close the figure window" title="Close (Esc)" data-testid="figure-window-close"
+				<button type="button" aria-label={t.closeFigureWindow} title={t.closeEsc} data-testid="figure-window-close"
 					onClick={api.close} className={FIGURE_WINDOW_BUTTON}>
 					<XIcon className="size-4" />
 				</button>

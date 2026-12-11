@@ -7,6 +7,8 @@ interface SessionCreation {
 	projectId?: string;
 	kind?: "practice" | "intake" | "ask" | "auto";
 	graphContext?: { propositions: readonly { id: string; name: string; statement: string }[] };
+	/** Exam-cram pacing (finals-week plan #13); absent means deep. */
+	pacing?: "cram";
 }
 
 /** Per source-composer instance. Retain a successful creation if storage

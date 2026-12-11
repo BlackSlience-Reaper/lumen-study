@@ -3,7 +3,10 @@
  * the server refuses (409 busy, 503 memory update winding down, anything
  * else) is skipped and the rest still move; the outcome is one short notice.
  */
+import type { AppLanguage } from "@/src/core";
 import type { MoveOutcome } from "@/components/move-session";
+import { documentLocale } from "@/components/i18n/document-locale";
+import { noticeStrings } from "@/components/i18n/notices";
 
 export type SkipReason = "busy" | "winding down" | "failed";
 
@@ -39,19 +42,20 @@ export async function runBatchMove(
 	return result;
 }
 
-const sessions = (n: number) => `${n} session${n === 1 ? "" : "s"}`;
-
 /** "Moved 3 sessions to Physics; 1 skipped (busy)." Skips are grouped by
- *  reason: "2 skipped (1 busy, 1 failed)" when they differ. */
-export function batchMoveNotice(result: Pick<BatchMoveResult, "moved" | "skipped">, projectName: string): string {
+ *  reason: "2 skipped (1 busy, 1 failed)" when they differ. `locale`: the
+ *  notice's language; without one, the language the page is in (English
+ *  where there is no page). */
+export function batchMoveNotice(result: Pick<BatchMoveResult, "moved" | "skipped">, projectName: string, locale: AppLanguage = documentLocale()): string {
+	const t = noticeStrings(locale);
 	const moved = result.moved.length;
-	const head = moved === 0 ? `No sessions moved to ${projectName}` : `Moved ${sessions(moved)} to ${projectName}`;
+	const head = moved === 0 ? t.movedNone(projectName) : t.moved(moved, projectName);
 	const skipped = result.skipped.length;
-	if (skipped === 0) return `${head}.`;
+	if (skipped === 0) return t.movedDone(head);
 	const reasons = new Map<SkipReason, number>();
 	for (const s of result.skipped) reasons.set(s.reason, (reasons.get(s.reason) ?? 0) + 1);
 	const why = reasons.size === 1
-		? `(${[...reasons.keys()][0]})`
-		: `(${[...reasons].map(([reason, n]) => `${n} ${reason}`).join(", ")})`;
-	return `${head}; ${skipped} skipped ${why}.`;
+		? t.oneReason(t.skipReason[[...reasons.keys()][0]!])
+		: t.reasons([...reasons].map(([reason, n]) => t.reasonCount(n, t.skipReason[reason])));
+	return t.movedSkipped(head, skipped, why);
 }

@@ -124,7 +124,11 @@ export function graphCostSummary(input: CostSummaryInput, price: CallPricer): Gr
 		// Per-stage: tokens always count; dollars only when priced.
 		extraction.runs++;
 		mergeTokens(extraction.tokens, stages.extractor.steps);
-		const extDollars = stageDollars(stages.extractor.model, stages.extractor.steps, price);
+		const extOnly = stageDollars(stages.extractor.model, stages.extractor.steps, price);
+		// OCR (reading scanned pages) is part of getting the text out.
+		const ocrDollars = stages.ocr ? stageDollars(stages.ocr.model, stages.ocr.steps, price) : null;
+		if (stages.ocr) mergeTokens(extraction.tokens, stages.ocr.steps);
+		const extDollars = extOnly === null && ocrDollars === null ? null : (extOnly ?? 0) + (ocrDollars ?? 0);
 		if (extDollars === null) extraction.unpricedRuns++;
 		else extraction.dollars += extDollars;
 
@@ -139,7 +143,7 @@ export function graphCostSummary(input: CostSummaryInput, price: CallPricer): Gr
 		const runDollars = allStages.every((d) => d === null)
 			? null
 			: allStages.reduce<number>((a, d) => a + (d ?? 0), 0);
-		const allSteps = [...stages.extractor.steps, ...stages.auditor.steps];
+		const allSteps = [...stages.extractor.steps, ...stages.auditor.steps, ...(stages.ocr?.steps ?? [])];
 		runs.push({
 			startedAt: run.startedAt,
 			at: run.at,

@@ -91,7 +91,7 @@ export function latestTodo(messages: ReadonlyArray<unknown>): TodoItem[] | null 
 export const TODO_STALE_INPUTS = 3;
 
 const QUESTION_TOOL_NAMES = new Set(["quiz", "probe", "explain", "recall", "ask_user_question", "ask_profile_step"]);
-const LEARNER_MARKERS = new Set(["practice-thinking", "plugin-problem-submission", "practice-next"]);
+const LEARNER_MARKERS = new Set(["practice-thinking", "plugin-problem-submission", "practice-next", "mock-quiz"]);
 
 type Msg = { role?: string; customType?: string; content?: unknown; toolName?: string; isError?: boolean; details?: unknown };
 

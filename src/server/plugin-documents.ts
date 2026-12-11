@@ -1,6 +1,7 @@
 import { readBoundedFormData, FormBodyLimitError } from "../../lib/bounded-form-data.ts";
 import { convertPdf } from "../agent/subagents/pdf-ops.ts";
 import { joinPages } from "../agent/subagents/pdf-markdown.ts";
+import { convertOfficeDocument, OfficeDocumentError, officeKindOf } from "../agent/subagents/office-markdown.ts";
 import { PluginHostError } from "./plugin-host.ts";
 
 export const MAX_DOCUMENT_BODY_BYTES = 26 * 1024 * 1024;
@@ -61,6 +62,14 @@ export function createPluginDocumentConverter(deps: { convertPdf?: typeof conver
 					markdown = joinPages(pdf.pages);
 					notices.push("PDF text extraction may contain errors; check the result against the original.");
 					if (skipped) notices.push(`Skipped ${skipped} image-only ${skipped === 1 ? "page" : "pages"}; OCR is not supported.`);
+				} else if (officeKindOf(file.name, bytes)) {
+					// Word and PowerPoint (finals-week plan #7): the notes import's converter.
+					let converted;
+					try { converted = convertOfficeDocument(bytes, officeKindOf(file.name, bytes)!); }
+					catch (error) { throw new PluginHostError(400, error instanceof OfficeDocumentError ? error.message : "Could not open this document."); }
+					markdown = converted.markdown;
+					if (!markdown.trim()) throw new PluginHostError(400, "This document contains no text.");
+					if (converted.images > 0) notices.push(`Skipped ${converted.images} ${converted.images === 1 ? "picture" : "pictures"}; text, tables and equations were converted.`);
 				} else {
 					try { markdown = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
 					catch { throw new PluginHostError(400, "This document is not valid UTF-8 text."); }

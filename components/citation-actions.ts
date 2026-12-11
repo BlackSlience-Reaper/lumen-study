@@ -1,5 +1,7 @@
 import { Quote } from "lucide-react";
-import { CITATION_MAX_TEXT_LENGTH, serializeCitation, type TutorCitation } from "@/src/core";
+import { CITATION_MAX_TEXT_LENGTH, serializeCitation, type AppLanguage, type TutorCitation } from "@/src/core";
+import { citationStrings } from "@/components/i18n/citations";
+import { documentLocale } from "@/components/i18n/document-locale";
 import { INSERT_CITATION_EVENT, type CitationInsertedRange, type InsertCitationDetail } from "./path-input";
 import type { SelectionAction } from "./selection-toolbar";
 
@@ -17,18 +19,22 @@ export interface CitationEditTarget {
 
 /** The toolbar's Cite button: quote the selection into the composer and
  *  open the comment editor on the new chip. */
-export function createCiteAction({ chatId, composer, openEditor }: {
+export function createCiteAction({ chatId, composer, openEditor, locale }: {
 	chatId: string;
 	/** The intended editable root: composer or the active thinking field. */
 	composer: () => HTMLElement | null;
 	openEditor: (target: CitationEditTarget) => void;
+	/** The words' language. Without one they follow the page's language as
+	 *  the toolbar reads them (English where there is no page). */
+	locale?: AppLanguage;
 }): SelectionAction {
+	const words = () => citationStrings(locale ?? documentLocale());
 	return {
 		id: "cite",
-		label: "Cite",
-		ariaLabel: "Cite selection in your input",
+		get label() { return words().cite; },
+		get ariaLabel() { return words().citeSelection; },
 		icon: Quote,
-		disabledLabel: (capture) => (capture.selector.text.length > CITATION_MAX_TEXT_LENGTH ? "Shorten selection" : null),
+		disabledLabel: (capture) => (capture.selector.text.length > CITATION_MAX_TEXT_LENGTH ? words().shortenSelection : null),
 		visible: () => composer() !== null,
 		onSelect: (capture) => {
 			const root = composer();

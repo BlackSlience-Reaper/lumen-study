@@ -334,10 +334,10 @@ export function parseAppearanceSettingsBody(body: unknown): SettingsBodyResult<A
 		settings.compactSessionList = raw.compactSessionList;
 	}
 	if (raw.transcriptMaxWidth !== undefined) {
-		if (!isTranscriptMaxWidth(raw.transcriptMaxWidth)) {
+		if (raw.transcriptMaxWidth !== null && !isTranscriptMaxWidth(raw.transcriptMaxWidth)) {
 			return {
 				ok: false,
-				error: `transcriptMaxWidth must be an even integer between ${TRANSCRIPT_WIDTH_MIN_REM} and ${TRANSCRIPT_WIDTH_MAX_REM} (rem); omit it for Full`,
+				error: `transcriptMaxWidth must be an even integer between ${TRANSCRIPT_WIDTH_MIN_REM} and ${TRANSCRIPT_WIDTH_MAX_REM} (rem), or null for Full; omit it for the default`,
 			};
 		}
 		settings.transcriptMaxWidth = raw.transcriptMaxWidth;
@@ -347,6 +347,12 @@ export function parseAppearanceSettingsBody(body: unknown): SettingsBodyResult<A
 			return { ok: false, error: "adaptiveQuestions must be a boolean" };
 		}
 		settings.adaptiveQuestions = raw.adaptiveQuestions;
+	}
+	if (raw.showTelemetry !== undefined) {
+		if (typeof raw.showTelemetry !== "boolean") {
+			return { ok: false, error: "showTelemetry must be a boolean" };
+		}
+		settings.showTelemetry = raw.showTelemetry;
 	}
 	if (raw.mdRendering !== undefined) {
 		const md = asRecord(raw.mdRendering);

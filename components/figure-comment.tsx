@@ -6,6 +6,7 @@ import { useInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
 import { sourceMessageIdOf } from "./render-failure-report";
 import { Button } from "./ui/button";
+import { useFigureStrings } from "@/components/i18n/figures";
 
 /**
  * Comments on a figure (owner, 2026-12-05). Over a rendered static figure in
@@ -128,6 +129,7 @@ export function FigureCommentPopover({ target, askBlocked, onAsk, onFix, onClose
 	onFix: (comment: string, target: FigureCommentTarget) => Promise<boolean> | boolean;
 	onClose: () => void;
 }) {
+	const t = useFigureStrings();
 	const controller = useInteractionLayers();
 	const rootRef = useRef<HTMLDivElement>(null);
 	const areaRef = useRef<HTMLTextAreaElement>(null);
@@ -161,20 +163,20 @@ export function FigureCommentPopover({ target, askBlocked, onAsk, onFix, onClose
 		const ok = await action(draft.trim(), target);
 		setBusy(false);
 		if (ok) onCloseRef.current();
-		else setFailed("Could not send the comment. Try again.");
+		else setFailed(t.commentFailed);
 	};
 	const empty = !draft.trim();
 	const getAnchorRect = () => target.marker.getBoundingClientRect();
 	return (
 		<MenuShell testid="figure-comment-popover" anchorRef={anchorRef} getAnchorRect={getAnchorRect} preferredSide="down" align="left"
 			menuClass="w-80 rounded-xl border bg-popover p-2 text-sm shadow-xl" onClose={() => { onCloseRef.current(); return "closed"; }}>
-			<div ref={rootRef} role="dialog" aria-label="Comment on this figure" className="flex flex-col gap-2">
+			<div ref={rootRef} role="dialog" aria-label={t.commentOnFigure} className="flex flex-col gap-2">
 				<textarea
 					ref={areaRef}
 					value={draft}
 					rows={2}
-					aria-label="Comment on this point of the figure"
-					placeholder="What about this point? Ask about it, or say what to fix…"
+					aria-label={t.commentOnPoint}
+					placeholder={t.commentPlaceholder}
 					className="field-sizing-content max-h-40 min-h-16 w-full resize-none rounded-md border bg-background px-2 py-1.5 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
 					onChange={(event) => setDraft(event.target.value)}
 					onKeyDown={(event) => {
@@ -187,11 +189,11 @@ export function FigureCommentPopover({ target, askBlocked, onAsk, onFix, onClose
 				{failed ? <p role="status" className="text-xs text-destructive">{failed}</p>
 					: askBlocked ? <p role="status" className="text-xs text-muted-foreground">{askBlocked}</p> : null}
 				<div className="flex justify-end gap-2">
-					<Button type="button" size="xs" variant="outline" onPointerDown={(event) => event.preventDefault()} onClick={() => onCloseRef.current()}>Cancel</Button>
+					<Button type="button" size="xs" variant="outline" onPointerDown={(event) => event.preventDefault()} onClick={() => onCloseRef.current()}>{t.cancel}</Button>
 					<Button type="button" size="xs" variant="outline" data-testid="figure-comment-ask" disabled={busy || empty || askBlocked !== null}
-						onPointerDown={(event) => event.preventDefault()} onClick={() => { void run(onAsk); }}>Ask</Button>
+						onPointerDown={(event) => event.preventDefault()} onClick={() => { void run(onAsk); }}>{t.ask}</Button>
 					<Button type="button" size="xs" data-testid="figure-comment-fix" disabled={busy || empty}
-						onPointerDown={(event) => event.preventDefault()} onClick={() => { void run(onFix); }}>Fix</Button>
+						onPointerDown={(event) => event.preventDefault()} onClick={() => { void run(onFix); }}>{t.fix}</Button>
 				</div>
 			</div>
 		</MenuShell>

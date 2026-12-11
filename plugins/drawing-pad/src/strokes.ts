@@ -1,5 +1,6 @@
 /** Adapted from hrdkj/learnharness, codex/handwriting-contribution (48dd022).
  * See THIRD-PARTY.md. Coordinates and pressure remain in unrestricted world space. */
+import { t } from "./i18n.ts";
 export interface Point { x: number; y: number; pressure: number }
 export interface Stroke { tool: "pen" | "eraser"; points: Point[] }
 export type Tool = Stroke["tool"] | "hand";
@@ -160,6 +161,6 @@ export function paintStrokes(context: CanvasRenderingContext2D, width: number, h
 export function paintInk(canvas: HTMLCanvasElement, width: number, height: number, strokes: readonly Stroke[], color: string,
   origin: { x: number; y: number } = { x: 0, y: 0 }): void {
   const context = canvas.getContext("2d", { willReadFrequently: true });
-  if (!context) throw new Error("Could not create the drawing canvas.");
+  if (!context) throw new Error(t().noCanvas);
   paintStrokes(context, width, height, visibleStrokes(strokes), color, origin);
 }

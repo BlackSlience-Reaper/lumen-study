@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ChevronRightIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { MemorySnapshot } from "@/src/core";
+import { useSessionStrings } from "@/components/i18n/session";
 
 /**
  * The learner-memory card: what this session knew about the learner at
@@ -14,6 +15,7 @@ import type { MemorySnapshot } from "@/src/core";
  * fixed for the session, so the card can differ from Settings → Memory.
  */
 export function MemorySnapshotCard({ snapshot }: { snapshot: MemorySnapshot }) {
+	const str = useSessionStrings();
 	const [open, setOpen] = useState(false);
 	// The agent-facing preamble precedes the index; the learner needs only
 	// the index itself.
@@ -29,8 +31,8 @@ export function MemorySnapshotCard({ snapshot }: { snapshot: MemorySnapshot }) {
 				className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-dashed border-border/70 px-3 py-2 text-left text-xs text-muted-foreground transition-colors hover:text-foreground"
 			>
 				<ChevronRightIcon aria-hidden="true" className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-90")} />
-				<span className="font-medium">Memory</span>
-				<span className="min-w-0 flex-1 truncate">as of {snapshot.at.slice(0, 10)}, when this session started</span>
+				<span className="font-medium">{str.memory}</span>
+				<span className="min-w-0 flex-1 truncate">{str.memoryAsOf(snapshot.at.slice(0, 10))}</span>
 			</button>
 			{open && (
 				<div

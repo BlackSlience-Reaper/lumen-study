@@ -7,6 +7,7 @@ import { Button } from "./ui/button";
 import { useOptionalInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
 import { captureSelection, type CapturedSelection } from "./selection-text";
+import { useSessionStrings } from "@/components/i18n/session";
 import {
 	isSelectionRectVisible, observeSelectionActions, resolveSelectionActionPosition,
 	type RectLike, type SelectionActionPoint,
@@ -110,6 +111,7 @@ export function SelectionToolbar({ viewport, actions, capture: captureFn = captu
 	capture?: (viewport: HTMLElement, selection: Selection | null) => CapturedSelection | null;
 }) {
 	const controller = useOptionalInteractionLayers();
+	const str = useSessionStrings();
 	const [state, setState] = useState<{ capture: CapturedSelection; position: SelectionActionPoint } | null>(null);
 	const toolbarRef = useRef<HTMLDivElement>(null);
 	const observerRef = useRef<ReturnType<typeof observeSelectionActions> | null>(null);
@@ -191,7 +193,7 @@ export function SelectionToolbar({ viewport, actions, capture: captureFn = captu
 		<div
 			ref={toolbarRef}
 			role="toolbar"
-			aria-label="Selection actions"
+			aria-label={str.selectionActions}
 			data-testid="selection-toolbar"
 			className="fixed z-50 flex max-w-[calc(100vw-1rem)] gap-1"
 			style={{ left: state.position.x, top: state.position.y }}

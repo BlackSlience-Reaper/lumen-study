@@ -30,6 +30,7 @@ export default async function ChatPage({
 			projectId={projectIdOf(chat)}
 			title={chat.title}
 			kind={chat.kind ?? "teach"}
+			pacing={chat.pacing ?? "deep"}
 			// Shown only while memory is on: with it off the agent no longer
 			// receives the snapshot, so the card would misreport its context.
 			memorySnapshot={resolveSettings(record).memory.enabled ? chat.memorySnapshot : undefined}
@@ -47,6 +48,7 @@ export default async function ChatPage({
 			// THE INTAKE LOCK: teach and practice sessions wait for an intake;
 			// an intake session is never locked.
 			intakeLock={chat.kind === "intake" ? undefined : intakeLockState()}
+			compactionThresholdTokens={resolveSettings(record).compaction.thresholdTokens}
 		/>
 		</>
 	);

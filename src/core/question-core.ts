@@ -24,6 +24,7 @@ import type { ImageContent } from "@earendil-works/pi-ai";
 import type { PluginSubmissionImages } from "./plugin-submissions.ts";
 import { questionAttachmentFields } from "./question-attachments.ts";
 import type { AnswerAssist, ChallengeAttempt, QuestionHintSnapshot } from "./contracts/chat.ts";
+import type { MockQuizAnswerMeta } from "./mock-quiz.ts";
 
 /** The thinking template (owner, 2026-12-05): a fill-in form for the
  *  learner's thinking, each ___ a box (thinking-template.ts). Shared by every
@@ -625,6 +626,9 @@ export interface QuestionAnswerData {
 	 *  give-up, and the grade of a typed answer. Stamped by the server from
 	 *  the saved helper calls; only `gaveUp` is the learner's own claim. */
 	assist?: AnswerAssist;
+	/** A mock-quiz answer (finals-week plan #13): when the mock ran, its
+	 *  limit, and whether he flagged this question as doubtful. */
+	mock?: MockQuizAnswerMeta;
 	/** Set when the learner paused the question to ask the teacher instead
 	 *  of answering. Such a record is no answer: it carries no options,
 	 *  verdict or key, only what he had written so far. `batch` marks a
@@ -1061,7 +1065,7 @@ function attemptsForModel(attempts: ChallengeAttempt[] | undefined, order: Optio
 export function compactAnswerForModel(ad: QuestionAnswerData): Record<string, unknown> {
 	const hints = hintsForModel(ad.hints);
 	const earlierAttempts = attemptsForModel(ad.assist?.attempts, ad.optionOrder);
-	if (ad.dismissed) return { kind: ad.kind, dismissed: true, ...(hints ? { hints } : {}), ...(earlierAttempts ? { earlierAttempts } : {}) };
+	if (ad.dismissed) return { kind: ad.kind, dismissed: true, ...(ad.mock ? { unansweredInMockQuiz: true } : {}), ...(hints ? { hints } : {}), ...(earlierAttempts ? { earlierAttempts } : {}) };
 	if (ad.aside) {
 		if (ad.aside.role === "batch") {
 			return {
@@ -1097,6 +1101,7 @@ export function compactAnswerForModel(ad: QuestionAnswerData): Record<string, un
 	// incorrect and carries no confidence: both stay implicit.)
 	if (ad.correct !== undefined && !ad.dontKnow) out.correct = ad.correct;
 	if (ad.confidence !== undefined) out.confidence = ad.confidence;
+	if (ad.mock?.flagged) out.flaggedAsUnsure = true;
 	// Two DISTINCT thinking channels, clearly keyed so the model never
 	// conflates them (owner 2026-10-03): reasoning on the question vs
 	// thinking while reading the teaching. `note` is the pre-rename key —

@@ -1,4 +1,5 @@
 import type { PluginFrontendContext, PluginSessionViewInput } from "lumen-study-plugin-api";
+import { t } from "./i18n.ts";
 
 export interface Reference {
   label: string;
@@ -8,20 +9,23 @@ export interface Reference {
   multiple: boolean;
   extra?: string;
 }
-/** Only the host-selected, learner-facing projection is consumed here. */
+/** Only the host-selected, learner-facing projection is consumed here. Labels
+ * follow the interface language, as the host's question card does. */
 export function referenceFor(input: PluginSessionViewInput): Reference | undefined {
-  if (input.type === "thinking") return { label: "Problem", question: input.problem.statement, options: [], multiple: false };
+  const text = t();
+  if (input.type === "thinking") return { label: text.reference.problem, question: input.problem.statement, options: [], multiple: false };
   if (input.type !== "answer" || !input.revealed || !input.available) return undefined;
   const question = input.question;
   const tool = question.occurrence.toolName;
-  const label = tool === "probe" ? "Probe" : tool === "recall" ? "Recall" : question.kind === "quiz"
-    ? question.questionType === "predict" ? "Prediction" : "Check" : question.kind === "explain" ? "Explain" : "Question";
+  const labels = text.reference;
+  const label = tool === "probe" ? labels.probe : tool === "recall" ? labels.recall : question.kind === "quiz"
+    ? question.questionType === "predict" ? labels.prediction : labels.check : question.kind === "explain" ? labels.explain : labels.question;
   return {
     label, question: question.question, context: question.context, multiple: question.mode === "multi-select",
     options: question.mode === "text" ? [] : question.options.map(option => ({ label: option.label,
       ...(question.kind !== "quiz" && option.description ? { description: option.description } : {}) })),
-    ...(question.mode !== "text" && question.kind === "quiz" ? { extra: "I don't know" } :
-      question.mode !== "text" && question.kind === "ask" ? { extra: "Other…" } : {}),
+    ...(question.mode !== "text" && question.kind === "quiz" ? { extra: text.dontKnow } :
+      question.mode !== "text" && question.kind === "ask" ? { extra: text.other } : {}),
   };
 }
 export function mountReference(root: HTMLElement, ctx: PluginFrontendContext, reference: Reference, signal: AbortSignal): {
@@ -31,7 +35,7 @@ export function mountReference(root: HTMLElement, ctx: PluginFrontendContext, re
   const slots: HTMLElement[] = [];
   const label = document.createElement("div");
   label.className = "drawing-pad-reference-label";
-  label.textContent = reference.label + (reference.multiple ? " · select all that apply" : "");
+  label.textContent = reference.label + (reference.multiple ? t().selectAll : "");
   root.append(label);
   const markdown = (parent: HTMLElement, text: string, className: string) => {
     if (!text) return;

@@ -24,10 +24,11 @@ import { MenuShell, type MenuAlign } from "@/components/menu-shell";
 import { ModelMenuList, ThinkingMenuList } from "@/components/settings/model-menu";
 import { compareQuickRows, compareVendors, modelVendor, QUICK_MENU_MAX, vendorTopModels, type ModelVendor } from "@/components/model-vendor";
 import { useQuickMenuRows, type QuickMenuRef } from "@/components/model-quick-menu-rows";
-import { THINKING_LABEL } from "@/components/thinking-default";
+import { useModelPickerStrings } from "@/components/i18n/model-picker";
 import { shortModelName } from "@/components/usage-format";
 import { MenuRowHint } from "@/components/menu-row-hint";
-import { EFFORT_HEADER, fastModeHint, modelFamilyHint, modelRouteDetail } from "@/components/model-hints";
+import { effortHeader, fastModeHint, modelFamilyHint, modelRouteDetail } from "@/components/model-hints";
+import { useAppLocale } from "@/components/app-locale";
 
 type Flyout = { kind: "effort" | "more" | "providers"; align: MenuAlign };
 
@@ -87,6 +88,8 @@ export function ModelQuickMenu({
 	onToggleFastMode: (on: boolean) => void;
 	onClose: () => void;
 }) {
+	const t = useModelPickerStrings();
+	const effortLocale = useAppLocale();
 	const [flyout, setFlyout] = useState<Flyout | null>(null);
 	const effortRowRef = useRef<HTMLButtonElement>(null);
 	const moreRowRef = useRef<HTMLButtonElement>(null);
@@ -200,10 +203,10 @@ export function ModelQuickMenu({
 		>
 			{error && <div className="px-2.5 py-1 text-xs text-destructive">{error}</div>}
 			{top === undefined ? (
-				<div className="px-2.5 py-1.5 text-muted-foreground">Loading models…</div>
+				<div className="px-2.5 py-1.5 text-muted-foreground">{t.loadingModels}</div>
 			) : top.length === 0 ? (
 				<div className="px-2.5 py-1.5 text-muted-foreground">
-					{vendorModels?.length ? "Nothing here — tick models in More models" : "No models — add a provider key in Keys"}
+					{vendorModels?.length ? t.nothingHere : t.noModels}
 				</div>
 			) : (
 				top.map((m, i) => {
@@ -227,7 +230,7 @@ export function ModelQuickMenu({
 							>
 								<span className="min-w-0 truncate">{shortModelName(m.name, m.id)}</span>
 								{isSelected(m) ? (
-									<span aria-label="current model" className={`shrink-0 text-(--lh-accent)${mark}`}>✓</span>
+									<span aria-label={t.currentModel} className={`shrink-0 text-(--lh-accent)${mark}`}>✓</span>
 								) : i < 9 ? (
 									<span aria-hidden className={`shrink-0 text-xs tabular-nums text-muted-foreground${mark}`}>{i + 1}</span>
 								) : null}
@@ -239,8 +242,8 @@ export function ModelQuickMenu({
 									data-arrow-skip
 									tabIndex={-1}
 									data-testid={`model-quick-remove-${m.id.replace(/[^a-z0-9-]/gi, "_")}`}
-									aria-label={`Remove ${shortModelName(m.name, m.id)} from the quick menu`}
-									title="Remove from the quick menu"
+									aria-label={t.removeFromQuick(shortModelName(m.name, m.id))}
+									title={t.removeFromQuickTitle}
 									onClick={() => removeRow(m)}
 									className="invisible absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded text-muted-foreground transition-colors group-hover:visible hover:bg-background/60 hover:text-foreground"
 								>
@@ -263,9 +266,9 @@ export function ModelQuickMenu({
 				onKeyDown={(e) => { if (e.key === "ArrowRight") { e.preventDefault(); openFlyout("effort"); } }}
 				className={`${ROW}${flyout?.kind === "effort" ? " bg-accent" : ""}`}
 			>
-				<span>Effort</span>
+				<span>{t.effort}</span>
 				<span className="shrink-0 text-muted-foreground">
-					{effectiveLevel === undefined ? "—" : (THINKING_LABEL[effectiveLevel] ?? effectiveLevel)}
+					{effectiveLevel === undefined ? "—" : t.thinkingLevel(effectiveLevel)}
 				</span>
 			</button>
 			<button
@@ -278,7 +281,7 @@ export function ModelQuickMenu({
 				onKeyDown={(e) => { if (e.key === "ArrowRight") { e.preventDefault(); openFlyout("more"); } }}
 				className={`${ROW}${flyout?.kind === "more" ? " bg-accent" : ""}`}
 			>
-				<span>More models</span>
+				<span>{t.moreModels}</span>
 			</button>
 			<button
 				ref={providersRowRef}
@@ -291,11 +294,11 @@ export function ModelQuickMenu({
 				onKeyDown={(e) => { if (e.key === "ArrowRight") { e.preventDefault(); openFlyout("providers"); } }}
 				className={`${ROW}${flyout?.kind === "providers" ? " bg-accent" : ""}`}
 			>
-				<span>More providers</span>
+				<span>{t.moreProviders}</span>
 				{viewed && <span className="min-w-0 truncate text-muted-foreground">{viewed.label}</span>}
 			</button>
 			<div aria-hidden className="mx-1 my-1 border-t" />
-			<div className="px-2.5 pt-0.5 text-xs text-muted-foreground">Fast mode</div>
+			<div className="px-2.5 pt-0.5 text-xs text-muted-foreground">{t.fastMode}</div>
 			<MenuRowHint text={fastModeHint(effectiveProvider, effectiveId, models?.find(isSelected)?.route)} side={hintSide}>
 				<button
 					type="button"
@@ -307,7 +310,7 @@ export function ModelQuickMenu({
 					onMouseEnter={(e) => { if (flyout) { setFlyout(null); e.currentTarget.focus(); } }}
 					className={`${ROW}${fastModeAvailable ? "" : " cursor-not-allowed opacity-50 hover:bg-transparent focus-visible:bg-transparent"}`}
 				>
-					<span>Enable fast mode</span>
+					<span>{t.enableFastMode}</span>
 					<span
 						aria-hidden
 						className={`relative h-4 w-7 shrink-0 rounded-full transition-colors ${fastOn ? "bg-(--lh-accent)" : "bg-muted-foreground/40"}`}
@@ -331,7 +334,7 @@ export function ModelQuickMenu({
 						className="flex flex-col gap-0.5"
 						onKeyDown={(e) => { if (e.key === "ArrowLeft") { e.preventDefault(); closeFlyout(effortRowRef); } }}
 					>
-						{levels.length > 0 && <p className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground">{EFFORT_HEADER}</p>}
+						{levels.length > 0 && <p className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground">{effortHeader(effortLocale)}</p>}
 						<ThinkingMenuList
 							levels={levels}
 							effectiveLevel={effectiveLevel}

@@ -4,7 +4,8 @@
  * THE ACCOUNT ROW AND MENU at the bottom of the sidebar (owner 2026-12-06,
  * modelled on Claude's): avatar + name + the main model's plan; a click
  * opens a menu above it — Settings, Usage, Language ▸, Edit profile,
- * Keyboard shortcuts. Replaces the plain "Settings" row.
+ * Update learner profile (the intake, finals-week plan #8), Keyboard
+ * shortcuts. Replaces the plain "Settings" row.
  *
  * A desktop app running the Lumen Hub gate (LH_HUB_GATE=1 only, while
  * sign-in is optional — owner 2026-12-07) adds the Hub account at the
@@ -13,7 +14,8 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckIcon, ChevronRightIcon, CircleGaugeIcon, GlobeIcon, KeyboardIcon, LogOutIcon, SettingsIcon, UserRoundPenIcon } from "lucide-react";
+import { BookUserIcon, CheckIcon, ChevronRightIcon, CircleGaugeIcon, GlobeIcon, KeyboardIcon, LogOutIcon, SettingsIcon, UserRoundPenIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
 import type { AppLanguage, ClaudeCodeAuthStatus } from "@/src/core";
 import { bindingForAction, formatBinding } from "@/src/core";
 import { MenuShell } from "@/components/menu-shell";
@@ -35,6 +37,7 @@ const STRINGS = {
 		chinese: "中文",
 		system: "Follow system",
 		editProfile: "Edit profile",
+		updateLearnerProfile: "Update learner profile",
 		shortcuts: "Keyboard shortcuts",
 		languageFailed: "The language could not be saved.",
 		hubAccount: "Lumen Hub: {name}",
@@ -50,6 +53,7 @@ const STRINGS = {
 		chinese: "中文",
 		system: "跟随系统",
 		editProfile: "编辑个人资料",
+		updateLearnerProfile: "更新学习画像",
 		shortcuts: "快捷键",
 		languageFailed: "语言没能保存。",
 		hubAccount: "Lumen Hub：{name}",
@@ -121,6 +125,7 @@ export function AccountMenu() {
 	const [error, setError] = useState<string | null>(null);
 	const close = useCallback(() => { setOpen(false); setLanguageOpen(false); }, []);
 	const hubAccount = useHubAccount(open);
+	const router = useRouter();
 
 	// Any pointerdown outside the menu (and its trigger) closes it.
 	useEffect(() => {
@@ -207,6 +212,11 @@ export function AccountMenu() {
 					<button type="button" role="menuitem" data-testid="account-edit-profile" className={ITEM} onClick={() => go("general", "profile")}>
 						<UserRoundPenIcon className="size-4 text-muted-foreground" />
 						<span className="flex-1">{t.editProfile}</span>
+					</button>
+					{/* The intake's entry since it left home's mode row (finals-week plan #8). */}
+					<button type="button" role="menuitem" data-testid="account-run-intake" className={ITEM} onClick={() => { close(); router.push("/chat/new?mode=intake"); }}>
+						<BookUserIcon className="size-4 text-muted-foreground" />
+						<span className="flex-1">{t.updateLearnerProfile}</span>
 					</button>
 					<button type="button" role="menuitem" data-testid="account-shortcuts" className={ITEM} onClick={() => go("keyboard")}>
 						<KeyboardIcon className="size-4 text-muted-foreground" />

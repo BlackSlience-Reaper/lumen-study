@@ -47,7 +47,7 @@ it("unsupported-only directories are never sent; picker .DS_Store is ignored and
 	queue.append([file(".DS_Store", "Root/.DS_Store"), file("a.png", "Root/Images/a.png"), file("notes.md", "Root/Sub/notes.md"), file("bad.pptx", "../bad.pptx")]);
 	await tick();
 	assert.deepEqual(paths, ["Root/Sub/notes.md"]);
-	assert.deepEqual(queue.getSnapshot().errors, ["Skipped 1 file that isn't text, Markdown, or PDF (.png).", "Skipped 1 file with a name the import can't use (e.g. a ':' in the name)."]);
+	assert.deepEqual(queue.getSnapshot().errors, ["Skipped 1 file that isn't text, Markdown, PDF, Word or PowerPoint (.png).", "Skipped 1 file with a name the import can't use (e.g. a ':' in the name)."]);
 });
 
 it("folder picks skip dot-directories such as .obsidian/ silently, even when the chosen root itself is hidden", async () => {
@@ -82,7 +82,7 @@ it("individual file picks still import hidden notes and report unsupported dotfi
 	queue.append([file(".draft.md"), file(".summary.txt"), file(".DS_Store")]);
 	await tick();
 	assert.deepEqual(paths, [".draft.md", ".summary.txt"]);
-	assert.deepEqual(queue.getSnapshot().errors, ["Skipped 1 file that isn't text, Markdown, or PDF (no extension)."]);
+	assert.deepEqual(queue.getSnapshot().errors, ["Skipped 1 file that isn't text, Markdown, PDF, Word or PowerPoint (no extension)."]);
 });
 
 it("the queue uploads every accepted extension, including the expanded text types in uppercase", async () => {
@@ -92,14 +92,14 @@ it("the queue uploads every accepted extension, including the expanded text type
 	queue.append(names.map((name) => file(name)));
 	await tick();
 	assert.deepEqual(sent, names);
-	assert.deepEqual(queue.getSnapshot(), { importing: false, errors: [], notices: [], completion: 1 });
+	assert.deepEqual(queue.getSnapshot(), { importing: false, errors: [], notices: [], completion: 1, ocrOffers: [], ocrRuns: [] });
 });
 
 it("the file type check comes before the size check", () => {
 	const queue = createNotesImportQueue(async ([f]) => [success(f!.name)]);
-	const huge = file("huge.docx"); Object.defineProperty(huge, "size", { value: Number.MAX_SAFE_INTEGER });
+	const huge = file("huge.key"); Object.defineProperty(huge, "size", { value: Number.MAX_SAFE_INTEGER });
 	queue.append([huge]);
-	assert.deepEqual(queue.getSnapshot().errors, ["Skipped 1 file that isn't text, Markdown, or PDF (.docx)."]);
+	assert.deepEqual(queue.getSnapshot().errors, ["Skipped 1 file that isn't text, Markdown, PDF, Word or PowerPoint (.key)."]);
 });
 
 it("a folder pick of unsupported files gives one summary line with the count and each distinct type once, in first-seen order", async () => {
@@ -116,20 +116,20 @@ it("a folder pick of unsupported files gives one summary line with the count and
 		file("notes.md", "Course/notes.md"),
 	]);
 	await tick();
-	assert.deepEqual(paths, ["Course/notes.md"]);
-	assert.deepEqual(queue.getSnapshot().errors, ["Skipped 7 files that aren't text, Markdown, or PDF (.java, .class, .ppt, .pptx, .doc)."]);
+	assert.deepEqual(paths, ["Course/Week2/week2.pptx", "Course/Week2/Week2.PPTX", "Course/notes.md"]);
+	assert.deepEqual(queue.getSnapshot().errors, ["Skipped 5 files that aren't text, Markdown, PDF, Word or PowerPoint (.java, .class, .ppt, .doc)."]);
 });
 
 it("one unsupported file uses the singular line; a file with no extension is listed as no extension", () => {
 	const single = createNotesImportQueue(async ([f]) => [success(f!.name)]);
-	single.append([file("deck.pptx")]);
-	assert.deepEqual(single.getSnapshot().errors, ["Skipped 1 file that isn't text, Markdown, or PDF (.pptx)."]);
+	single.append([file("deck.ppt")]);
+	assert.deepEqual(single.getSnapshot().errors, ["Skipped 1 file that isn't text, Markdown, PDF, Word or PowerPoint (.ppt)."]);
 	const mixed = createNotesImportQueue(async ([f]) => [success(f!.name)]);
 	mixed.append([file("Main.java", "Course/Main.java"), file("Makefile", "Course/Makefile")]);
-	assert.deepEqual(mixed.getSnapshot().errors, ["Skipped 2 files that aren't text, Markdown, or PDF (.java, no extension)."]);
+	assert.deepEqual(mixed.getSnapshot().errors, ["Skipped 2 files that aren't text, Markdown, PDF, Word or PowerPoint (.java, no extension)."]);
 	const trailingDot = createNotesImportQueue(async ([f]) => [success(f!.name)]);
 	trailingDot.append([file("notes.")]);
-	assert.deepEqual(trailingDot.getSnapshot().errors, ["Skipped 1 file that isn't text, Markdown, or PDF (no extension)."]);
+	assert.deepEqual(trailingDot.getSnapshot().errors, ["Skipped 1 file that isn't text, Markdown, PDF, Word or PowerPoint (no extension)."]);
 });
 
 it("names the import can't use are counted into one line, and path safety is checked before type", async () => {
@@ -161,7 +161,7 @@ it("in one pick the too-big file keeps its own line, hidden files stay silent, s
 	await tick();
 	assert.deepEqual(paths, ["Course/notes.md", "Course/slides.pdf"]);
 	assert.deepEqual(queue.getSnapshot().errors, [
-		"Skipped 2 files that aren't text, Markdown, or PDF (.java, .class).",
+		"Skipped 2 files that aren't text, Markdown, PDF, Word or PowerPoint (.java, .class).",
 		"Course/big.md: Too big. Max 25 MB.",
 		"Skipped 2 files with names the import can't use (e.g. a ':' in the name).",
 	]);
@@ -172,7 +172,7 @@ it("each pick gets its own summary lines, so a later pick during an import adds 
 	const queue = createNotesImportQueue(() => new Promise((done) => { resolve = done; }));
 	queue.append([file("notes.md"), file("a.ppt")]);
 	queue.append([file("b.doc"), file("c.doc")]);
-	assert.deepEqual(queue.getSnapshot().errors, ["Skipped 1 file that isn't text, Markdown, or PDF (.ppt).", "Skipped 2 files that aren't text, Markdown, or PDF (.doc)."]);
+	assert.deepEqual(queue.getSnapshot().errors, ["Skipped 1 file that isn't text, Markdown, PDF, Word or PowerPoint (.ppt).", "Skipped 2 files that aren't text, Markdown, PDF, Word or PowerPoint (.doc)."]);
 	resolve([success("notes.md")]);
 	await tick();
 	assert.equal(queue.getSnapshot().importing, false);
@@ -187,14 +187,14 @@ it("an all-skipped selection publishes completion without validation errors or u
 	Object.defineProperty(oversized, "size", { value: Number.MAX_SAFE_INTEGER });
 	queue.append([file("config", "Vault/.git/config"), file(".draft.md", "Vault/.draft.md"), oversized]);
 	assert.equal(publications, 1);
-	assert.deepEqual(queue.getSnapshot(), { importing: false, errors: [], notices: [], completion: 1 });
+	assert.deepEqual(queue.getSnapshot(), { importing: false, errors: [], notices: [], completion: 1, ocrOffers: [], ocrRuns: [] });
 	await tick();
 	assert.deepEqual(paths, []);
 	assert.equal(publications, 1, "no asynchronous settlement for skipped files");
 	queue.append([file("notes.md")]);
 	await tick();
 	assert.deepEqual(paths, ["notes.md"]);
-	assert.deepEqual(queue.getSnapshot(), { importing: false, errors: [], notices: [], completion: 2 });
+	assert.deepEqual(queue.getSnapshot(), { importing: false, errors: [], notices: [], completion: 2, ocrOffers: [], ocrRuns: [] });
 	unsubscribe();
 });
 
@@ -205,11 +205,11 @@ it("an all-skipped append does not complete or disturb an active import", async 
 	queue.append([file("notes.md")]);
 	queue.append([file("config", "Vault/.git/config"), file(".draft.md", "Vault/.draft.md")]);
 	assert.equal(calls, 1);
-	assert.deepEqual(queue.getSnapshot(), { importing: true, errors: [], notices: [], completion: 0 });
+	assert.deepEqual(queue.getSnapshot(), { importing: true, errors: [], notices: [], completion: 0, ocrOffers: [], ocrRuns: [] });
 	resolve([success("notes.md")]);
 	await tick();
 	assert.equal(calls, 1);
-	assert.deepEqual(queue.getSnapshot(), { importing: false, errors: [], notices: [], completion: 1 });
+	assert.deepEqual(queue.getSnapshot(), { importing: false, errors: [], notices: [], completion: 1, ocrOffers: [], ocrRuns: [] });
 });
 
 it("synchronous transport failures settle one wave once without reentrant pump recursion", async () => {
@@ -236,4 +236,50 @@ it("a queue without a project sends none (the server's current project)", async 
 	queue.append([file("a.md")]);
 	await tick();
 	assert.deepEqual(sent, [undefined]);
+});
+
+// Finals-week plan #7: a scanned PDF's OCR offer waits for the learner;
+// accepting sends the same file again with a job id, shows progress, and
+// the result replaces the offer.
+it("an OCR offer runs only when accepted, reports progress, and settles with the import's result", async () => {
+	const sent: { name: string; ocrJob?: string }[] = [];
+	let finish!: (rows: NotesImportResult[]) => void;
+	const progress = { done: 0, total: 3 };
+	const cancelled: string[] = [];
+	const queue = createNotesImportQueue(async ([f], _project, options) => {
+		sent.push({ name: f!.name, ...(options?.ocrJob ? { ocrJob: options.ocrJob } : {}) });
+		if (!options?.ocrJob) return [{ ...success(f!.name), ok: false, outcome: "failed", stats: undefined, error: "This PDF is scanned: its 3 pages have no text to extract.", ocr: { pages: 3, model: "openai:gpt-x", estimatedUsd: 0.03 } }];
+		return new Promise((resolve) => { finish = resolve; });
+	}, { progress: async () => progress, cancel: async (job) => { cancelled.push(job); }, pollMs: 5 });
+	queue.append([file("scan.pdf")]);
+	await tick();
+	assert.deepEqual(queue.getSnapshot().ocrOffers, [{ index: 0, filePath: "scan.pdf", pages: 3, model: "openai:gpt-x", estimatedUsd: 0.03 }]);
+	assert.equal(sent.length, 1, "nothing runs before the learner confirms");
+	queue.acceptOcr(0);
+	assert.deepEqual(queue.getSnapshot().ocrOffers, []);
+	assert.deepEqual(queue.getSnapshot().errors, [], "the refusal gives way to the run");
+	assert.equal(queue.getSnapshot().importing, true);
+	assert.match(sent[1]!.ocrJob!, /^ocr_[a-z0-9]{8,}$/);
+	progress.done = 2;
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	assert.deepEqual(queue.getSnapshot().ocrRuns, [{ index: 0, filePath: "scan.pdf", done: 2, total: 3 }]);
+	queue.cancelOcr(0);
+	await tick();
+	assert.deepEqual(cancelled, [sent[1]!.ocrJob]);
+	finish([{ ...success("scan.pdf"), notice: "Read 3 pages with the Vision model; check formulas and tables against the original." }]);
+	await tick();
+	assert.deepEqual(queue.getSnapshot().ocrRuns, []);
+	assert.equal(queue.getSnapshot().importing, false);
+	assert.deepEqual(queue.getSnapshot().notices, ["scan.pdf: Read 3 pages with the Vision model; check formulas and tables against the original."]);
+});
+
+it("a dismissed OCR offer goes away and the file's message stays", async () => {
+	const queue = createNotesImportQueue(async ([f]) => [{ ...success(f!.name), notice: "Scanned pages may have errors. Skipped 1 image-only page.", ocr: { pages: 1, model: null, estimatedUsd: null } }],
+		{ progress: async () => null, cancel: async () => {} });
+	queue.append([file("mixed.pdf")]);
+	await tick();
+	assert.equal(queue.getSnapshot().ocrOffers.length, 1);
+	queue.dismissOcr(0);
+	assert.deepEqual(queue.getSnapshot().ocrOffers, []);
+	assert.deepEqual(queue.getSnapshot().notices, ["mixed.pdf: Scanned pages may have errors. Skipped 1 image-only page."]);
 });

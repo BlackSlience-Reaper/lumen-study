@@ -1,10 +1,11 @@
 "use client";
 
 /**
- * THE IDENTITY-CHECK SURFACES' LANGUAGES (owner 2026-12-06: en / zh): the
- * Quick identity check card, the composer's "Identity verification
- * required" card and the /verify page's fixed text. Not an app-wide i18n:
- * the rest of the app stays English.
+ * THE LEARNER-PROFILE SURFACES' LANGUAGES (owner 2026-12-06: en / zh): the
+ * profile card shown before the first lesson, the composer's "Complete your
+ * learner profile" card and the /verify page's fixed text. The wording was
+ * an identity check's until the finals-week plan #1 (2026-12-11) made it a
+ * learner profile; the card's look and the lock itself are unchanged.
  *
  * The language is the app's (components/app-locale.tsx): Settings → General
  * → Language, else the system's. Inside /verify the fixed text then follows
@@ -57,21 +58,21 @@ export const VERIFY_LOCALES: ReadonlyArray<{ locale: VerifyLocale; label: string
 
 const en = {
 	// The Quick identity check card.
-	checkTitle: "Quick identity check",
+	checkTitle: "Set up your learner profile",
 	checkBody: "We need to get to know you before your first lesson. This should only take 2–3 minutes.",
 	checkNeed: "You'll need:",
 	checkBackground: "Your background",
 	checkLearn: "What you want to learn",
 	checkNotes: "Any notes to share (optional)",
 	checkWalk: "We'll walk you through a few quick steps to complete this.",
-	checkStartNew: "Start a new check",
+	checkStartNew: "Start over",
 	checkStart: "Start",
 	checkContinue: "Continue",
 	close: "Close",
 	// The composer's card.
-	lockTitle: "Identity verification required",
-	lockBody: "Verify your identity to keep using Lumen Study.",
-	lockButton: "Verify identity",
+	lockTitle: "Complete your learner profile",
+	lockBody: "Tell your tutor a little about yourself to start learning. It takes 2–3 minutes.",
+	lockButton: "Complete profile",
 	// /verify.
 	back: "Back",
 	startTitle: "Getting started",
@@ -79,8 +80,8 @@ const en = {
 	consentBefore: "By clicking the button below, you agree that Lumen Study saves what you share here to your Memory, which your tutor reads at the start of every session. You can review or delete it any time in ",
 	consentLink: "Settings → Memory",
 	consentAfter: ".",
-	begin: "Begin verifying",
-	startError: "We couldn't start the check. Try again.",
+	begin: "Begin",
+	startError: "We couldn't start. Try again.",
 	waiting: "Just a moment…",
 	errorTitle: "Something went wrong",
 	tryAgain: "Try again",
@@ -90,7 +91,7 @@ const en = {
 	model: "Model",
 	openSettings: "Open Settings",
 	doneTitle: "Congratulations, you're done!",
-	doneSubtitle: "Thanks for verifying your identity.",
+	doneSubtitle: "Your tutor now knows where to start.",
 	done: "Done",
 	stalledTitle: "Let's keep going",
 	stalledSubtitle: "The next step didn't load.",
@@ -128,7 +129,7 @@ const en = {
 export type VerifyStrings = typeof en;
 
 const zh: VerifyStrings = {
-	checkTitle: "快速身份确认",
+	checkTitle: "建立学习画像",
 	checkBody: "在第一节课之前，我们需要先了解你。大约只需要 2–3 分钟。",
 	checkNeed: "你需要准备：",
 	checkBackground: "你的背景信息",
@@ -139,16 +140,16 @@ const zh: VerifyStrings = {
 	checkStart: "开始",
 	checkContinue: "继续",
 	close: "关闭",
-	lockTitle: "需要完成身份确认",
-	lockBody: "完成身份确认后即可继续使用 Lumen Study。",
-	lockButton: "确认身份",
+	lockTitle: "完善学习画像",
+	lockBody: "花 2–3 分钟让导师了解你，就可以开始学习了。",
+	lockButton: "完善学习画像",
 	back: "返回",
 	startTitle: "开始之前",
 	startSubtitle: "我们需要一些信息，帮助你的导师了解你。",
 	consentBefore: "点击下方按钮，即表示你同意 Lumen Study 将你在这里分享的内容保存到 Memory，导师会在每次课程开始时读取。你可以随时在 ",
 	consentLink: "Settings → Memory",
 	consentAfter: " 中查看或删除。",
-	begin: "开始确认",
+	begin: "开始",
 	startError: "无法开始，请重试。",
 	waiting: "请稍候…",
 	errorTitle: "出了点问题",
@@ -159,7 +160,7 @@ const zh: VerifyStrings = {
 	model: "模型",
 	openSettings: "打开设置",
 	doneTitle: "恭喜，你已完成！",
-	doneSubtitle: "感谢你完成身份确认。",
+	doneSubtitle: "导师已经了解你了，可以开始学习了。",
 	done: "完成",
 	stalledTitle: "继续吧",
 	stalledSubtitle: "下一步没有加载出来。",

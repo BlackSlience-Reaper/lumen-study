@@ -8,6 +8,7 @@ import { Sheets, type SessionSheet } from "./state.ts";
 import { appendDrawing } from "./submission.ts";
 import { PEN } from "./icons.ts";
 import { appPalette, recolorReference } from "./theme.ts";
+import { setLanguage, t } from "./i18n.ts";
 type SessionAction = Extract<PluginActionContext, { surface: "session" }>;
 interface OpenPad {
   session: SessionSheet;
@@ -17,6 +18,7 @@ interface OpenPad {
   closed: boolean;
 }
 export async function activate(ctx: PluginFrontendContext): Promise<() => void> {
+  setLanguage(ctx.language);
   let disposed = false, open: OpenPad | undefined, current: Settings | undefined;
   let settings: PluginWidgetHandle<PluginSettingsSchema> | undefined;
   const cleanups: (() => void)[] = [];
@@ -45,7 +47,7 @@ export async function activate(ctx: PluginFrontendContext): Promise<() => void> 
     sheets.dropUntouched(pad.session);
   }
   function toggle(context: SessionAction): void {
-    if (!context.view) throw new Error("This Lumen Study build does not expose the session view context required by Drawing Pad.");
+    if (!context.view) throw new Error(t().noSessionView);
     const hadState = sheets.sessions.has(context.sessionId);
     const state = sheets.session(context.sessionId, context.kind);
     const wasOpen = open?.session === state;
@@ -60,7 +62,7 @@ export async function activate(ctx: PluginFrontendContext): Promise<() => void> 
     open = pad;
     try {
       pad.handle = ctx.ui.openSurface(context.surfaceTarget, {
-        title: "Drawing pad", background: "opaque",
+        title: t().drawingPad, background: "opaque",
         content(container, signal) {
           if (pad.closed || signal.aborted) return;
           const mounted = mountSheet(container, ctx, sheets, state, context.view.input, signal);
@@ -89,7 +91,7 @@ export async function activate(ctx: PluginFrontendContext): Promise<() => void> 
     get name() {
       const id = pageSessions.get(ctx.app.pathname());
       const state = id ? sheets.sessions.get(id) : undefined;
-      return state && sheets.pending(state) ? "Draw (unsent)" : "Draw";
+      return state && sheets.pending(state) ? t().drawUnsent : t().draw;
     },
     run(context) { if (context.surface === "session") toggle(context); },
   };
@@ -100,56 +102,36 @@ export async function activate(ctx: PluginFrontendContext): Promise<() => void> 
     return mounted?.canUseEditingShortcuts() ? mounted : undefined;
   }
   const undoAction: PluginAction = {
-    id: "undo", name: "Undo drawing",
+    id: "undo", get name() { return t().undoDrawing; },
     shortcut: { scope: { sessions: ["teaching", "practice"] }, defaultBinding: "mod+z" },
     disabled: context => !editingPad(context)?.canUndo(),
     run(context) { editingPad(context)?.undo(); },
   };
   const toggleToolsAction: PluginAction = {
-    id: "toggle-pen-eraser", name: "Toggle pen/eraser",
+    id: "toggle-pen-eraser", get name() { return t().togglePenEraser; },
     shortcut: { scope: { sessions: ["teaching", "practice"] }, defaultBinding: "mod+shift+e" },
     disabled: context => !editingPad(context),
     run(context) { editingPad(context)?.togglePenEraser(); },
   };
   const handAction: PluginAction = {
-    id: "hand", name: "Hand",
+    id: "hand", get name() { return t().hand; },
     shortcut: { scope: { sessions: ["teaching", "practice"] }, defaultBinding: "mod+shift+h" },
     disabled: context => !editingPad(context),
     run(context) { editingPad(context)?.selectHand(); },
   };
-  // Settings text in the interface language (ctx.language, owner 2026-12-06).
-  const TEXT = {
-    en: {
-      darkInk: "Dark mode ink color", lightInk: "Light mode ink color",
-      inkHint: "Six-digit hex color. Recolors all unsent ink when this app theme mode is active.",
-      inkInvalid: "Use a six-digit hex color, for example #facc15.",
-      scale: "Image scale",
-      scaleHint: "Export percentage (default 50%). Applied before the fixed 2000 × 2000 pixel cap. Does not change the drawing surface.",
-      scaleInvalid: "Enter a percentage greater than 0 and at most 100.",
-    },
-    zh: {
-      darkInk: "深色模式墨水颜色", lightInk: "浅色模式墨水颜色",
-      inkHint: "六位十六进制颜色。应用处于这种主题时，会给所有未发送的笔迹换成这个颜色。",
-      inkInvalid: "请填六位十六进制颜色，例如 #facc15。",
-      scale: "图片缩放",
-      scaleHint: "导出时的百分比（默认 50%），在 2000 × 2000 像素的上限之前应用，不改变画板本身。",
-      scaleInvalid: "请输入大于 0、不超过 100 的百分比。",
-    },
-  } as const;
-  const text = () => TEXT[ctx.language === "zh" ? "zh" : "en"];
   const rows = (value: Settings): PluginSettingsSchema["rows"] => {
-    const t = text();
+    const s = t();
     return [...([
-      { key: "darkInkColor", label: t.darkInk },
-      { key: "lightInkColor", label: t.lightInk },
+      { key: "darkInkColor", label: s.darkInk },
+      { key: "lightInkColor", label: s.lightInk },
     ] as const).map(({ key, label }) => ({
       key, type: "text" as const, label, value: value[key],
-      description: t.inkHint, validate: (color: string) => colorError(color) ? t.inkInvalid : undefined,
+      description: s.inkHint, validate: (color: string) => colorError(color) ? s.inkInvalid : undefined,
       async onChange(color: string) { applySettings(await ctx.call("set-ink-color", { [key]: color })); },
     })), {
-      key: "imageScale", type: "number", label: t.scale, value: value.imageScale, min: 0, max: 100,
-      description: t.scaleHint,
-      validate: (scale: number) => imageScaleError(scale) ? t.scaleInvalid : undefined,
+      key: "imageScale", type: "number", label: s.scale, value: value.imageScale, min: 0, max: 100,
+      description: s.scaleHint,
+      validate: (scale: number) => imageScaleError(scale) ? s.scaleInvalid : undefined,
       async onChange(imageScale) { applySettings(await ctx.call("set-image-scale", { imageScale })); },
     }];
   };
@@ -213,8 +195,15 @@ export async function activate(ctx: PluginFrontendContext): Promise<() => void> 
   cleanups.push(ctx.onNotification(event => {
     if (event.pluginId === ctx.manifest.id && event.topic === "settings-changed") applySettings(event.data);
   }));
-  // Hosts before ctx.language have no language events.
-  const offLanguage = ctx.onLanguageChange?.(() => { if (settings && current) settings.update({ rows: rows(current) }); });
+  // Hosts before ctx.language have no language events. Action names are read on
+  // refresh; an open pad relabels in place (its frozen reference keeps its text).
+  const offLanguage = ctx.onLanguageChange?.(language => {
+    setLanguage(language);
+    if (disposed || ctx.signal.aborted) return;
+    if (settings && current) settings.update({ rows: rows(current) });
+    if (open && !open.closed) { open.handle?.update({ title: t().drawingPad }); open.mounted?.relabel(); }
+    ctx.refreshActions();
+  });
   if (offLanguage) cleanups.push(offLanguage);
   cleanups.push(ctx.onAppEvent(event => {
     if (event.type !== "turn-settled" && event.type !== "record-changed") return;
@@ -267,7 +256,7 @@ export async function activate(ctx: PluginFrontendContext): Promise<() => void> 
         if (!captured) return;
         const result = captured.sendImage ? appendDrawing(input, await exportSheet(captured, context.signal)) : input;
         context.signal.throwIfAborted();
-        if (state.draft?.id !== captured.draft.id) throw new Error("The captured drawing sheet was reset. Review the current input and submit again.");
+        if (state.draft?.id !== captured.draft.id) throw new Error(t().sheetReset);
         context.onAccepted(() => { if (!disposed && !ctx.signal.aborted) sheets.accepted(captured); });
         return result;
       },

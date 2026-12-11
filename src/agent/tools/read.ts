@@ -5,6 +5,7 @@ import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { serverExecute, type ImageFileResult } from "../tool-execute.ts";
 import { resolveSourcePath } from "./fs-shared.ts";
 import { detectSupportedImageMimeTypeFromFile, processImage } from "../image-processing/index.ts";
+import { convertOfficeDocument, officeKindOf } from "../subagents/office-markdown.ts";
 
 /**
  * The read tool — sources v0 (2026-09): a Node port of pi's read semantics
@@ -139,6 +140,14 @@ export function createReadTool(model?: ReadModel): AgentTool<typeof readInput> {
 					text: note.join("\n"),
 					...(processed.ok ? { images: [{ data: processed.data, mimeType: processed.mimeType }] } : {}),
 				};
+			}
+			// A Word or PowerPoint file reads as its Markdown (finals-week plan #7):
+			// headings, lists, tables, equations as LaTeX, slides as sections.
+			const office = officeKindOf(absolute, buffer);
+			if (office) {
+				const converted = convertOfficeDocument(buffer, office);
+				const note = `[${office === "docx" ? "Word document" : "PowerPoint presentation"} converted to Markdown${converted.images > 0 ? `; ${converted.images} pictures not shown` : ""}]`;
+				return `${note}\n\n${readTextSlice(converted.markdown, offset, limit)}`;
 			}
 			return readTextSlice(buffer.toString("utf-8"), offset, limit);
 		}),

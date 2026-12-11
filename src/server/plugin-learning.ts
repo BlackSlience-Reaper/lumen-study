@@ -1,4 +1,4 @@
-import type { PluginGraphFileData, PluginLearningData } from "../core/plugins.ts";
+import type { PluginGraphFileData, PluginLearningData, PluginProjectInfo } from "../core/plugins.ts";
 import type { ChatStore, GraphStore } from "../core/ports.ts";
 import { graphSnapshot } from "../core/graph.ts";
 import { isProjectId } from "../core/contracts/projects.ts";
@@ -14,6 +14,8 @@ export interface PluginLearningDeps {
 	isBusy(id: string): boolean;
 	isCompacting(id: string): boolean;
 	readMetadata(name: "render-settings.json" | "format.json", projectId?: string): unknown;
+	/** One project's details; undefined means the current project, an unknown one throws. */
+	readProject(projectId?: string): PluginProjectInfo;
 }
 
 /** A plugin names a project by id, or omits it for the current one. */
@@ -50,5 +52,6 @@ export function createPluginLearningData(deps: PluginLearningDeps): PluginLearni
 			if (!Object.hasOwn(readers, name)) throw new Error("Unknown learning-data file");
 			return readers[name](projectArgument(projectId));
 		},
+		project: (projectId) => deps.readProject(projectArgument(projectId)),
 	};
 }

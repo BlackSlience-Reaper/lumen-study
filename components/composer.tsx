@@ -10,6 +10,7 @@ import type { DraftImage } from "@/components/pasted-images";
 import type { ImageContent } from "@earendil-works/pi-ai";
 import { useOptionalInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
+import { useSessionStrings } from "@/components/i18n/session";
 
 /**
  * The chat composer — content row ONLY (the persistent rounded shell lives in
@@ -135,7 +136,7 @@ export function Composer({
 	autoFocus,
 	inputRef,
 	onEscape,
-	placeholder = "Ask, answer, or steer the lesson…",
+	placeholder: placeholderProp,
 	nextProblem = false,
 	onNext,
 	defaultDropTarget = true,
@@ -163,8 +164,9 @@ export function Composer({
 	 *  when absent — Esc otherwise means nothing in the composer. */
 	onEscape?: () => void;
 	/** The textarea's placeholder (owner refinement round, 2026-09-24):
-	 *  active sessions read "Ask, answer, or steer the lesson…"; the fresh
-	 *  new-session page asks the graph view's opening question instead. */
+	 *  active sessions read "Ask, answer, or steer the lesson…" (in the app's
+	 *  language); the fresh new-session page asks the graph view's opening
+	 *  question instead. */
 	placeholder?: string;
 	/** The practice pause is live (owner round 16): Enter on the empty
 	 *  composer fires the next-problem signal instead of doing nothing —
@@ -191,6 +193,8 @@ export function Composer({
 	toolbarEnd?: ReactNode;
 }) {
 	const controller = useOptionalInteractionLayers();
+	const str = useSessionStrings();
+	const placeholder = placeholderProp ?? str.composerPlaceholder;
 	const effectiveHasContent = hasContent ?? canSend;
 	const showStop = busy && !effectiveHasContent;
 	const act = () => {
@@ -220,19 +224,19 @@ export function Composer({
 		<button
 			type="submit"
 			data-testid="next-problem-button"
-			aria-label="Next problem"
+			aria-label={str.nextProblem}
 			className={cn(
 				"flex shrink-0 items-center justify-center gap-1.5 bg-success px-4 font-ui text-xs font-medium uppercase tracking-wide text-background transition-colors hover:bg-success/85",
 				stacked ? "h-8 rounded-lg" : "h-10 rounded-[10px]",
 			)}
 		>
-			Next problem
+			{str.nextProblem}
 			<ArrowRightIcon className="size-4" />
 		</button>
 	) : (
 		<button
 			type="submit"
-			aria-label={showStop ? "Stop" : "Send"}
+			aria-label={showStop ? str.stop : str.send}
 			data-lh-primary={showStop ? undefined : ""}
 			disabled={!showStop && !canSend}
 			className={cn(

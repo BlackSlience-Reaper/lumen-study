@@ -1,7 +1,9 @@
 import { renderWithInteractionLayers as renderToStaticMarkup } from "./interaction-layer-render.tsx";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { StatsBar, formatContextMeasurement } from "../components/stats-bar.tsx";
+import { StatsBar as StatsBarBase, formatContextMeasurement } from "../components/stats-bar.tsx";
+import { withTelemetry } from "./telemetry-on.tsx";
+const StatsBar = withTelemetry(StatsBarBase);
 import { sessionCost } from "../src/server/pricing.ts";
 import { catalogLimits } from "../components/model-picker.tsx";
 import type { ModelCatalogEntry, ModelCatalogResponse } from "../src/core/contracts.ts";
@@ -156,5 +158,26 @@ describe("catalogLimits (the stats-bar live-limits join, pure)", () => {
 		const limits = catalogLimits(twin);
 		assert.equal(limits.get("openrouter:z-ai/glm-5.3-flash"), 1_048_576);
 		assert.equal(limits.get("zai:z-ai/glm-5.3-flash"), 200_000);
+	});
+});
+
+describe("stats bar — figures hidden by default (finals-week plan #10)", () => {
+	it("without Show usage and debug figures the bar shows no context or cost", () => {
+		const html = renderToStaticMarkup(<StatsBarBase chatId="fixture" turns={[turn()]} contextTokens={11_000} pricing={sessionCost({ turns: [turn()] })} />);
+		assert.ok(!html.includes('data-testid="stats-summary"'), "no summary button");
+		assert.ok(!html.includes('data-testid="stats-cost"'), "no cost");
+	});
+	it("a context near its compaction point still shows, as a reminder", () => {
+		const html = renderToStaticMarkup(<StatsBarBase chatId="fixture" turns={[turn()]} contextTokens={350_000} compactionThresholdTokens={400_000} />);
+		assert.match(html, /data-testid="stats-near-compaction"[^>]*>Context 88% · compacting soon/);
+	});
+	it("the compaction point is the threshold, or the window less the reserve when smaller", async () => {
+		const { compactionPointFor, nearCompactionShare } = await import("../components/stats-bar.tsx");
+		assert.equal(compactionPointFor(400_000, null), 400_000);
+		assert.equal(compactionPointFor(400_000, 200_000), 200_000 - 16_384);
+		assert.equal(compactionPointFor(undefined, 1_000_000), 400_000);
+		assert.equal(nearCompactionShare(null, 400_000), null);
+		assert.equal(nearCompactionShare(300_000, 400_000), null);
+		assert.equal(nearCompactionShare(340_000, 400_000), 0.85);
 	});
 });

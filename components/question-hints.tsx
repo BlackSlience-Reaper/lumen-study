@@ -4,7 +4,9 @@ import { ToolContentResponse } from "@/components/ai-elements/message";
 import { BrailleSpinner } from "@/components/braille-spinner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { QuestionAssistEntry } from "@/src/core";
+import { HINT_REQUEST_MAX, type QuestionAssistEntry } from "@/src/core";
+import { useQuestionDockStrings } from "@/components/i18n/question-dock";
+import { HINT_REQUEST_TOO_LONG, HINT_UNAVAILABLE } from "@/components/use-question-assist";
 
 /** After this many hints the list scrolls instead of growing the card. */
 export const HINT_LIST_SCROLL_AFTER = 3;
@@ -31,7 +33,12 @@ export function QuestionHints({ hints, pending, error, onRetry }: {
 	/** Re-send the failed request; absent = no Retry (e.g. the error names a fix). */
 	onRetry?: () => void;
 }) {
+	const t = useQuestionDockStrings();
 	if (hints.length === 0 && !pending && !error) return null;
+	// The hook's own failures are English sentences; others (the server's) show as they are.
+	const errorText = error === HINT_UNAVAILABLE ? t.hints.unavailable
+		: error === HINT_REQUEST_TOO_LONG ? t.hints.requestTooLong(HINT_REQUEST_MAX.toLocaleString("en-US"))
+			: error;
 	const scrolls = hints.length > HINT_LIST_SCROLL_AFTER;
 	return (
 		<div data-testid="question-hints" className="border-t border-border/60 px-4 py-2">
@@ -45,7 +52,7 @@ export function QuestionHints({ hints, pending, error, onRetry }: {
 						const about = hintAbout(entry);
 						return (
 							<li key={entry.id} data-testid="question-hint" className="text-sm">
-								<div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Hint {index + 1}</div>
+								<div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t.hints.hint(index + 1)}</div>
 								{about && <div data-testid="question-hint-about" className="line-clamp-2 border-l-2 border-border pl-2 text-xs italic text-muted-foreground">{about}</div>}
 								<ToolContentResponse>{entry.hint ?? ""}</ToolContentResponse>
 							</li>
@@ -55,14 +62,14 @@ export function QuestionHints({ hints, pending, error, onRetry }: {
 			)}
 			{pending && (
 				<div role="status" data-testid="question-hint-pending" className="flex items-center gap-2 pt-1 text-xs text-muted-foreground">
-					<BrailleSpinner label="Getting a hint" />
-					Getting a hint…
+					<BrailleSpinner label={t.hints.gettingHint} />
+					{t.hints.gettingHintEllipsis}
 				</div>
 			)}
 			{error && !pending && (
 				<div className="flex items-center gap-2 pt-1">
-					<p role="alert" data-testid="question-hint-error" className="text-xs text-destructive">{error}</p>
-					{onRetry && <Button type="button" variant="ghost" size="xs" data-testid="question-hint-retry" onClick={onRetry}>Retry</Button>}
+					<p role="alert" data-testid="question-hint-error" className="text-xs text-destructive">{errorText}</p>
+					{onRetry && <Button type="button" variant="ghost" size="xs" data-testid="question-hint-retry" onClick={onRetry}>{t.retry}</Button>}
 				</div>
 			)}
 		</div>

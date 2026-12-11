@@ -5,7 +5,9 @@ import { createRoot } from "react-dom/client";
 import { parseHTML } from "linkedom";
 import { StatsBar as StatsBarBase } from "../components/stats-bar.tsx";
 import { InteractionLayersProvider } from "../components/interaction-layers.tsx";
-function StatsBar(props: React.ComponentProps<typeof StatsBarBase>) { return <InteractionLayersProvider><StatsBarBase {...props} /></InteractionLayersProvider>; }
+import { withTelemetry } from "./telemetry-on.tsx";
+const StatsBarTelemetry = withTelemetry(StatsBarBase);
+function StatsBar(props: React.ComponentProps<typeof StatsBarBase>) { return <InteractionLayersProvider><StatsBarTelemetry {...props} /></InteractionLayersProvider>; }
 import { notifySettingsSaved } from "../components/settings-signal.ts";
 import type { ModelCatalogResponse, TurnUsage } from "../src/core/index.ts";
 

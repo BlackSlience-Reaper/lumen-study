@@ -3,6 +3,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { ImageIcon, PanelTopOpenIcon, Shapes, SlidersHorizontal, Workflow } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useFigureStrings } from "@/components/i18n/figures";
+import { useAppLocale } from "@/components/app-locale";
 import type { LhMessage, LhViewMessage } from "@/src/core";
 import { FIGURE_COMMENT_LANGUAGES } from "@/components/figure-comment";
 import { sourceMessageIdOf } from "@/components/render-failure-report";
@@ -62,9 +64,10 @@ export function useFigureWindowState({ record, view, languages, streamingMessage
 	languages: ReadonlySet<string>;
 	streamingMessageId: string | null;
 }): FigureWindowApi {
+	const locale = useAppLocale();
 	const items = useMemo(
-		() => figureWindowItems({ record, view, figureLanguages: languages, streamingMessageId }),
-		[record, view, languages, streamingMessageId],
+		() => figureWindowItems({ record, view, figureLanguages: languages, streamingMessageId, locale }),
+		[record, view, languages, streamingMessageId, locale],
 	);
 	const seenRef = useRef<Set<string> | null>(null);
 	if (seenRef.current === null) {
@@ -140,14 +143,15 @@ export function FigureWindowRow({ item, testId }: { item: FigureWindowItem; test
 	const known = api.itemOf(item.key) ?? item;
 	const showing = api.current?.key === item.key;
 	const Icon = FIGURE_WINDOW_ICONS[item.kind];
-	const tag = FIGURE_WINDOW_TAGS[item.kind];
+	const t = useFigureStrings();
+	const tag = (t.tags ?? FIGURE_WINDOW_TAGS)[item.kind];
 	return (
 		<button
 			type="button"
 			data-testid={testId ?? "figure-window-row"}
 			data-item-kind={item.kind}
 			aria-pressed={showing}
-			title={showing ? "Close the figure window" : "Show in the figure window"}
+			title={showing ? t.closeFigureWindow : t.showInFigureWindow}
 			onClick={(event) => {
 				// A diagram's message is only known from where its line sits.
 				const messageId = known.kind === "diagram" && !known.messageId ? sourceMessageIdOf(event.currentTarget) : undefined;
@@ -163,7 +167,7 @@ export function FigureWindowRow({ item, testId }: { item: FigureWindowItem; test
 			<span className="min-w-0 truncate font-medium text-foreground">{known.name}</span>
 			<span className={cn("ml-1 flex shrink-0 items-center gap-1 text-xs", showing ? "text-primary" : "text-muted-foreground")}>
 				<PanelTopOpenIcon aria-hidden className="size-3.5" />
-				{showing ? "Showing" : "Open"}
+				{showing ? t.rowShowing : t.rowOpen}
 			</span>
 		</button>
 	);

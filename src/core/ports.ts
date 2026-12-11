@@ -15,6 +15,7 @@ import type { PluginAgentRecord } from "./plugin-agents.ts";
 import type { PluginTaskRecord } from "./plugin-workers.ts";
 import type {
 	ChatFlow,
+	ChatPacing,
 	ChatRecord,
 	ChatTitleSource,
 	ImageSnapshot,
@@ -107,6 +108,10 @@ export interface ChatStore {
 	 *  conversation activity: updatedAt stays put. Announces chats-changed
 	 *  when the state changes. Null when the chat is unknown. */
 	setChatArchived(id: string, archived: boolean): ChatRecord | null;
+	/** Set a session's pacing (finals-week plan #13): "cram" is stored,
+	 *  "deep" clears the field. Not conversation activity: updatedAt stays
+	 *  put. Announces chats-changed when it changes. Null when unknown. */
+	setChatPacing(id: string, pacing: ChatPacing): ChatRecord | null;
 	/** Write a model-generated title, but only if the record still has the
 	 *  title and titleSource the generation started from (one synchronous
 	 *  compare-and-set: a rename during the run wins). Stamps titleSource
