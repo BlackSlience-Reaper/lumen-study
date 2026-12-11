@@ -120,7 +120,7 @@ describe("the index drawer", () => {
 		const drawer = doc.querySelector('[data-testid="session-outline"]')!;
 		assert.equal(drawer.getAttribute("aria-label"), "本节索引");
 		assert.ok(drawer.classList.contains("absolute"));
-		assert.match(drawer.textContent!, /大纲.*测验与错题.*侧边追问/);
+		assert.match(drawer.textContent!, /大纲.*测验与错题.*分叉/);
 		assert.match(drawer.textContent!, /把握 90%.*高置信错题/);
 	});
 });

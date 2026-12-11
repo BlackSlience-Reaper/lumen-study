@@ -65,6 +65,12 @@ const en = {
 	diagramName: (n: number) => `Diagram ${n}`,
 	/** null: FIGURE_WINDOW_TAGS (figure-window-context.tsx), the English tags. */
 	tags: null as Partial<Record<string, string>> | null,
+	/** A figure or demo still being made (the drawing item). */
+	newFigure: "New figure",
+	drawingFailedTag: "Failed",
+	drawingNow: (job: "visual" | "demo"): string => job === "demo" ? "Building the demo…" : "Drawing the figure…",
+	drawingElapsed: (time: string) => `${time} so far`,
+	drawingFailed: (job: "visual" | "demo"): string => job === "demo" ? "The demo could not be built." : "The figure could not be drawn.",
 
 	// ── Pasted images waiting to be sent (draft-images.tsx) ─────────────
 	imagesToSend: "Images to send",
@@ -120,7 +126,12 @@ const zh: FigureStrings = {
 	rowOpen: "打开",
 	figureName: (n) => (n ? `图 ${n}` : "图"),
 	diagramName: (n) => `图示 ${n}`,
-	tags: { demo: "演示", image: "图片" },
+	tags: { demo: "演示", image: "图片", drawing: "正在画" },
+	newFigure: "新图",
+	drawingFailedTag: "没画成",
+	drawingNow: (job) => job === "demo" ? "正在做演示…" : "正在画图…",
+	drawingElapsed: (time) => `已用 ${time}`,
+	drawingFailed: (job) => job === "demo" ? "这个演示没能做出来。" : "这张图没能画出来。",
 
 	imagesToSend: "待发送的图片",
 	pastedImage: (n) => `粘贴的图片 ${n}`,

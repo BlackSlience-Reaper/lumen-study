@@ -33,6 +33,7 @@ import { pluginProblemTools, isPluginProblemPoseAcknowledgment, type NativePlugi
 import { healToolRecord, withArgumentHeal } from "./tools/heal.ts";
 import { endTurnAfterToolCall, sendToUserApplies, sendToUserTool } from "./tools/send-to-user.ts";
 import { makeNarrationGuard, narrationGuardApplies, SEND_TO_USER_DELIVERY_RULE } from "./narration-guard.ts";
+import { PAUSE_TOOL } from "../core/segments.ts";
 import { createReadTool, readTool } from "./tools/read.ts";
 import { withBatchTool } from "./tools/batch.ts";
 import { BATCH_TOOL } from "../core/batch.ts";
@@ -77,7 +78,7 @@ export type AgentKind = "prober" | "teacher" | "practice" | "intake" | "ask" | "
  * New builtin names must join this catalog; actual turn tools are reserved too. */
 export const CONVERSATION_TOOL_NAMES = Object.freeze([
 	...QUESTION_TOOLS, ...TOGGLEABLE_TOOLS, "probe_done", "read", "ls", "find", "grep",
-	"plan_init", "plan_cancel", "list_sessions", "list_propositions", "problem", "conclude", "memory_read", "memory_commit", "offer_practice", BATCH_TOOL, sendToUserTool.name,
+	"plan_init", "plan_cancel", "list_sessions", "list_propositions", "problem", "conclude", "memory_read", "memory_commit", "offer_practice", BATCH_TOOL, sendToUserTool.name, PAUSE_TOOL,
 	...AUTO_MODES.map((mode) => LOAD_TOOL_NAMES[mode]), LOAD_SKILL_TOOL,
 ] as const);
 
@@ -382,9 +383,9 @@ interface AutoRuntime {
 /** The plugin agent a session's turn extends: auto sessions extend the
  *  agent of the mode loaded when the turn starts (none on the base or in
  *  ask); intake and ask are never plugin targets. */
-function pluginAgentOf(kind: AgentKind, mode: AutoMode | null): "prober" | "teacher" | "practice" | null {
-	if (kind === "auto") return mode === "probe" ? "prober" : mode === "teach" ? "teacher" : mode === "practice" ? "practice" : null;
-	return kind === "intake" || kind === "ask" ? null : kind;
+function pluginAgentOf(kind: AgentKind, mode: AutoMode | null): "prober" | "teacher" | "practice" | "ask" | "auto" | null {
+	if (kind === "auto") return mode === "probe" ? "prober" : mode === "teach" ? "teacher" : mode === "practice" ? "practice" : mode === "ask" ? "ask" : "auto";
+	return kind === "intake" ? null : kind;
 }
 
 function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: AgentTool<any, any>[], nodeExists?: (nodeId: string) => boolean,
@@ -417,9 +418,9 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 		];
 	};
 	const builtinTools = bindBuiltins(tools);
-	// Intake and ask are not plugin targets: the plugin API names prober,
-	// teacher and practice only, and neither session is a lesson to extend.
-	// An auto turn extends the mode it starts in (pluginAgentOf).
+	// Intake is not a plugin target: it is about the learner, not a lesson
+	// to extend. An auto turn extends the mode it starts in, and "auto"
+	// before it has loaded one (pluginAgentOf).
 	const startMode = auto?.gate.mode ?? null;
 	const pluginAgent = pluginAgentOf(kind, startMode);
 	const contributions = pluginAgent && opts.tools === undefined && opts.chatId && opts.pluginContributions

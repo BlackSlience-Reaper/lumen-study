@@ -96,6 +96,7 @@ describe("the auto prompt", () => {
 			"shared/30-learner-files.md",
 			"shared/35-side-conversations.md",
 			"shared/40-formatting.md",
+			"shared/42-segments.md",
 			"shared/45-tools.md",
 			"shared/47-skills.md",
 		]);
@@ -144,7 +145,7 @@ describe("the auto agent", () => {
 		const { engine, requests } = scripted([fauxAssistantMessage([fauxText("Hello.")])]);
 		await createAutoAgent(contexts(id), { engine, chatId: id }).prompt("Hi.");
 		assert.equal(requests[0]!.system, composeInstructions("auto"));
-		assert.deepEqual(requests[0]!.tools, ["ask_user_question", "batch", "find", "grep", ...LOADS, "ls", "read"].sort());
+		assert.deepEqual(requests[0]!.tools, ["ask_user_question", "batch", "find", "grep", ...LOADS, "ls", "pause", "read"].sort());
 	});
 
 	it("a load returns the instructions and swaps the mode's tools in, then out on the next load", async () => {
@@ -178,6 +179,21 @@ describe("the auto agent", () => {
 		await agent.prompt("Why?");
 		const result = agent.state.messages.find((m) => m.role === "toolResult") as { details: unknown };
 		assert.deepEqual(result.details, { ok: true, mode: "ask", alreadyLoaded: true });
+	});
+
+	it("a turn extends the plugin target of the mode it starts in: auto on the base, ask in ask mode", async () => {
+		const asked: string[] = [];
+		const pluginContributions = (context: { agent: string }) => { asked.push(context.agent); return { instructions: [`for ${context.agent}`], tools: [] }; };
+		const base = chatStore.createChat("auto", "auto").id;
+		const first = scripted([fauxAssistantMessage([fauxText("Hello.")])]);
+		await createAutoAgent(contexts(base), { engine: first.engine, chatId: base, pluginContributions }).prompt("Hi.");
+		assert.ok(first.requests[0]!.system.endsWith("for auto"));
+		const asking = chatStore.createChat("auto", "auto").id;
+		chatStore.saveMessages(asking, loaded("l-0", "ask"));
+		const second = scripted([fauxAssistantMessage([fauxText("Answer.")])]);
+		await createAutoAgent(contexts(asking), { engine: second.engine, chatId: asking, pluginContributions }).prompt("Why?");
+		assert.ok(second.requests[0]!.system.endsWith("for ask"));
+		assert.deepEqual(asked, ["auto", "ask"]);
 	});
 
 	it("reloading the loaded mode after a compaction cut sends its instructions again", async () => {

@@ -41,6 +41,10 @@ after(() => fs.rmSync(scratch, { recursive: true, force: true }));
 
 const args = { type: "check", nodeId: "continuity", question: "Which is continuous?", options: [{ label: "A", value: "a" }, { label: "B", value: "b" }], correctAnswer: "b", explanation: "SECRET-KEY" };
 const at = "2026-11-05T00:00:00Z";
+/** A first question opens its own fork, with an id of its own (2026-12-11). */
+const FORK_ID = /^side_[a-z0-9]+_[0-9a-f]{8}$/;
+const forkId = (f: { chatId: string }) => chatStore.getChat(f.chatId)!.sideChats![0]!.id;
+
 function fixture() {
 	const faux = createFauxCore({});
 	let stream: ReturnType<typeof createAssistantMessageEventStream>;
@@ -263,7 +267,7 @@ describe("append-only main-request delivery", () => {
 		const before = chatStore.getChat(f.chatId)!.messages;
 		const result = await mainInput(f.chatId, { type: "answer", toolCallId: "check", answer: gradedAnswer() }, f.service);
 		assert.equal(result.response.status, 200);
-		assert.ok(Object.hasOwn(f.service.list(f.chatId)!.answering, "side_explanation"), "teacher finishes while helper is still running");
+		assert.ok(Object.hasOwn(f.service.list(f.chatId)!.answering, forkId(f)), "teacher finishes while helper is still running");
 		const record = chatStore.getChat(f.chatId)!;
 		assert.deepEqual(record.messages.slice(0, before.length), before, "earlier transcript is byte-equivalent");
 		assert.equal(record.sideChats![0]!.contextSnapshot, undefined);
@@ -276,7 +280,7 @@ describe("append-only main-request delivery", () => {
 		assert.match(wire, /Helper:\\nPartial helper text/);
 		assert.doesNotMatch(wire, /LATE COMPLETION|FORGED-PASSAGE/);
 		const frozenMain = record.messages;
-		f.finish(); await f.service.settled(f.chatId, "side_explanation"); await reader.cancel();
+		f.finish(); await f.service.settled(f.chatId, forkId(f)); await reader.cancel();
 		assert.deepEqual(chatStore.getChat(f.chatId)!.messages, frozenMain);
 		assert.match(chatStore.getChat(f.chatId)!.sideChats![0]!.messages.at(-1)!.text, /LATE COMPLETION/);
 		const next = await mainInput(f.chatId, { type: "text", text: "LATEST MAIN STEP" }, f.service);
@@ -286,9 +290,9 @@ describe("append-only main-request delivery", () => {
 		assert.equal(secondWire.split("Partial helper text").length - 1, 1, "only the new suffix is appended");
 		assert.deepEqual(chatStore.getChat(f.chatId)!.messages.slice(0, frozenMain.length), frozenMain);
 		const secondMain = chatStore.getChat(f.chatId)!.messages;
-		const later = await f.service.ask(f.chatId, { threadId: "side_explanation", text: "LATE FOLLOW-UP", quotes: [], requestId: "ask_later" });
+		const later = await f.service.ask(f.chatId, { threadId: forkId(f), text: "LATE FOLLOW-UP", quotes: [], requestId: "ask_later" });
 		const laterReader = await seenPartial(later); f.finish("LATE FOLLOW-UP ANSWER");
-		await f.service.settled(f.chatId, "side_explanation"); await laterReader.cancel();
+		await f.service.settled(f.chatId, forkId(f)); await laterReader.cancel();
 		assert.match(JSON.stringify(f.contexts.at(-1)), /LATEST MAIN STEP/, "an old thread's helper still receives the latest visible lesson");
 		assert.deepEqual(chatStore.getChat(f.chatId)!.messages, secondMain, "helper settlement never injects into main history");
 		const third = await mainInput(f.chatId, { type: "text", text: "Continue the main lesson" }, f.service);
@@ -309,7 +313,7 @@ describe("append-only main-request delivery", () => {
 		const input = parseSideAskInput({ anchor: f.anchor, text: "Clarify", quotes: ["Selected prose"], quoteCitations: [link] });
 		const response = await f.service.ask(f.chatId, input); const reader = await seenPartial(response);
 		const thread = chatStore.getChat(f.chatId)!.sideChats![0]!;
-		assert.equal(thread.id, "side_work");
+		assert.match(thread.id, FORK_ID); assert.equal(thread.anchor.messageId, "work");
 		assert.equal(collectCitations(thread.messages[0]!.quoteCitations![0]!)[0]!.citation.messageId, "explanation");
 		f.finish(); await f.service.settled(f.chatId, thread.id); await reader.cancel();
 		for (const messageId of ["missing", record.messages[0]!.id]) {
@@ -324,7 +328,7 @@ describe("append-only main-request delivery", () => {
 		const f = fixture();
 		const response = await f.service.ask(f.chatId, { anchor: f.anchor, text: "Before dismissal", quotes: [] });
 		const reader = await seenPartial(response); f.finish("Saved helper reply");
-		await f.service.settled(f.chatId, "side_explanation"); await reader.cancel();
+		await f.service.settled(f.chatId, forkId(f)); await reader.cancel();
 		const dismissed = await dismissRoute(new Request("http://offline.test/dismiss", { method: "POST", headers: { "Content-Type": "application/json" },
 			body: JSON.stringify({ input: { type: "dismiss", toolCallId: "check", answer: { ...gradedAnswer(), dismissed: true } } }) }), { params: Promise.resolve({ id: f.chatId }) });
 		assert.equal(dismissed.status, 200);
@@ -333,9 +337,9 @@ describe("append-only main-request delivery", () => {
 		assert.equal(saved.sideChats![0]!.contextSnapshot, undefined);
 		assert.equal(saved.messages.at(-1)!.role, "toolResult");
 		assert.equal(saved.messages.filter((message) => message.role === "custom" && message.customType === "side-question").length, 0);
-		const later = await f.service.ask(f.chatId, { threadId: "side_explanation", text: "After dismissal", quotes: [] });
+		const later = await f.service.ask(f.chatId, { threadId: forkId(f), text: "After dismissal", quotes: [] });
 		const laterReader = await seenPartial(later); f.finish("LATE DISMISSAL REPLY");
-		await f.service.settled(f.chatId, "side_explanation"); await laterReader.cancel();
+		await f.service.settled(f.chatId, forkId(f)); await laterReader.cancel();
 		assert.deepEqual(chatStore.getChat(f.chatId)!.messages, saved.messages);
 		const next = await mainInput(f.chatId, { type: "text", text: "Continue after dismissal" }, f.service);
 		assert.match(JSON.stringify(next.contexts), /LATE DISMISSAL REPLY/);
@@ -353,7 +357,7 @@ describe("append-only main-request delivery", () => {
 		assert.equal(saved.messages.at(-1)!.role, "toolResult");
 		assert.equal(saved.messages.filter((message) => message.role === "custom" && message.customType === "side-question").length, 0);
 		assert.doesNotMatch(JSON.stringify(saved.messages), /Partial helper text/);
-		f.finish(); await f.service.settled(f.chatId, "side_explanation"); await reader.cancel();
+		f.finish(); await f.service.settled(f.chatId, forkId(f)); await reader.cancel();
 		assert.deepEqual(chatStore.getChat(f.chatId)!.messages, saved.messages);
 		const next = await mainInput(f.chatId, { type: "text", text: "After parked dismissal" }, f.service);
 		const wire = JSON.stringify(next.contexts);
@@ -367,8 +371,8 @@ describe("append-only main-request delivery", () => {
 		const repeated = await f.service.ask(f.chatId, ask); const secondReader = await seenPartial(repeated);
 		assert.equal(f.calls(), 1);
 		assert.equal(chatStore.getChat(f.chatId)!.sideChats![0]!.messages.filter((message) => message.role === "user").length, 1);
-		const watcher = f.service.watch(f.chatId, "side_explanation"); const watcherReader = await seenPartial(watcher);
-		f.finish(); await f.service.settled(f.chatId, "side_explanation"); await secondReader.cancel(); await watcherReader.cancel();
+		const watcher = f.service.watch(f.chatId, forkId(f)); const watcherReader = await seenPartial(watcher);
+		f.finish(); await f.service.settled(f.chatId, forkId(f)); await secondReader.cancel(); await watcherReader.cancel();
 		assert.equal((await f.service.ask(f.chatId, ask)).status, 200);
 		assert.equal(f.calls(), 1);
 	});
@@ -377,9 +381,9 @@ describe("append-only main-request delivery", () => {
 		const f = fixture();
 		assert.equal(sideSegmentId(chatStore.getChat(f.chatId)!.messages, "question"), "explanation");
 		const response = await f.service.ask(f.chatId, { anchor: { ...f.anchor, messageId: "question", partId: "question-t0" }, text: "Question wording?", quotes: ["Which is continuous?"] });
-		const reader = await seenPartial(response); f.finish(); await f.service.settled(f.chatId, "side_explanation"); await reader.cancel();
+		const reader = await seenPartial(response); f.finish(); await f.service.settled(f.chatId, forkId(f)); await reader.cancel();
 		const thread = chatStore.getChat(f.chatId)!.sideChats![0]!;
-		assert.equal(thread.id, "side_explanation"); assert.equal(thread.anchor.messageId, "explanation");
+		assert.equal(thread.id, forkId(f)); assert.equal(thread.anchor.messageId, "explanation");
 		assert.equal(thread.anchor.blockIndex, 0); assert.equal(thread.anchor.blockText, "Explanation about continuity.");
 		assert.doesNotMatch(JSON.stringify(f.contexts), /SECRET-KEY|FORGED-PASSAGE/);
 	});
@@ -388,7 +392,7 @@ describe("append-only main-request delivery", () => {
 		const f = fixture();
 		await mainInput(f.chatId, { type: "answer", toolCallId: "check", answer: gradedAnswer() }, f.service);
 		const response = await f.service.ask(f.chatId, { anchor: f.anchor, text: "An old question", quotes: [] });
-		const reader = await seenPartial(response); f.finish(); await f.service.settled(f.chatId, "side_explanation"); await reader.cancel();
+		const reader = await seenPartial(response); f.finish(); await f.service.settled(f.chatId, forkId(f)); await reader.cancel();
 		const record = chatStore.getChat(f.chatId)!;
 		assert.equal(record.sideChats![0]!.contextSnapshot, undefined);
 		assert.equal(sideConversationEntries(record).length, 2);
@@ -424,7 +428,7 @@ describe("append-only main-request delivery", () => {
 		assert.deepEqual(chatStore.getChat(f.chatId)!.messages, before.messages);
 		const accepted = await mainInput(f.chatId, { type: "answer", toolCallId: "check", answer: gradedAnswer() }, f.service);
 		assert.equal(accepted.response.status, 200); assert.match(JSON.stringify(accepted.contexts), /Keep this exchange/);
-		f.finish(); await f.service.settled(f.chatId, "side_explanation"); await reader.cancel();
+		f.finish(); await f.service.settled(f.chatId, forkId(f)); await reader.cancel();
 	});
 
 	it("keeps parallel tool results adjacent and waits until the last answer to publish current side activity", async () => {
@@ -437,7 +441,7 @@ describe("append-only main-request delivery", () => {
 		const first = await mainInput(f.chatId, { type: "answer", toolCallId: "check", answer: gradedAnswer() }, f.service);
 		assert.equal(first.response.status, 200); assert.equal(first.contexts.length, 0);
 		assert.equal(chatStore.getChat(f.chatId)!.messages.at(-1)!.role, "toolResult");
-		f.finish(); await f.service.settled(f.chatId, "side_explanation"); await reader.cancel();
+		f.finish(); await f.service.settled(f.chatId, forkId(f)); await reader.cancel();
 		const second = await mainInput(f.chatId, { type: "answer", toolCallId: "check2", answer: gradedAnswer() }, f.service);
 		assert.equal(second.response.status, 200); assert.match(JSON.stringify(second.contexts), /LATE COMPLETION/);
 		assert.doesNotMatch(JSON.stringify(second.contexts), /still generating/);
@@ -491,7 +495,7 @@ describe("append-only main-request delivery", () => {
 			(context) => { contexts.push(structuredClone(context)); return fauxAssistantMessage([fauxToolCall("offline_read", {}, { id: "read_2" })], { stopReason: "toolUse" }); },
 			async (context) => {
 				contexts.push(structuredClone(context));
-				const extra = await f.service.ask(f.chatId, { threadId: "side_explanation", text: "AFTER LAST REQUEST", quotes: [] });
+				const extra = await f.service.ask(f.chatId, { threadId: forkId(f), text: "AFTER LAST REQUEST", quotes: [] });
 				lastReader = await seenPartial(extra);
 				return fauxAssistantMessage("The main turn is complete.");
 			},
@@ -502,11 +506,11 @@ describe("append-only main-request delivery", () => {
 				offline_read: { name: "offline_read", label: "Offline read", description: "Read a synthetic fixture", parameters: Type.Object({}), execute: async () => {
 					toolCalls++;
 					if (toolCalls === 1) {
-						f.finish(); await f.service.settled(f.chatId, "side_explanation"); await firstReader.cancel();
-						const second = await f.service.ask(f.chatId, { threadId: "side_explanation", text: "A follow-up during file reading", quotes: [] });
+						f.finish(); await f.service.settled(f.chatId, forkId(f)); await firstReader.cancel();
+						const second = await f.service.ask(f.chatId, { threadId: forkId(f), text: "A follow-up during file reading", quotes: [] });
 						secondReader = await seenPartial(second);
 					} else {
-						f.finish("Partial helper text SECOND TAIL"); await f.service.settled(f.chatId, "side_explanation"); await secondReader.cancel();
+						f.finish("Partial helper text SECOND TAIL"); await f.service.settled(f.chatId, forkId(f)); await secondReader.cancel();
 					}
 					return { content: [{ type: "text", text: "Synthetic file contents" }], details: {} };
 				} },
@@ -528,7 +532,7 @@ describe("append-only main-request delivery", () => {
 		assert.doesNotMatch(JSON.stringify(saved.messages), /AFTER LAST REQUEST/, "settlement must not publish or schedule a fourth call");
 		const next = await mainInput(f.chatId, { type: "text", text: "Continue" }, f.service);
 		assert.match(JSON.stringify(next.contexts), /AFTER LAST REQUEST/);
-		f.finish(); await f.service.settled(f.chatId, "side_explanation"); await lastReader!.cancel();
+		f.finish(); await f.service.settled(f.chatId, forkId(f)); await lastReader!.cancel();
 	});
 
 	it("refuses aggregate all-thread overflow before the first provider call, retaining the input and every undelivered raw exchange", async () => {

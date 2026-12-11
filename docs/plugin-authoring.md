@@ -539,7 +539,11 @@ transactional. Write derived feature data to plugin state, never core learning f
 ## Existing agents and content renderers
 
 `registerInstructions({agents, text})` and `registerTools({agents, create(context)})`
-are additive contributions targeting `prober`, `teacher` and/or `practice`. They do not
+are additive contributions targeting `prober`, `teacher`, `practice`, `ask` and/or `auto`.
+`ask` is a question session, and an auto turn that starts in ask mode; `auto` is an auto
+turn that starts before any mode is loaded (a turn in another mode takes that mode's
+agent). Instructions may also target `side-question`, the helper that answers a learner's
+fork questions; it is one tool-less call, so `registerTools` refuses that target. They do not
 replace host prompts, model settings or built-in tools. Each matching turn gets one
 fresh native Pi loadout with frozen `{chatId, agent}`; the host saves calls/results.
 Instruction text composes into the system prompt, not separate transcript messages.

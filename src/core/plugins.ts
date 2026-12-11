@@ -152,7 +152,12 @@ export interface PluginInference {
 	 * message is not necessarily successful. Caller/activation cancellation applies. */
 	complete(request: PluginInferenceRequest): Promise<AssistantMessage>;
 }
-export type PluginAgentKind = "prober" | "teacher" | "practice";
+/** The agents a contribution can target. prober, teacher and practice are the
+ * lesson agents; ask answers a question session (and an auto turn in ask
+ * mode); auto is an auto session's turn before it loads a mode;
+ * side-question is the helper that answers a learner's fork questions — a
+ * single tool-less call, so it takes instructions only and never tools. */
+export type PluginAgentKind = "prober" | "teacher" | "practice" | "ask" | "auto" | "side-question";
 /** Agent contributions are additive and apply to explicitly selected agent kinds. */
 export interface PluginInstructions {
 	agents: PluginAgentKind[];

@@ -1,6 +1,7 @@
 import { Type } from "typebox";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { SEND_TO_USER_TOOL } from "../../core/native-messages.ts";
+import { PAUSE_TOOL } from "../../core/segments.ts";
 import { CLAUDE_CODE_PROVIDER } from "../claude-code/constants.ts";
 import { serverExecute } from "../tool-execute.ts";
 
@@ -85,7 +86,8 @@ export const sendToUserTool: AgentTool<typeof sendToUserInput> = {
  *  send_to_user (end_turn: true) terminates, so pi's every-result rule ends
  *  the turn without a closing model call (owner, 2026-12-11). A failed call
  *  never terminates: the model gets to retry it, and a failed final delivery
- *  keeps the turn going the same way. */
+ *  keeps the turn going the same way. A `pause` call (core/segments.ts)
+ *  ends its batch the same way. */
 export function endTurnAfterToolCall(context: {
 	assistantMessage: { content: ReadonlyArray<{ type: string; name?: string; arguments?: unknown }> };
 	result: { isError?: boolean };
@@ -93,6 +95,6 @@ export function endTurnAfterToolCall(context: {
 }): { terminate: true } | undefined {
 	if (context.isError || context.result.isError) return undefined;
 	const final = context.assistantMessage.content.some((block) =>
-		block.type === "toolCall" && block.name === SEND_TO_USER_TOOL && (block.arguments as { end_turn?: unknown } | undefined)?.end_turn === true);
+		block.type === "toolCall" && (block.name === PAUSE_TOOL || (block.name === SEND_TO_USER_TOOL && (block.arguments as { end_turn?: unknown } | undefined)?.end_turn === true)));
 	return final ? { terminate: true } : undefined;
 }

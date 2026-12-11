@@ -50,16 +50,16 @@ const INTAKE_SHARED_FRAGMENTS = ["10-voice.md", "15-accuracy.md", "30-learner-fi
 
 /** Shared fragments the ASK agent composes: voice, accuracy, the
  *  learner-files guide (questions arrive as files), side conversations,
- *  formatting and the working tools. No question-tool, confidence,
+ *  formatting, explaining in parts and the working tools. No question-tool, confidence,
  *  thinking-field or todo doctrine: an ask session is not a lesson. */
-const ASK_SHARED_FRAGMENTS = ["10-voice.md", "15-accuracy.md", "30-learner-files.md", "35-side-conversations.md", "40-formatting.md", "45-tools.md", "47-skills.md"];
+const ASK_SHARED_FRAGMENTS = ["10-voice.md", "15-accuracy.md", "30-learner-files.md", "35-side-conversations.md", "40-formatting.md", "42-segments.md", "45-tools.md", "47-skills.md"];
 
 /** Shared fragments the AUTO agent's base composes: what every mode needs
  *  (voice, accuracy, the learner-files guide, side conversations,
- *  formatting, the working tools and the skill loader). A loaded mode's own segments and the
+ *  formatting, explaining in parts, the working tools and the skill loader). A loaded mode's own segments and the
  *  rest of its appendix arrive as the load tool's result
  *  (composeModeInstructions in teacher-agent.ts). */
-export const AUTO_SHARED_FRAGMENTS = ["10-voice.md", "15-accuracy.md", "30-learner-files.md", "35-side-conversations.md", "40-formatting.md", "45-tools.md", "47-skills.md"];
+export const AUTO_SHARED_FRAGMENTS = ["10-voice.md", "15-accuracy.md", "30-learner-files.md", "35-side-conversations.md", "40-formatting.md", "42-segments.md", "45-tools.md", "47-skills.md"];
 
 /** Agents that bring their own base (00-base.md) and a curated shared
  *  appendix instead of the teaching base and every shared fragment. */

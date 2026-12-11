@@ -10,7 +10,7 @@ import { SurfaceRegion, usePageSurfaceBoundary, useSurfaceChromeStyle } from "..
 import { findCurrentSurfaceBoundary, findSurfaceBoundary } from "../components/plugin-surface-targets.ts";
 import { isInteractionScopeEligible } from "../components/plugin-input-focus.ts";
 import { HostDialog } from "../components/host-dialog.tsx";
-import { SideThreadPopover } from "../components/side-thread.tsx";
+import { ForkInput } from "../components/fork-fold.tsx";
 import { installModalDom } from "./modal-dom.ts";
 import type { PluginSurfaceProps, PluginSurfaceTarget, PluginUi, PluginUiContent, PluginWidgetHandle } from "../src/core/plugin-ui.ts";
 
@@ -71,9 +71,8 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, onMount?: (
 			<main data-host-main="" style={{ isolation: "isolate" }}><div ref={body} data-session-body="" className="relative flex min-h-0 flex-1">
 				<div data-native-body=""><h2 tabIndex={-1}>Session</h2><input data-native-input="" /><button>Native Submit</button></div>
 				{onMount && <DirectViewMount ui={ui} mount={onMount} />}
-				{state.helper && <SideThreadPopover state={{ threadId: "helper", segmentId: "segment", messages: [], answering: false, streamText: "", mode: "popover", anchor: { kind: "element", element: document.body } }} chatId="fixture"
-					composer={() => document.querySelector("[data-native-input]")} draft="Retained helper draft"
-					onAsk={async () => true} onStop={() => {}} onExpand={() => {}} onFloat={() => {}} onClose={() => { helperCloses++; }} />}
+				{state.helper && <ForkInput autoFocus placeholder="Ask about this part…" draft="Retained helper draft" readDraft={() => "Retained helper draft"}
+					onDraftChange={() => {}} onSubmit={async () => true} onCancel={() => { helperCloses++; }} />}
 				<SurfaceRegion target={token}>{state.nativeView && <NativeFocus />}</SurfaceRegion>
 			</div><div data-floating-chrome="" style={chromeStyle}>Floating page chrome</div></main>
 			{state.tooltipContainer && createPortal(<TooltipProvider><Tooltip open><TooltipTrigger>Owned hint trigger</TooltipTrigger><TooltipContent>Owned passive hint</TooltipContent></Tooltip></TooltipProvider>, state.tooltipContainer)}
@@ -114,13 +113,13 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, onMount?: (
 		}
 	}
 }
-it("an already-open floating helper is native session content: covered and inactive, then restored without losing its draft", async () => withFixture(async f => {
+it("an open fork box is native session content: covered and inactive, then restored without losing its draft", async () => withFixture(async f => {
 	await f.render({ helper: true });
 	const boundary = findSurfaceBoundary(f.target())!;
-	const helper = document.querySelector<HTMLElement>("[data-testid='side-thread-popover']")!;
+	const helper = document.querySelector<HTMLElement>("[data-testid='fork-input']")!;
 	const input = helper.querySelector<HTMLTextAreaElement>("textarea")!;
-	assert.equal(helper.parentElement === boundary.body, true, "fixed geometry does not escape native-body coverage via a body portal");
-	assert.equal(f.controller.getSnapshot().length, 0, "the companion is not a popup that blocks its main composer");
+	assert.equal(helper.parentElement === boundary.body, true, "it sits in the native body, never in a body portal");
+	assert.equal(f.controller.getSnapshot().length, 0, "the box is not a popup that blocks its main composer");
 	assert.equal(isInteractionScopeEligible(input, f.controller), true);
 	assert.equal(isInteractionScopeEligible(document.querySelector("[data-native-input]"), f.controller), true);
 	const handle = await f.open("Cover the native session", inputContent("Plugin input"));
@@ -129,11 +128,11 @@ it("an already-open floating helper is native session content: covered and inact
 	assert.equal(isInteractionScopeEligible(input, f.controller), false);
 	assert.equal(input.value, "Retained helper draft");
 	await f.escape(input);
-	assert.equal(f.helperCloses, 0, "even a queued key targeting the covered field cannot close the helper");
+	assert.equal(f.helperCloses, 0, "even a queued key targeting the covered field cannot cancel the box");
 	assert.equal(helper.hasAttribute("inert"), false);
 	assert.equal(helper.hasAttribute("aria-hidden"), false);
 	assert.equal(isInteractionScopeEligible(input, f.controller), true);
-	assert.equal(document.querySelector("[data-testid='side-thread-popover']") === helper, true);
+	assert.equal(document.querySelector("[data-testid='fork-input']") === helper, true);
 	assert.equal(input.value, "Retained helper draft");
 	handle.dispose();
 }));

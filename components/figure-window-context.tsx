@@ -1,11 +1,11 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { ImageIcon, PanelTopOpenIcon, Shapes, SlidersHorizontal, Workflow } from "lucide-react";
+import { ImageIcon, PanelTopOpenIcon, PenLine, Shapes, SlidersHorizontal, Workflow } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useFigureStrings } from "@/components/i18n/figures";
 import { useAppLocale } from "@/components/app-locale";
-import type { LhMessage, LhViewMessage } from "@/src/core";
+import type { JobRecord, LhMessage, LhViewMessage } from "@/src/core";
 import { FIGURE_COMMENT_LANGUAGES } from "@/components/figure-comment";
 import { sourceMessageIdOf } from "@/components/render-failure-report";
 import { figureWindowItems, newestArrival, type FigureWindowItem, type FigureWindowKind } from "@/components/figure-window-items";
@@ -55,19 +55,27 @@ export function diagramLanguages(pluginLanguages: readonly string[]): ReadonlySe
 /**
  * The chat page's window state. Items already in the record when the
  * session opened are history; an item that appears later (a delivery, a
- * shown image, a diagram fence that just closed) opens the window on it.
- * What is open is not saved: a session switch remounts the page.
+ * shown image, a diagram fence that just closed, a figure or demo the
+ * teacher just dispatched) opens the window on it. A delivered figure
+ * takes its drawing's place in the same render, so a window showing the
+ * drawing turns to the result. What is open is not saved: a session switch
+ * remounts the page.
  */
-export function useFigureWindowState({ record, view, languages, streamingMessageId }: {
+export function useFigureWindowState({ record, view, languages, streamingMessageId, jobs = [] }: {
 	record: readonly LhMessage[];
 	view: readonly LhViewMessage[];
 	languages: ReadonlySet<string>;
 	streamingMessageId: string | null;
+	/** The session's background jobs: pending figures and demos show as drawings. */
+	jobs?: readonly JobRecord[];
 }): FigureWindowApi {
 	const locale = useAppLocale();
+	// The figure and demo jobs this page saw running: only their failures show.
+	const watched = useMemo(() => new Set<string>(), []);
+	for (const job of jobs) if (job.status === "running" && (job.kind === "visual" || job.kind === "demo")) watched.add(job.id);
 	const items = useMemo(
-		() => figureWindowItems({ record, view, figureLanguages: languages, streamingMessageId, locale }),
-		[record, view, languages, streamingMessageId, locale],
+		() => figureWindowItems({ record, view, figureLanguages: languages, streamingMessageId, locale, jobs, watched }),
+		[record, view, languages, streamingMessageId, locale, jobs, watched],
 	);
 	const seenRef = useRef<Set<string> | null>(null);
 	if (seenRef.current === null) {
@@ -127,10 +135,11 @@ export const FIGURE_WINDOW_ICONS: Record<FigureWindowKind, ComponentType<{ class
 	demo: SlidersHorizontal,
 	image: ImageIcon,
 	diagram: Workflow,
+	drawing: PenLine,
 };
 
 /** "Demo" and "Image" lead their own names; "Figure 2" and "Diagram 3" already say what they are. */
-export const FIGURE_WINDOW_TAGS: Partial<Record<FigureWindowKind, string>> = { demo: "Demo", image: "Image" };
+export const FIGURE_WINDOW_TAGS: Partial<Record<FigureWindowKind, string>> = { demo: "Demo", image: "Image", drawing: "Drawing" };
 
 /**
  * The item's place in the transcript: one line — icon, name, and whether

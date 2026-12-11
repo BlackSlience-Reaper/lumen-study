@@ -11,6 +11,7 @@ import { proberGraphTools, type GraphToolContext } from "./graph.ts";
 import { healToolRecord } from "./heal.ts";
 import { memoryReadTool, type MemoryToolContext } from "./memory.ts";
 import { tutorTools, type TutorToolContext } from "./tutor.ts";
+import { pauseTool } from "./pause.ts";
 
 /**
  * THE ASK TOOLS (ask sessions): the ask agent's whole registry. It reads
@@ -48,5 +49,8 @@ export function askTools(ctx: AskToolContext, enabled?: EnabledTools): Record<st
 		...(ctx.graph ? proberGraphTools(ctx.graph) : {}),
 		...(ctx.memory ? { memory_read: memoryReadTool(ctx.memory) } : {}),
 		...(ctx.tutor ? tutorTools(ctx.tutor) : {}),
+		// An explanation in parts ends its turn after each part (core/segments.ts).
+		// Auto sessions take it in every mode through this base.
+		pause: pauseTool,
 	}, enabled));
 }
