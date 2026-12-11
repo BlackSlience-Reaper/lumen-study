@@ -21,6 +21,8 @@ import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
 import { Type } from "typebox";
 
 import { toAntigravityModels } from "../src/agent/antigravity/catalog.ts";
+import { asAgentMessages, toLlmMessages, type LhMessage } from "../src/core/native-messages.ts";
+import { todoReminderText } from "../src/core/todo.ts";
 import { AGY_AGENT_NAME, AGY_NOT_FOUND_MESSAGE, AGY_REPLAY_PREFACE, AGY_SERVER_NAME, createAgyLauncher, createAntigravityStreamFunction, parseAgyLine, toAgyAgentFile, toAgyArgs, toAgyStdinLine, type RunAgyProcess } from "../src/agent/antigravity/stream.ts";
 
 const requireFromRepo = createRequire(import.meta.url);
@@ -53,6 +55,7 @@ for (const step of scenario) {
 		const token = step.call.token === undefined ? "11111111-2222-3333-4444-555555555555:" + step.call.step : step.call.token;
 		try {
 			const result = await client.callTool({ name: step.call.name, arguments: step.call.arguments, ...(token === null ? {} : { _meta: { progressToken: token } }) }, undefined, { timeout: 60000 });
+			fs.appendFileSync(process.env.FAKE_AGY_RESULTS, JSON.stringify(result.content) + "\\n");
 			emit({ event: "step_update", step_update: { step_index: step.call.step, state: "DONE", step_type: "tool", tool_name: "mcp_${AGY_SERVER_NAME}_" + step.call.name, tool_info: { name: "mcp_${AGY_SERVER_NAME}_" + step.call.name, parameters: step.call.arguments, output: result.content?.[0]?.text } } });
 		} catch (error) {
 			emit({ event: "note", refused: String(error?.message ?? error) });
@@ -81,19 +84,21 @@ function getModel(): Model<Api> {
 function createFake(t: TestContext, scenario: Step[]) {
 	const dir = mkdtempSync(join(tmpdir(), "antigravity-test-"));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
-	const script = join(dir, "fake-agy.mjs"), scenarioFile = join(dir, "scenario.json"), recordFile = join(dir, "record.jsonl");
+	const script = join(dir, "fake-agy.mjs"), scenarioFile = join(dir, "scenario.json"), recordFile = join(dir, "record.jsonl"), resultsFile = join(dir, "results.jsonl");
 	writeFileSync(script, FAKE_AGY);
 	writeFileSync(scenarioFile, JSON.stringify(scenario));
 	const cleaned: string[] = [];
 	const children: ReturnType<typeof spawn>[] = [];
 	const runProcess: RunAgyProcess = (args, options) => {
-		const child = spawn(process.execPath, [script, ...args], { cwd: options.cwd, env: { ...options.env, FAKE_AGY_SCENARIO: scenarioFile, FAKE_AGY_RECORD: recordFile }, stdio: "pipe" });
+		const child = spawn(process.execPath, [script, ...args], { cwd: options.cwd, env: { ...options.env, FAKE_AGY_SCENARIO: scenarioFile, FAKE_AGY_RECORD: recordFile, FAKE_AGY_RESULTS: resultsFile }, stdio: "pipe" });
 		children.push(child);
 		return child;
 	};
 	t.after(() => { for (const child of children) child.kill(); });
 	const records = (): RunRecord[] => existsSync(recordFile) ? readFileSync(recordFile, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as RunRecord) : [];
-	return { stream: createAntigravityStreamFunction(runProcess, (id) => cleaned.push(id)), records, cleaned, children };
+	/** The MCP result content the fake CLI received, one entry per tool call. */
+	const results = (): unknown[] => existsSync(resultsFile) ? readFileSync(resultsFile, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as unknown) : [];
+	return { stream: createAntigravityStreamFunction(runProcess, (id) => cleaned.push(id)), records, results, cleaned, children };
 }
 
 async function collect(stream: AsyncIterable<AssistantMessageEvent>): Promise<{ events: AssistantMessageEvent[]; message: AssistantMessage }> {
@@ -165,6 +170,44 @@ test("a tool call is admitted only through the bridge, and its result continues 
 	assert.deepEqual([second.message.usage.input, second.message.usage.cacheRead], [30, 180]);
 	assert.equal(fake.records().length, 1, "the parked process answered; no second process");
 	await until(() => fake.cleaned.length === 1, "cleanup");
+});
+
+/** The todo reminder as the agent loop hands it to a provider: a model-only note (core/native-messages.ts). */
+function todoReminderNote(): Message {
+	const marker: LhMessage = { id: "note-1", role: "custom", customType: "todo-reminder", content: todoReminderText("start"), display: false, details: null, timestamp: 0 };
+	return toLlmMessages(asAgentMessages([marker]))[0]!;
+}
+
+test("an app note after a tool result rides that result into the parked process", async (t) => {
+	const fake = createFake(t, [
+		init, toolStep(2, harness("read_file"), { path: "a.txt" }),
+		{ call: { step: 2, name: "read_file", arguments: { path: "a.txt" } } },
+		text(3, "Noted.\n", true, usage(30, 5, 180)), result(),
+	]);
+	const messages: Message[] = [HI];
+	const context = () => normalizeContext({ messages: [...messages], tools: [READ_TOOL] });
+	const first = await collect(fake.stream(getModel(), context(), { sessionId: "chat-notes" }));
+	assert.equal(first.message.stopReason, "toolUse");
+
+	messages.push(first.message, { role: "toolResult", toolCallId: "agy_1111111122223333_2", toolName: "read_file", content: [{ type: "text", text: "hello" }], isError: false, timestamp: 0 }, todoReminderNote());
+	const second = await collect(fake.stream(getModel(), context(), { sessionId: "chat-notes" }));
+	assert.equal(second.message.stopReason, "stop");
+	assert.deepEqual(second.message.content, [{ type: "text", text: "Noted." }]);
+	assert.equal(fake.records().length, 1, "the note did not start a second process");
+	assert.deepEqual(fake.results(), [[{ type: "text", text: "hello" }, { type: "text", text: todoReminderText("start") }]]);
+});
+
+test("the learner's own message after a tool result still starts a fresh process that replays it", async (t) => {
+	const fake = createFake(t, [init, toolStep(2, harness("read_file"), { path: "a.txt" }), { call: { step: 2, name: "read_file", arguments: { path: "a.txt" } } }, { hold: true }]);
+	const first = await collect(fake.stream(getModel(), normalizeContext({ messages: [HI], tools: [READ_TOOL] }), { sessionId: "chat-steer" }));
+	assert.equal(first.message.stopReason, "toolUse");
+	const messages: Message[] = [HI, first.message, { role: "toolResult", toolCallId: "agy_1111111122223333_2", toolName: "read_file", content: [{ type: "text", text: "hello" }], isError: false, timestamp: 0 }, { role: "user", content: "wait, read b.txt", timestamp: 0 }];
+	const second = fake.stream(getModel(), normalizeContext({ messages, tools: [READ_TOOL] }), { sessionId: "chat-steer" });
+	await until(() => fake.records().length === 2, "second process");
+	const content = (JSON.parse(fake.records()[1]!.stdin) as { message: { content: { text: string }[] } }).message.content;
+	assert.equal(content[0]!.text, `${AGY_REPLAY_PREFACE}\n\n`);
+	assert.match(content[1]!.text, /\[user\]\nwait, read b\.txt$/);
+	void collect(second).catch(() => {});
 });
 
 test("without a session the call is returned and the next request replays the conversation in a fresh process", async (t) => {

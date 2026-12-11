@@ -27,7 +27,7 @@ import { parseStreamingJson, parseToolCallArguments } from "@earendil-works/pi-a
 
 import { externalCliEnv } from "../../core/auth-env.ts";
 import { claudeCodeFastMode } from "../../core/contracts/claude-code.ts";
-import { isModelOnlyNote, type LhMessage } from "../../core/native-messages.ts";
+import type { LhMessage } from "../../core/native-messages.ts";
 import { QUESTION_TOOLS } from "../../core/pending.ts";
 import { offerWorkerContinuation } from "../worker-request-admission.ts";
 import { ClaudeLaunchError, createClaudeLauncher } from "./launch.ts";
@@ -36,7 +36,7 @@ import { ClaudeCodeError } from "./constants.ts";
 import { ContextWindowProbe } from "./context-window.ts";
 import { recordRateLimitInfo } from "./usage.ts";
 import { addLiveProcess, getLiveProcess, removeLiveProcess, type LiveProcess } from "./live-processes.ts";
-import { configurationForReuse, conversationForReuse, createReplayEnds, sharedReplayEnds, type ReplayEnds } from "./reuse-context.ts";
+import { configurationForReuse, conversationForReuse, createReplayEnds, sharedReplayEnds, trailingForReuse, withNotes, type ReplayEnds } from "./reuse-context.ts";
 import { BRIDGE_SERVER_NAME, createToolBridge, toolNameFromMcp, type PendingToolCall, type ToolBridge } from "./tool-bridge.ts";
 import { replayLength, toClaudeInput, toStreamJsonLine } from "./transcript.ts";
 
@@ -827,26 +827,14 @@ function continueLiveProcess(turn: ClaudeTurn, owner: symbol, sessionId: string 
 	const process = getLiveProcess(ids, owner, sessionId);
 	if (!(process instanceof ClaudeProcess)) return false;
 	if (process.consumeFailure(owner, turn)) return true;
-	const trailing = messages.slice(assistantIndex + 1);
-	const results = trailing.filter((message) => message.role === "toolResult");
-	// After the results, only the app's model-only notes (a todo reminder, side-question
-	// entries) may follow: anything else needs a fresh process that replays it.
-	const notes = trailing.slice(results.length);
-	if (trailing.slice(0, results.length).some((message) => message.role !== "toolResult")
-		|| !notes.every((message): message is UserMessage => message.role === "user" && isModelOnlyNote(message))
-		|| !process.canContinue(owner, sessionId, configuration, messages, results, notes)) {
+	// After the results, only the app's model-only notes may follow (reuse-context.ts).
+	const trailing = trailingForReuse(messages.slice(assistantIndex + 1));
+	if (!trailing || !process.canContinue(owner, sessionId, configuration, messages, trailing.results, trailing.notes)) {
 		process.kill();
 		return false;
 	}
-	process.continueTurn(turn, messages, results, notes, signal);
+	process.continueTurn(turn, messages, trailing.results, trailing.notes, signal);
 	return true;
-}
-
-/** A tool result with the content of the notes that follow it appended. */
-function withNotes(result: ToolResultMessage, notes: readonly UserMessage[]): ToolResultMessage {
-	if (notes.length === 0) return result;
-	const content = notes.flatMap((note) => typeof note.content === "string" ? [{ type: "text" as const, text: note.content }] : note.content);
-	return { ...result, content: [...result.content, ...content] };
 }
 
 function toClaudeEnv(): NodeJS.ProcessEnv {

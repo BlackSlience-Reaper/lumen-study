@@ -19,12 +19,13 @@ import {
 	type ToolCall,
 	type ToolResultMessage,
 	type TranscriptContext,
+	type UserMessage,
 } from "@earendil-works/pi-ai";
 
 import { externalCliEnv } from "../../core/auth-env.ts";
 import { ANTIGRAVITY_MINIMUM_VERSION } from "../../core/contracts/antigravity.ts";
 import { addLiveProcess, getLiveProcess, removeLiveProcess, type LiveProcess } from "../claude-code/live-processes.ts";
-import { configurationForReuse, conversationForReuse } from "../claude-code/reuse-context.ts";
+import { configurationForReuse, conversationForReuse, trailingForReuse, withNotes } from "../claude-code/reuse-context.ts";
 import { createToolBridge, type BridgeIdentity, type PendingToolCall, type ToolBridge } from "../claude-code/tool-bridge.ts";
 import { replayLength, toClaudeInput } from "../claude-code/transcript.ts";
 import { offerWorkerContinuation } from "../worker-request-admission.ts";
@@ -378,18 +379,18 @@ class AgyProcess implements LiveProcess {
 		if (!this.stopping) this.child.stdin.end(`${stdinLine}\n`);
 	}
 
-	canContinue(owner: symbol, sessionId: string | undefined, configuration: unknown, messages: Message[], results: ToolResultMessage[]): boolean {
+	canContinue(owner: symbol, sessionId: string | undefined, configuration: unknown, messages: Message[], results: ToolResultMessage[], notes: UserMessage[]): boolean {
 		const conversation = conversationForReuse(messages);
 		return !this.stopping && owner === this.owner && !!sessionId && sessionId === this.sessionId
 			&& isDeepStrictEqual(configuration, this.configuration)
 			&& isDeepStrictEqual(conversation.slice(0, this.conversation.length), this.conversation)
-			&& conversation.length === this.conversation.length + this.admitted.length
+			&& conversation.length === this.conversation.length + this.admitted.length + notes.length
 			&& results.length === this.admitted.length
 			&& new Set(results.map((result) => result.toolCallId)).size === results.length
 			&& this.admitted.every((call) => results.some((result) => result.toolCallId === call.callId && result.toolName === call.pending.name));
 	}
 
-	continueTurn(turn: AgyTurn, messages: Message[], results: ToolResultMessage[], signal: AbortSignal | undefined): void {
+	continueTurn(turn: AgyTurn, messages: Message[], results: ToolResultMessage[], notes: UserMessage[], signal: AbortSignal | undefined): void {
 		removeLiveProcess(this);
 		const admitted = this.admitted;
 		this.admitted = [];
@@ -399,7 +400,12 @@ class AgyProcess implements LiveProcess {
 		this.workerOwner = undefined;
 		this.setSignal(signal);
 		if (this.stopping) return;
-		for (const call of admitted) this.bridge.resolveToolCall(call.pending, results.find((candidate) => candidate.toolCallId === call.callId)!);
+		admitted.forEach((call, index) => {
+			const result = results.find((candidate) => candidate.toolCallId === call.callId)!;
+			// The app's model-only notes (a todo reminder, side-question entries) follow the
+			// results in the transcript; the waiting CLI can only receive them inside a result.
+			this.bridge.resolveToolCall(call.pending, index === admitted.length - 1 ? withNotes(result, notes) : result);
+		});
 		this.flushAdmissions();
 	}
 
@@ -542,13 +548,13 @@ function continueLiveProcess(turn: AgyTurn, owner: symbol, sessionId: string | u
 	const ids = assistant.content.flatMap((block) => block.type === "toolCall" ? [block.id] : []);
 	const process = getLiveProcess(ids, owner, sessionId);
 	if (!(process instanceof AgyProcess)) return false;
-	const trailing = messages.slice(assistantIndex + 1);
-	const results = trailing.filter((message) => message.role === "toolResult");
-	if (trailing.length !== results.length || !process.canContinue(owner, sessionId, configuration, messages, results)) {
+	// After the results, only the app's model-only notes may follow (reuse-context.ts).
+	const trailing = trailingForReuse(messages.slice(assistantIndex + 1));
+	if (!trailing || !process.canContinue(owner, sessionId, configuration, messages, trailing.results, trailing.notes)) {
 		process.kill();
 		return false;
 	}
-	process.continueTurn(turn, messages, results, signal);
+	process.continueTurn(turn, messages, trailing.results, trailing.notes, signal);
 	return true;
 }
 
