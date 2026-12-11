@@ -2,7 +2,7 @@
 # (npm run desktop:release:win; run with pwsh 7).
 #
 # Unlike desktop-local.ps1 this build keeps auto-update ON: the installed app
-# reads its updates from the GitHub Releases of BlackSlience-Reaper/lumen-study
+# reads its updates from the GitHub Releases of Harukili0321/lumen-study
 # (electron-builder.yml `publish`). It installs nothing and uploads nothing.
 #
 # Safety & update-feed guarantees (M12, M13):

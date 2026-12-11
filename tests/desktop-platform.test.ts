@@ -284,6 +284,9 @@ describe("desktop packaging policy", () => {
 		]);
 		assert.equal(config.linux.syncDesktopName, true);
 		assert.equal(config.publish[0].releaseType, "draft");
+		// The renamed account: the old name is free for anyone to register.
+		assert.equal(config.publish[0].owner, "Harukili0321");
+		assert.equal(config.publish[0].repo, "lumen-study");
 	});
 
 	it("deb has public maintainer metadata and a matching desktop identity", () => {
@@ -354,7 +357,7 @@ describe("workflow action versions", () => {
 
 describe("desktop release workflow", () => {
 	type Step = {
-		name?: string; if?: string; run?: string; uses?: string; env?: Record<string, string>;
+		id?: string; name?: string; if?: string; run?: string; uses?: string; env?: Record<string, string>;
 		with?: {
 			script?: string; "xcode-version"?: string; name?: string; path?: string;
 			"retention-days"?: number; "if-no-files-found"?: string;
@@ -362,7 +365,7 @@ describe("desktop release workflow", () => {
 	};
 	type Job = {
 		name?: string; if?: string; needs?: string | string[]; steps: Step[]; "runs-on"?: string;
-		permissions?: Record<string, string>; "timeout-minutes"?: number;
+		permissions?: Record<string, string>; "timeout-minutes"?: number; outputs?: Record<string, string>;
 		strategy?: { "fail-fast"?: boolean; matrix: { include: { os: string; platform: string; builder_args?: string }[] } };
 	};
 	type Workflow = {
@@ -374,10 +377,12 @@ describe("desktop release workflow", () => {
 	const yaml = require("js-yaml") as { load(source: string): Workflow };
 	const source = readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8");
 	const workflow = yaml.load(source);
+	const quality = workflow.jobs.quality;
 	const draft = workflow.jobs.draft;
 	const packaging = workflow.jobs.package;
 	const rehearsal = workflow.jobs.rehearsal;
-	assert.ok(draft && packaging && rehearsal);
+	const publish = workflow.jobs.publish;
+	assert.ok(quality && draft && packaging && rehearsal && publish);
 	const builderSteps = (job: Job) => job.steps.filter(step => step.run?.includes("electron-builder"));
 	const stepIndex = (job: Job, start: string) => job.steps.findIndex(step => step.name?.startsWith(start));
 	const prepare = draft.steps[0];
@@ -385,6 +390,22 @@ describe("desktop release workflow", () => {
 	const script = prepare.with.script;
 	assert.ok(script);
 	type Release = { id: number; tag_name: string; draft: boolean };
+
+	// The three kinds of run, and whether a job's or step's `if` lets it run in
+	// one. The conditions here use only ==, &&, || and ! on the event name and
+	// the publish input, which mean the same in JavaScript.
+	const RUNS = {
+		tag: { event_name: "push", inputs: {} },
+		rehearsal: { event_name: "workflow_dispatch", inputs: { publish: false } },
+		publishing: { event_name: "workflow_dispatch", inputs: { publish: true } },
+	} as const;
+	type RunKind = keyof typeof RUNS;
+	const runsIn = (condition: string | undefined, kind: RunKind) => {
+		if (condition === undefined) return true;
+		assert.match(condition, /^[\w.' =&|!]+$/, `outside the evaluated subset: ${condition}`);
+		return Boolean(runInNewContext(condition, { github: { event_name: RUNS[kind].event_name }, inputs: RUNS[kind].inputs }));
+	};
+	const jobsIn = (kind: RunKind) => Object.entries(workflow.jobs).filter(([, job]) => runsIn(job.if, kind)).map(([name]) => name);
 
 	/** Execute the REAL action script with an in-memory GitHub API. */
 	async function prepareDraft(releases: Release[]) {
@@ -417,6 +438,8 @@ describe("desktop release workflow", () => {
 		assert.equal(draft.needs, "quality");
 		assert.equal(draft.if, undefined, "the draft job always completes, so packaging is never skipped behind it");
 		assert.equal(prepare.if, "github.event_name == 'push'");
+		assert.equal(draft.steps[1]?.if, "github.event_name == 'workflow_dispatch' && inputs.publish");
+		assert.equal(draft.steps.length, 2);
 		assert.deepEqual(packaging.needs, ["quality", "draft"]);
 		assert.equal(workflow.concurrency.group, "release-${{ github.ref }}");
 		assert.equal(workflow.concurrency["cancel-in-progress"], false);
@@ -433,22 +456,27 @@ describe("desktop release workflow", () => {
 	});
 
 	it("runs on v* tag pushes and manual dispatch only, with a read-only default token", () => {
-		assert.deepEqual(workflow.on, { push: { tags: ["v*"] }, workflow_dispatch: null });
+		assert.deepEqual(workflow.on, {
+			push: { tags: ["v*"] },
+			workflow_dispatch: { inputs: {
+				publish: { description: "Publish v<package.json version> from main as the latest release (unticked: rehearsal installers only)", type: "boolean", default: false },
+				title: { description: "Release title, when publishing (empty: LumenStudy <version>)", type: "string", default: "" },
+				notes: { description: "Release notes, when publishing (empty: generated from the pull requests merged since the last release)", type: "string", default: "" },
+			} },
+		});
 		assert.deepEqual(workflow.permissions, { contents: "read" });
-		assert.deepEqual(Object.keys(workflow.jobs), ["quality", "draft", "package", "rehearsal", "verify"]);
+		assert.deepEqual(Object.keys(workflow.jobs), ["quality", "draft", "package", "rehearsal", "verify", "publish"]);
 		// Only the jobs that touch the draft are elevated.
 		for (const [name, job] of Object.entries(workflow.jobs)) {
-			const elevated = ["draft", "package", "verify"].includes(name);
+			const elevated = ["draft", "package", "verify", "publish"].includes(name);
 			assert.deepEqual(job.permissions, elevated ? { contents: "write" } : undefined, name);
 		}
 	});
 
 	it("a tag push packages Windows only: one unsigned x64 NSIS build published to the draft", () => {
-		// Jobs without an event condition run on a tag push; of those, only
-		// `package` may invoke the packager.
-		const onPush = Object.entries(workflow.jobs).filter(([, job]) => job.if !== "github.event_name == 'workflow_dispatch'");
-		assert.deepEqual(onPush.map(([name]) => name), ["quality", "draft", "package", "verify"]);
-		assert.deepEqual(onPush.filter(([, job]) => builderSteps(job).length > 0).map(([name]) => name), ["package"]);
+		// Of the jobs a tag push runs, only `package` may invoke the packager.
+		assert.deepEqual(jobsIn("tag"), ["quality", "draft", "package", "verify"]);
+		assert.deepEqual(jobsIn("tag").filter(name => builderSteps(workflow.jobs[name]!).length > 0), ["package"]);
 
 		assert.equal(packaging["runs-on"], "windows-2025");
 		assert.equal(packaging.strategy, undefined, "no matrix: a tag cannot fan out to another OS");
@@ -457,10 +485,14 @@ describe("desktop release workflow", () => {
 
 		const [release, manual, ...others] = builderSteps(packaging);
 		assert.deepEqual(others, []);
-		assert.equal(release?.if, "github.event_name == 'push'");
+		assert.equal(release?.if, "github.event_name == 'push' || inputs.publish");
 		assert.equal(release?.run, "npx electron-builder --win --x64 --publish always");
 		assert.deepEqual(release?.env, { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" });
-		assert.equal(manual?.if, "github.event_name == 'workflow_dispatch'");
+		assert.equal(manual?.if, "github.event_name == 'workflow_dispatch' && !inputs.publish");
+		// Each kind of run packages Windows exactly once: a release uploads, a rehearsal does not.
+		for (const kind of Object.keys(RUNS) as RunKind[]) {
+			assert.deepEqual(builderSteps(packaging).filter(step => runsIn(step.if, kind)), [kind === "rehearsal" ? manual : release], kind);
+		}
 		assert.equal(manual?.run, "npx electron-builder --win --x64 --publish never");
 		assert.equal(manual?.env, undefined, "the manual Windows build gets no token");
 
@@ -470,11 +502,48 @@ describe("desktop release workflow", () => {
 		const publishing = Object.values(workflow.jobs).flatMap(builderSteps).filter(step => !step.run?.includes("--publish never"));
 		assert.deepEqual(publishing, [release]);
 		assert.doesNotMatch(source, /--(?:mac|linux)\b[^\n]*--publish always/);
-		assert.doesNotMatch(source, /gh release|releases\/\d+|publishRelease|updateRelease|draft:\s*false/, "the workflow never publishes the draft");
+	});
+
+	it("only a publishing run publishes: one step, after verification, never on a tag push or a rehearsal", () => {
+		assert.deepEqual(jobsIn("rehearsal"), ["quality", "draft", "package", "rehearsal"]);
+		assert.deepEqual(jobsIn("publishing"), ["quality", "draft", "package", "verify", "publish"]);
+		assert.equal(publish.if, "github.event_name == 'workflow_dispatch' && inputs.publish");
+		assert.deepEqual(publish.needs, ["quality", "verify"]);
+		assert.equal(publish.name, "Publish the release");
+		assert.equal(publish.steps.length, 1);
+		// The one step anywhere that turns a draft into a release.
+		const publishing = Object.values(workflow.jobs).flatMap(job => job.steps).filter(step => /draft:\s*false/.test(step.with?.script ?? step.run ?? ""));
+		assert.deepEqual(publishing, [publish.steps[0]]);
+		assert.doesNotMatch(source, /gh release|publishRelease/);
+		// Release edits run only in publishing runs (the draft job's second step moves a reused draft).
+		for (const [name, job] of Object.entries(workflow.jobs)) {
+			for (const step of job.steps) {
+				if (!/updateRelease/.test(step.with?.script ?? "")) continue;
+				for (const kind of ["tag", "rehearsal"] as const) assert.equal(runsIn(job.if, kind) && runsIn(step.if, kind), false, `${name}: ${step.name} (${kind})`);
+			}
+		}
+	});
+
+	it("a publishing run starts from main only, and stops early when its tag exists", () => {
+		const [guard] = quality.steps;
+		assert.equal(guard?.name, "Publish only from main");
+		assert.equal(guard?.if, "github.event_name == 'workflow_dispatch' && inputs.publish");
+		assert.match(guard?.run ?? "", /"\$GITHUB_REF" != "refs\/heads\/main"/);
+		assert.match(guard?.run ?? "", /exit 1/);
+		// Every later job takes the tag from the gates.
+		const tag = quality.steps.find(step => step.id === "tag");
+		assert.deepEqual(quality.outputs, { tag: "${{ steps.tag.outputs.tag }}" });
+		assert.equal(tag?.if, undefined);
+		assert.ok(quality.steps.indexOf(tag!) < quality.steps.findIndex(step => step.run === "npm ci"), "before the long gates");
+		assert.match(tag?.run ?? "", /require\("\.\/package\.json"\)\.version/);
+		assert.match(tag?.run ?? "", /"\$GITHUB_REF_NAME" != "\$tag"/);
+		assert.match(tag?.run ?? "", /git ls-remote --exit-code --tags origin "refs\/tags\/\$tag"/);
+		assert.deepEqual(tag?.env, { PUBLISH: "${{ github.event_name == 'workflow_dispatch' && inputs.publish }}" });
+		for (const step of [draft.steps[1], publish.steps[0]]) assert.equal(step?.env?.RELEASE_TAG, "${{ needs.quality.outputs.tag }}");
 	});
 
 	it("macOS and Linux build only as manual, artifact-only rehearsals that cannot run on a push", () => {
-		assert.equal(rehearsal.if, "github.event_name == 'workflow_dispatch'");
+		assert.equal(rehearsal.if, "github.event_name == 'workflow_dispatch' && !inputs.publish");
 		// A job-level `if` cannot read the matrix: the gate is on the event alone.
 		assert.doesNotMatch(rehearsal.if ?? "", /matrix\./);
 		assert.equal(rehearsal.needs, "quality");
@@ -511,7 +580,7 @@ describe("desktop release workflow", () => {
 		for (const [name, job] of Object.entries(workflow.jobs)) {
 			for (const step of job.steps) {
 				const keys = Object.keys(step.env ?? {});
-				const permitted = ["GH_TOKEN", "NODE_ENV", "ELECTRON_RUN_AS_NODE", "CSC_IDENTITY_AUTO_DISCOVERY"];
+				const permitted = ["GH_TOKEN", "NODE_ENV", "ELECTRON_RUN_AS_NODE", "CSC_IDENTITY_AUTO_DISCOVERY", "PUBLISH", "RELEASE_TAG", "RELEASE_TITLE", "RELEASE_NOTES"];
 				assert.deepEqual(keys.filter(key => !permitted.includes(key)), [], `${name}: ${step.name}`);
 				assert.doesNotMatch(step.name ?? "", /\bsigned\b|notarized/i, name);
 			}
@@ -603,6 +672,116 @@ describe("desktop release workflow", () => {
 			{ id: 10, tag_name: "v0.3.0", draft: true },
 			{ id: 11, tag_name: "v0.3.0", draft: true },
 		]), /Multiple releases match/);
+	});
+
+	/** Execute a publishing run's REAL script (the draft job's second step or
+	 *  the publish step) with an in-memory GitHub API. `tagShas` answers the
+	 *  tag lookups in order: null is "no such tag", the last answer repeats. */
+	const SHA = "0123456789abcdef0123456789abcdef01234567";
+	async function runPublishingScript(step: Step | undefined, { releases, tagShas = [null], env = {} }: {
+		releases: (Release & { name?: string })[]; tagShas?: (string | null)[]; env?: Record<string, string>;
+	}) {
+		const stepScript = step?.with?.script;
+		assert.ok(stepScript);
+		const calls: [string, Record<string, unknown>][] = [];
+		const record = (name: string, options: unknown) => { calls.push([name, JSON.parse(JSON.stringify(options))]); };
+		const listReleases = () => {};
+		let lookups = 0;
+		await runInNewContext(`(async () => { ${stepScript} })()`, {
+			context: { repo: { owner: "test-owner", repo: "test-repo" }, sha: SHA, ref: "refs/heads/main" },
+			core: { info() {} },
+			process: { env: { RELEASE_TAG: "v0.3.0", RELEASE_TITLE: "", RELEASE_NOTES: "", ...env } },
+			github: {
+				paginate: async (method: unknown) => { assert.equal(method, listReleases); return releases; },
+				rest: {
+					repos: {
+						listReleases,
+						createRelease: async (options: unknown) => { record("createRelease", options); return { data: { id: 123 } }; },
+						updateRelease: async (options: Record<string, unknown>) => {
+							record("updateRelease", options);
+							const release = releases.find(entry => entry.id === options.release_id);
+							if (release && options.draft === false) release.draft = false;
+							return { data: {} };
+						},
+						getRelease: async ({ release_id }: { release_id: number }) => ({ data: { ...releases.find(entry => entry.id === release_id), html_url: "https://example.test/release" } }),
+						generateReleaseNotes: async (options: unknown) => { record("generateReleaseNotes", options); return { data: { name: "v0.3.0", body: "## What's Changed\n* generated" } }; },
+					},
+					git: {
+						getRef: async (options: unknown) => {
+							record("getRef", options);
+							const sha = tagShas[Math.min(lookups++, tagShas.length - 1)];
+							if (sha === null || sha === undefined) throw Object.assign(new Error("Not Found"), { status: 404 });
+							return { data: { object: { type: "commit", sha } } };
+						},
+					},
+				},
+			},
+		});
+		return calls;
+	}
+
+	describe("a publishing run's draft", () => {
+		const prepareOnCommit = (releases: Release[], tagShas?: (string | null)[]) => runPublishingScript(draft.steps[1], { releases, tagShas });
+
+		it("creates one draft on the run's commit when neither tag nor release exists", async () => {
+			assert.deepEqual(await prepareOnCommit([{ id: 9, tag_name: "v0.2.0", draft: false }]), [
+				["getRef", { owner: "test-owner", repo: "test-repo", ref: "tags/v0.3.0" }],
+				["createRelease", { owner: "test-owner", repo: "test-repo", tag_name: "v0.3.0", target_commitish: SHA, name: "0.3.0", draft: true }],
+			]);
+		});
+
+		it("reuses an earlier run's draft and moves it to this commit, naming the tag", async () => {
+			const calls = await prepareOnCommit([{ id: 10, tag_name: "v0.3.0", draft: true }]);
+			assert.deepEqual(calls.at(-1), ["updateRelease", { owner: "test-owner", repo: "test-repo", release_id: 10, tag_name: "v0.3.0", target_commitish: SHA }]);
+			assert.equal(calls.some(([name]) => name === "createRelease"), false);
+		});
+
+		it("refuses an existing tag, a published release, and an ambiguous set", async () => {
+			await assert.rejects(prepareOnCommit([], ["fedcba"]), /v0\.3\.0 already exists/);
+			await assert.rejects(prepareOnCommit([{ id: 10, tag_name: "v0.3.0", draft: false }]), /already published/);
+			await assert.rejects(prepareOnCommit([
+				{ id: 10, tag_name: "v0.3.0", draft: true },
+				{ id: 11, tag_name: "0.3.0", draft: true },
+			]), /Multiple releases match/);
+		});
+	});
+
+	describe("the publish step", () => {
+		const drafted = () => [{ id: 9, tag_name: "v0.2.0", draft: false }, { id: 10, tag_name: "v0.3.0", draft: true }];
+
+		it("publishes the verified draft as the latest release with the given title and notes, then reads it back", async () => {
+			const calls = await runPublishingScript(publish.steps[0], {
+				releases: drafted(), tagShas: [null, SHA], env: { RELEASE_TITLE: "  LumenStudy 0.3.0 Beta ", RELEASE_NOTES: "Fixes.\nMore fixes." },
+			});
+			assert.deepEqual(calls.map(([name]) => name), ["getRef", "updateRelease", "getRef"]);
+			assert.deepEqual(calls[1], ["updateRelease", {
+				owner: "test-owner", repo: "test-repo", release_id: 10, tag_name: "v0.3.0", target_commitish: SHA,
+				name: "LumenStudy 0.3.0 Beta", body: "Fixes.\nMore fixes.", draft: false, make_latest: "true",
+			}]);
+		});
+
+		it("empty title and notes: LumenStudy <version> and GitHub's generated notes up to this commit", async () => {
+			const calls = await runPublishingScript(publish.steps[0], { releases: drafted(), tagShas: [null, SHA], env: { RELEASE_TITLE: " ", RELEASE_NOTES: "" } });
+			assert.deepEqual(calls.find(([name]) => name === "generateReleaseNotes"), ["generateReleaseNotes", { owner: "test-owner", repo: "test-repo", tag_name: "v0.3.0", target_commitish: SHA }]);
+			const update = calls.find(([name]) => name === "updateRelease")?.[1];
+			assert.equal(update?.name, "LumenStudy 0.3.0");
+			assert.equal(update?.body, "## What's Changed\n* generated");
+		});
+
+		it("refuses when the tag appeared during the run, or there is no single draft", async () => {
+			for (const [releases, tagShas, pattern] of [
+				[drafted(), ["fedcba"], /appeared while this run was building/],
+				[[{ id: 10, tag_name: "v0.3.0", draft: false }], [null], /exactly one draft/],
+				[[...drafted(), { id: 11, tag_name: "0.3.0", draft: true }], [null], /exactly one draft/],
+				[[{ id: 10, tag_name: "0.3.0", draft: true }], [null], /exactly one draft/],
+			] as const) {
+				await assert.rejects(runPublishingScript(publish.steps[0], { releases: [...releases], tagShas: [...tagShas] }), pattern);
+			}
+		});
+
+		it("fails the run when the published tag does not point at the run's commit", async () => {
+			await assert.rejects(runPublishingScript(publish.steps[0], { releases: drafted(), tagShas: [null, "fedcba"] }), /does not point at/);
+		});
 	});
 });
 

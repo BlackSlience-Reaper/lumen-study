@@ -4,7 +4,7 @@ This is a maintainer reference. For installation and normal use, start with [Get
 
 ## Platforms and prerequisites
 
-| Platform | Published by a tag release | Packages | In-app update |
+| Platform | Published by a release | Packages | In-app update |
 | --- | --- | --- | --- |
 | Windows, x64 | Yes, on `windows-2025` | Unsigned assisted NSIS installer (choose "only for me", the default, or "all users", and the install folder) | NSIS |
 | macOS, Apple Silicon | No: manual rehearsal on `macos-26`, or a local build | Unsigned DMG + ZIP | None for unsigned builds |
@@ -65,14 +65,15 @@ On Windows, `npm run desktop:release:win` (PowerShell 7, [`scripts/release-win.p
 
 [CI](../.github/workflows/ci.yml) runs typecheck/tests/lint on Ubuntu, plus standalone/native checks on macOS, Windows, and Linux. Its `macos-15` job does not compile the release icon.
 
-[Desktop release](../.github/workflows/release.yml) has two modes:
+[Desktop release](../.github/workflows/release.yml) has three modes:
 
-- **Manual dispatch:** unsigned rehearsal installers for Windows, macOS and Linux, retained as workflow artifacts for seven days. No secrets, release creation, or publication. macOS signing and notarization are switched off; these are not production installers.
-- **Matching `v<package.json version>` tag:** gates, one draft-preparation job, the Windows packaging/upload job, then read-only draft verification. Nothing is built for macOS or Linux. Published/ambiguous existing releases fail preparation; same-ref runs serialize rather than cancelling uploads. **The workflow never publishes the draft.**
+- **Manual dispatch, `publish` unticked (rehearsal):** unsigned rehearsal installers for Windows, macOS and Linux, retained as workflow artifacts for seven days. No secrets, release creation, or publication. macOS signing and notarization are switched off; these are not production installers.
+- **Manual dispatch from `main`, `publish` ticked (publishing run):** releases `v<package.json version>` from the run's commit, Windows only. Gates, then the draft job creates (or reuses) the version's draft on that commit, the Windows job uploads to it, verification checks it, and the **publish** job publishes it as the latest release; publishing creates the tag on that commit. The run stops before building when it does not start from `main`, or when the tag or a published release for the version already exists, so bump `package.json` first. Optional `title` (default `LumenStudy <version>`) and `notes` (default: GitHub's notes for the pull requests merged since the last release). The notes field in the Actions form is one line; for longer notes, use `gh workflow run release.yml --ref main -f publish=true -f notes="$(cat notes.md)"`.
+- **Matching `v<package.json version>` tag:** gates, one draft-preparation job, the Windows packaging/upload job, then read-only draft verification. Nothing is built for macOS or Linux. Published/ambiguous existing releases fail preparation; same-ref runs serialize rather than cancelling uploads. **A tag run never publishes the draft.**
 
 ### Draft verification
 
-[`scripts/verify-release.ts`](../scripts/verify-release.ts) runs after the Windows packaging job. It requires one draft matched by `v<version>` or bare `<version>`, refusing zero/two matches or a published match. Bare-version matches warn because later runs could split assets across tags.
+[`scripts/verify-release.ts`](../scripts/verify-release.ts) runs after the Windows packaging job, on tag and publishing runs. It requires one draft matched by `v<version>` or bare `<version>`, refusing zero/two matches or a published match. Bare-version matches warn because later runs could split assets across tags.
 
 The draft must contain **exactly 3 uploaded, nonempty assets** (GitHub asset names; the builder replaces the space in the product name with `-`):
 
@@ -88,9 +89,11 @@ The verification job needs `contents: write` to list private drafts but performs
 
 ### Secrets
 
-The release workflow needs no repository secrets. The built-in `GITHUB_TOKEN` supplies the scoped `GH_TOKEN` for the draft upload, and only the tag-push packaging step receives it. Never commit keys, certificates, passwords, or environment-secret files.
+The release workflow needs no repository secrets. The built-in `GITHUB_TOKEN` supplies the scoped `GH_TOKEN` for the draft upload, and only the release packaging step receives it; the draft and publish jobs use the same built-in token through `actions/github-script`. Never commit keys, certificates, passwords, or environment-secret files.
 
 ## Release runbook
+
+To release from `main` in one go, bump the version (step 2 without the tag), merge it, and start **Desktop release** from `main` with `publish` ticked (Actions → Desktop release → Run workflow, or `gh workflow run release.yml --repo Harukili0321/lumen-study --ref main -f publish=true -f title="…"`). When it finishes, confirm the public installer and feed as in step 5. If it failed after the draft was created, fix the cause and run it again: the next run reuses that draft. The steps below are the tag release, where the owner publishes by hand.
 
 1. Agree scope/version and complete relevant gates and human functional acceptance. Use manual dispatch if rehearsal installers are useful.
 2. Update package/lockfile versions, check the intended source on main, and push the authorized matching tag.

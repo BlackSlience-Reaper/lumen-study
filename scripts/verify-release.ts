@@ -5,9 +5,11 @@
  * Runs in the release workflow's LAST job, after the Windows packaging job
  * has uploaded to the tag's single draft GitHub Release, and fails the
  * workflow unless that draft holds exactly what end users and
- * electron-updater need. The workflow never publishes; this script only
- * reads (release list via the workflow's token, the update feed downloaded
- * by the workflow's own gh step).
+ * electron-updater need. Nothing publishes before it passes: after a tag
+ * push the owner publishes by hand, after a manual publishing run the
+ * workflow's publish job does. This script only reads (release list via
+ * the workflow's token, the update feed downloaded by the workflow's own
+ * gh step).
  *
  * A tag release ships the unsigned Windows x64 installer and nothing else.
  * macOS and Linux installers are built only as manual rehearsal artifacts
