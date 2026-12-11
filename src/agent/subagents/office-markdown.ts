@@ -8,8 +8,9 @@ import { inflateRawSync } from "node:zlib";
  * agents' read tool already take for PDFs:
  *
  * - Word: headings (by style name or outline level, so localized style ids
- *   work), bullet and numbered lists, bold/italic, tables as Markdown tables,
- *   equations (OMML) as LaTeX ($…$ inline, $$…$$ display).
+ *   work), bullet and numbered lists, bold/italic, superscript/subscript
+ *   text as <sup>/<sub>, tables as Markdown tables, equations (OMML) as
+ *   LaTeX ($…$ inline, $$…$$ display).
  * - PowerPoint: one `--- Slide N ---` section per slide in presentation
  *   order (the PDF pages' `--- Page N ---` idiom), the title as a heading,
  *   text frames with their bullet levels, tables, equations, and speaker
@@ -401,28 +402,43 @@ function alternateParts(el: XmlElement): XmlElement[] {
 
 // ── Inline text (shared) ──────────────────────────────────────────────────
 
-interface Segment { text: string; bold: boolean; italic: boolean; raw?: boolean }
+/** `vert`: a Word run raised or lowered as plain text (w:vertAlign), kept
+ * as <sup>/<sub> so "mc²" or "H₂O" does not read as "mc2" or "H2O". */
+interface Segment { text: string; bold: boolean; italic: boolean; raw?: boolean; vert?: "sup" | "sub" }
+
+const escapeHtml = (text: string): string => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 function inlineMarkdown(segments: Segment[]): string {
 	const merged: Segment[] = [];
 	for (const s of segments) {
 		const last = merged.at(-1);
-		if (last && !last.raw && !s.raw && last.bold === s.bold && last.italic === s.italic) last.text += s.text;
+		if (last && !last.raw && !s.raw && last.bold === s.bold && last.italic === s.italic && last.vert === s.vert) last.text += s.text;
 		else merged.push({ ...s });
 	}
 	return merged.map((s) => {
-		if (s.raw || (!s.bold && !s.italic) || !s.text.trim()) return s.text;
-		const marker = s.bold && s.italic ? "***" : s.bold ? "**" : "*";
+		if (s.raw || (!s.bold && !s.italic && !s.vert) || !s.text.trim()) return s.text;
 		const lead = s.text.match(/^\s*/)![0];
 		const trail = s.text.match(/\s*$/)![0];
-		return `${lead}${marker}${s.text.trim()}${marker}${trail}`;
+		let core = s.text.trim();
+		if (s.vert) core = escapeHtml(core);
+		if (s.bold || s.italic) {
+			const marker = s.bold && s.italic ? "***" : s.bold ? "**" : "*";
+			core = `${marker}${core}${marker}`;
+		}
+		// Emphasis goes inside the tag: "mc<sup>**2**</sup>" opens its bold,
+		// "mc**<sup>2</sup>**" would not.
+		if (s.vert) core = `<${s.vert}>${core}</${s.vert}>`;
+		return `${lead}${core}${trail}`;
 	}).join("");
 }
 
 function tableMarkdown(rows: string[][]): string {
 	const width = Math.max(0, ...rows.map((r) => r.length));
 	if (width === 0) return "";
-	const cell = (text: string) => text.replace(/\|/g, "\\|").replace(/\s*\n\s*/g, "<br>").trim();
+	// A pipe is escaped as \|. A backslash run right before it is doubled
+	// first, so the pipe's own escape stays odd and the row keeps its cells;
+	// other backslashes (LaTeX in a cell) are left as they are.
+	const cell = (text: string) => text.replace(/(\\*)\|/g, (_, slashes: string) => `${slashes}${slashes}\\|`).replace(/\s*\n\s*/g, "<br>").trim();
 	const line = (r: string[]) => `| ${Array.from({ length: width }, (_, i) => cell(r[i] ?? "")).join(" | ")} |`;
 	const [head, ...body] = rows;
 	return [line(head!), `| ${Array.from({ length: width }, () => "---").join(" | ")} |`, ...body.map(line)].join("\n");
@@ -556,11 +572,13 @@ function docxInline(el: XmlElement, ctx: DocxContext, segments: Segment[], displ
 				const rPr = child(c, "w:rPr");
 				const b = rPr ? (child(rPr, "w:b") ? on(child(rPr, "w:b"), "w:val") : bold) : bold;
 				const i = rPr ? (child(rPr, "w:i") ? on(child(rPr, "w:i"), "w:val") : italic) : italic;
+				const align = child(rPr, "w:vertAlign")?.attrs["w:val"];
+				const vert = align === "superscript" ? { vert: "sup" as const } : align === "subscript" ? { vert: "sub" as const } : {};
 				for (const part of elements(c)) {
-					if (part.name === "w:t") segments.push({ text: rawText(part), bold: b, italic: i });
+					if (part.name === "w:t") segments.push({ text: rawText(part), bold: b, italic: i, ...vert });
 					else if (part.name === "w:tab") segments.push({ text: "\t", bold: b, italic: i });
 					else if (part.name === "w:br" || part.name === "w:cr") segments.push({ text: "\n", bold: false, italic: false });
-					else if (part.name === "w:noBreakHyphen") segments.push({ text: "-", bold: b, italic: i });
+					else if (part.name === "w:noBreakHyphen") segments.push({ text: "-", bold: b, italic: i, ...vert });
 					else if (part.name === "w:drawing" || part.name === "w:pict" || part.name === "w:object" || part.name === "mc:AlternateContent") {
 						// A text box's paragraphs follow the paragraph that anchors it;
 						// a picture is only counted. Of a choice and its fallback, one.

@@ -38,6 +38,28 @@ test("Word: headings by style name, lists, bold and italic, tables", () => {
 	].join("\n\n"));
 });
 
+test("Word: a table cell keeps its cells when a backslash precedes a pipe, and its LaTeX as written", () => {
+	const frac = `<m:oMath><m:f><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f></m:oMath>`;
+	const body = `<w:tbl><w:tr><w:tc>${para(run("Path"))}</w:tc><w:tc>${para(run("Ratio"))}</w:tc></w:tr><w:tr><w:tc>${para(run("C:\\dir\\|x"))}</w:tc><w:tc>${para(frac)}</w:tc></w:tr></w:tbl>`;
+	const out = convertOfficeDocument(makeDocx(body), "docx");
+	// C:\dir\|x → C:\dir\\\|x: the doubled backslash reads as one, the pipe stays escaped.
+	assert.equal(out.markdown, "| Path | Ratio |\n| --- | --- |\n| C:\\dir\\\\\\|x | $\\frac{a}{b}$ |");
+});
+
+test("Word: superscript and subscript text runs keep their position as <sup>/<sub>", () => {
+	const sup = '<w:vertAlign w:val="superscript"/>';
+	const sub = '<w:vertAlign w:val="subscript"/>';
+	const body = [
+		para(run("E = mc") + run("2", sup) + run(", water is H") + run("2", sub) + run("O")),
+		para(run("x") + run("i", sub) + run("+", sub) + run("1", sub) + run(" and the 1") + run("st", `<w:b/>${sup}`) + run(" law") + run("a&lt;b", sup) + run("1", '<w:vertAlign w:val="baseline"/>')),
+	].join("");
+	const out = convertOfficeDocument(makeDocx(body), "docx");
+	assert.equal(out.markdown, [
+		"E = mc<sup>2</sup>, water is H<sub>2</sub>O",
+		"x<sub>i+1</sub> and the 1<sup>**st**</sup> law<sup>a&lt;b</sup>1",
+	].join("\n\n"));
+});
+
 test("Word: equations become LaTeX, inline and display", () => {
 	const frac = `<m:f><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f>`;
 	const sup = `<m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup>`;
