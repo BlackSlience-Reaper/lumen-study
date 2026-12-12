@@ -71,6 +71,11 @@ const en = {
 	drawingNow: (job: "visual" | "demo"): string => job === "demo" ? "Building the demo…" : "Drawing the figure…",
 	drawingElapsed: (time: string) => `${time} so far`,
 	drawingFailed: (job: "visual" | "demo"): string => job === "demo" ? "The demo could not be built." : "The figure could not be drawn.",
+	/** A finished one held back while a prediction question is open. */
+	drawingReadyTag: "Ready",
+	drawingReady: (job: "visual" | "demo"): string => job === "demo"
+		? "The demo is ready. It shows once you answer this question."
+		: "The figure is ready. It shows once you answer this question.",
 
 	// ── Pasted images waiting to be sent (draft-images.tsx) ─────────────
 	imagesToSend: "Images to send",
@@ -132,6 +137,8 @@ const zh: FigureStrings = {
 	drawingNow: (job) => job === "demo" ? "正在做演示…" : "正在画图…",
 	drawingElapsed: (time) => `已用 ${time}`,
 	drawingFailed: (job) => job === "demo" ? "这个演示没能做出来。" : "这张图没能画出来。",
+	drawingReadyTag: "已做好",
+	drawingReady: (job) => job === "demo" ? "演示已做好，答完这道题就显示。" : "图已画好，答完这道题就显示。",
 
 	imagesToSend: "待发送的图片",
 	pastedImage: (n) => `粘贴的图片 ${n}`,

@@ -66,7 +66,8 @@ export function useFigureWindowState({ record, view, languages, streamingMessage
 	view: readonly LhViewMessage[];
 	languages: ReadonlySet<string>;
 	streamingMessageId: string | null;
-	/** The session's background jobs: pending figures and demos show as drawings. */
+	/** The session's background jobs: figures and demos being made show as
+	 *  drawings, finished ones before their delivery (figure-window-items.ts jobItems). */
 	jobs?: readonly JobRecord[];
 }): FigureWindowApi {
 	const locale = useAppLocale();
