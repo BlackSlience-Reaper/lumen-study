@@ -3,13 +3,16 @@
  * Settings › Providers (2026-12-05 redesign). Two kinds of connection:
  *  - API keys: one row that opens its own sub-page (KeysSection: Models,
  *    Dictation, Search);
- *  - Subscriptions: listed right here, each with its plan usage.
+ *  - Subscriptions: listed right here, each with its plan usage, then the
+ *    subscription fast-mode opt-in;
+ *  - Billing: API key or subscription, for providers that have both.
  */
 import { useEffect, useState } from "react";
 import type { AuthKeyStatus } from "@/src/core";
 import { useSettingsSaved } from "@/components/settings-signal";
 import { SettingsGroup } from "./controls.tsx";
 import { SubscriptionList } from "./subscription-list.tsx";
+import { BillingSettingsGroup, SubscriptionFastModeRow } from "./billing-settings.tsx";
 import { useSettingsStrings } from "./strings.ts";
 
 function useKeyCount(): number | null {
@@ -45,6 +48,8 @@ export function ProvidersSection({ onOpenKeys }: { onOpenKeys: () => void }) {
 		</div>
 		<SettingsGroup label={s.subscriptions} hint={s.subscriptionsHint} testid="group-subscriptions">
 			<SubscriptionList />
+			<SubscriptionFastModeRow />
 		</SettingsGroup>
+		<BillingSettingsGroup />
 	</>;
 }

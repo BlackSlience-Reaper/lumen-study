@@ -88,7 +88,8 @@ export type { NativeSubscriptionProviderId, NativeSubscriptionLogicalId, NativeS
 export * from "./cost-summary.ts";
 export { CLAUDE_CODE_PROVIDER, CLAUDE_CODE_ROUTED_PROVIDER, CLAUDE_CODE_MINIMUM_VERSION, CLAUDE_CODE_NOT_SIGNED_IN, claudeCodeFastMode, canonicalModelRef, type ClaudeCodeStatus, type ClaudeCodeAuthMethod, type ClaudeCodeAuthStatus, type ClaudeCodeAuthOperation, type ClaudeCodeUsage, type ClaudeCodeUsageWindow } from "./contracts/claude-code.ts";
 export { ANTIGRAVITY_PROVIDER, ANTIGRAVITY_MINIMUM_VERSION, ANTIGRAVITY_EFFORT_LEVELS, splitAntigravityModelId, canonicalAntigravitySelection, canonicalAntigravityModelRef, type AntigravityEffortLevel, type AntigravityStatus, type AntigravityAccountStatus } from "./contracts/antigravity.ts";
-export { ANTHROPIC_FAST_MODE_MODELS, anthropicFastMode, fastModeSupported } from "./fast-mode.ts";
+export { ANTHROPIC_FAST_MODE_MODELS, OPENAI_ULTRAFAST_MODELS, anthropicFastMode, openAIFastMode, openAIUltrafast, fastModeSupported, ultrafastSupported, effectiveFastSpeed, isFastModePick, isSubscriptionFastRoute, openAIServiceTier, speedPriceMultiplier, usageSpeed, OPENAI_ULTRAFAST_PROMOTION_ENDS, type FastModePick, type FastSpeed } from "./fast-mode.ts";
+export * from "./billing.ts";
 export * from "./fuzzy.ts";
 // settings.ts + settings-resolution.ts (settings-storage wave, 2026-09-19):
 // the user-settings record's shape/sanitizer (pure) and its fully-resolved

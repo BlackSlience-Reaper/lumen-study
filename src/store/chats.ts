@@ -16,7 +16,8 @@ import type { ChatStore } from "../core/ports.ts";
 import type { AssistantCheck, ChatFlow, ChatPacing, ChatRecord, ChatSettings, ChatSummary, ChatTitleSource, ExtractionRunUsage, ImageSnapshot, MemorySnapshot, PlanTree, ProjectInstructionsSnapshot, QuestionAssistEntry, SideChatThread, TurnUsage } from "../core/contracts.ts";
 import type { QuestionAttachmentRecords } from "../core/question-attachments.ts";
 import { CURRENT_CHAT_VERSION, projectIdOf } from "../core/contracts.ts";
-import { canonicalModelRef } from "../core/contracts/claude-code.ts";
+import { CHATGPT_PROVIDER, canonicalSelectionRef } from "../core/billing.ts";
+import { keepChatGPTBillingForLegacyChat } from "./settings.ts";
 import { canonicalAntigravitySelection } from "../core/contracts/antigravity.ts";
 import type { LhMessage } from "../core/native-messages.ts";
 import { chatStatusOf } from "../core/chat-status.ts";
@@ -90,11 +91,14 @@ function getChat(id: string): ChatRecord | null {
 		return null;
 	}
 	const record = parsed as ChatRecord;
-	// Old Claude Code alias choices read as the same model's one identity;
+	// Old Claude Code alias and ChatGPT choices read as the same model's one identity;
 	// the next settings write persists it.
 	const model = record.settings?.model;
 	if (model && typeof model.provider === "string" && typeof model.id === "string") {
-		const canonical = canonicalAntigravitySelection(canonicalModelRef(model), record.settings?.thinkingLevel);
+		// Only records saved before the merge still say "chatgpt"; the first
+		// read keeps their billing on the subscription (store/settings.ts).
+		if (model.provider === CHATGPT_PROVIDER) keepChatGPTBillingForLegacyChat();
+		const canonical = canonicalAntigravitySelection(canonicalSelectionRef(model), record.settings?.thinkingLevel);
 		record.settings = {
 			...record.settings,
 			model: canonical.model,

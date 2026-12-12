@@ -22,6 +22,9 @@
  * API: GET /api/keys (masked statuses + the providers array), PUT
  * /api/keys/:id (shape-gated 400s land inline), DELETE. Saves take
  * effect immediately. Plaintext never returns from the store.
+ * POST /api/keys/test (owner, 2026-12-11): the "Test" buttons on model
+ * key rows, their paste editors and the custom endpoint send one tiny real
+ * request with the key (saved, or the unsaved paste) and show the outcome.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -78,6 +81,65 @@ async function readCustomStatus(inspectKey = false): Promise<CustomStatus> {
 	if (!response.ok) throw new Error(currentSettingsStrings().keysCustomLoadFailed);
 	const cp = await response.json() as Partial<CustomStatus>;
 	return { keyReuseRequired: Boolean(cp.keyReuseRequired), revision: response.headers.get("etag") ?? "", authMode: cp.authMode ?? "keyless", keySource: cp.keySource ?? "none", baseUrl: cp.baseUrl ?? "", models: cp.models ?? [], overrides: cp.overrides ?? {}, manualModels: cp.manualModels ?? [], keyPresent: Boolean(cp.keyPresent) };
+}
+
+/** What a "Test" button sends: a model key by its env var (with the
+ *  provider when several share it, and an unsaved paste), or the custom endpoint. */
+type KeyTestBody = { id: string; provider?: string; value?: string } | { custom: true };
+type KeyTestOutcome = { ok: boolean; text: string };
+
+async function runKeyTest(body: KeyTestBody): Promise<KeyTestOutcome> {
+	const strings = currentSettingsStrings();
+	const res = await fetch("/api/keys/test", {
+		method: "POST",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify(body),
+	}).catch(() => null);
+	if (!res) return { ok: false, text: strings.keyTestFailed(strings.keyTestOffline) };
+	const result = await res.json().catch(() => null) as { ok?: unknown; model?: unknown; ms?: unknown; error?: unknown } | null;
+	if (result?.ok === true && typeof result.model === "string" && typeof result.ms === "number") {
+		return { ok: true, text: strings.keyTestOk(result.model, (result.ms / 1000).toFixed(1)) };
+	}
+	return { ok: false, text: strings.keyTestFailed(typeof result?.error === "string" ? result.error : `HTTP ${res.status}`) };
+}
+
+/** One Test button's state: running, then the last outcome until cleared. */
+function useKeyTest() {
+	const [busy, setBusy] = useState(false);
+	const [outcome, setOutcome] = useState<KeyTestOutcome | null>(null);
+	const run = async (body: KeyTestBody) => {
+		if (busy) return;
+		setBusy(true);
+		setOutcome(null);
+		setOutcome(await runKeyTest(body));
+		setBusy(false);
+	};
+	return { busy, outcome, run, clear: () => setOutcome(null) };
+}
+
+function KeyTestButton({ busy, disabled, onClick, testid }: { busy: boolean; disabled?: boolean; onClick: () => void; testid: string }) {
+	const s = useSettingsStrings();
+	return (
+		<button
+			type="button"
+			onClick={onClick}
+			disabled={busy || disabled}
+			data-testid={testid}
+			className="shrink-0 text-xs text-foreground underline-offset-2 hover:underline disabled:text-muted-foreground/40 disabled:no-underline"
+		>
+			{busy ? s.testingKey : s.testKey}
+		</button>
+	);
+}
+
+function KeyTestLine({ outcome, testid }: { outcome: KeyTestOutcome | null; testid: string }) {
+	if (!outcome) return null;
+	return (
+		<p role={outcome.ok ? "status" : "alert"} data-testid={testid}
+			className={`px-4 pb-2.5 text-xs break-words ${outcome.ok ? "text-muted-foreground" : "text-error"}`}>
+			{outcome.text}
+		</p>
+	);
 }
 
 /** The curated tools group, pinned by id (the catalog owns the copy;
@@ -178,9 +240,13 @@ function KeyTableRow({
 	onDelete,
 	onCancel,
 	onImport,
+	test,
 	testid,
 }: {
 	label: string;
+	/** Model key rows: the key to test (its env var, and the provider when
+	 *  several share it). Absent = no Test button (search, dictation). */
+	test?: { id: string; provider?: string };
 	/** The "Get a key ↗" target — curated keys carry one. */
 	docsUrl?: string;
 	status: AuthKeyStatus;
@@ -200,6 +266,7 @@ function KeyTableRow({
 	const [value, setValue] = useState("");
 	const [error, setError] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
+	const tester = useKeyTest();
 
 	async function save() {
 		if (!value.trim() || busy) return;
@@ -262,6 +329,10 @@ function KeyTableRow({
 					>
 						{s.save}
 					</button>
+					{test && (
+						<KeyTestButton busy={tester.busy} disabled={busy || !value.trim()} testid={`${testid}-test-draft`}
+							onClick={() => void tester.run({ ...test, value })} />
+					)}
 					{onImport && (
 						<button
 							type="button"
@@ -299,18 +370,21 @@ function KeyTableRow({
 						{error}
 					</p>
 				)}
+				<KeyTestLine outcome={tester.outcome} testid={`${testid}-test-result`} />
 			</div>
 		);
 	}
 
+	const canTest = test !== undefined && status.present;
 	return (
-		<div data-testid={testid} className={envOwned ? "opacity-40" : undefined}>
+		<div data-testid={testid}>
+			<div className={`flex items-center${envOwned ? " opacity-40" : ""}`}>
 			<button
 				type="button"
 				aria-expanded={expanded}
 				data-testid={`${testid}-row`}
-				onClick={() => !envOwned && onToggle()}
-				className={`flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left ${
+				onClick={() => { tester.clear(); if (!envOwned) onToggle(); }}
+				className={`flex min-w-0 flex-1 items-center justify-between gap-3 px-4 py-2.5 text-left ${
 					envOwned ? "cursor-default" : "lh-setting-row cursor-pointer"
 				}`}
 			>
@@ -332,6 +406,13 @@ function KeyTableRow({
 					</span>
 				</span>
 			</button>
+			{canTest && (
+				<span className="shrink-0 pr-4">
+					<KeyTestButton busy={tester.busy} testid={`${testid}-test`} onClick={() => void tester.run(test)} />
+				</span>
+			)}
+			</div>
+			<KeyTestLine outcome={tester.outcome} testid={`${testid}-test-result`} />
 			{error && (
 				<p role="alert" data-testid={`${testid}-error`} className="pl-6 text-xs text-error">
 					{error}
@@ -584,6 +665,7 @@ export function KeysSection({
 							if (!err) setOpenRow(null);
 							return err;
 						} : undefined}
+						test={{ id: status.id }}
 						testid={`key-${status.id.toLowerCase()}`}
 					/>
 				))}
@@ -642,9 +724,9 @@ export function KeysSection({
 				{addingEditors.map(provider => (
 					<div key={provider.id} hidden={adding?.id !== provider.id} inert={adding?.id !== provider.id}
 						style={{ display: adding?.id === provider.id ? undefined : "none" }}
-						className="flex items-center gap-2 px-4 py-2.5" data-testid={`key-${provider.id}-editor`}>
+						className="flex flex-wrap items-center gap-2 px-4 py-2.5" data-testid={`key-${provider.id}-editor`}>
 						<span className="shrink-0 font-prose text-sm text-foreground">{provider.label}</span>
-						<AddProviderEditor provider={provider} active={adding?.id === provider.id} onSave={(v) => void saveNewProvider(provider, v)} onImport={openCodeImport && provider.envVar === OPENCODE_KEY_VAR ? () => importNewProvider(provider) : undefined} onCancel={() => discardProviderEditor(provider.id)} error={addError} />
+						<AddProviderEditor provider={provider} active={adding?.id === provider.id} test={{ id: provider.envVar, provider: provider.id }} onSave={(v) => void saveNewProvider(provider, v)} onImport={openCodeImport && provider.envVar === OPENCODE_KEY_VAR ? () => importNewProvider(provider) : undefined} onCancel={() => discardProviderEditor(provider.id)} error={addError} />
 					</div>
 				))}
 				{unknownRows.length > 0 && <div data-testid="group-unknown-keys" className="divide-y divide-border/40">
@@ -696,6 +778,7 @@ export function KeysSection({
 function AddProviderEditor({
 	provider,
 	active,
+	test,
 	onSave,
 	onImport,
 	onCancel,
@@ -703,6 +786,8 @@ function AddProviderEditor({
 }: {
 	provider: ProviderKeyInfo;
 	active: boolean;
+	/** The key var and provider a Test of the paste goes to. */
+	test: { id: string; provider: string };
 	onSave: (value: string) => void;
 	/** Copies the key from the local OpenCode CLI (OpenCode Zen / Go, desktop only). */
 	onImport?: () => Promise<void>;
@@ -712,6 +797,7 @@ function AddProviderEditor({
 	const s = useSettingsStrings();
 	const [value, setValue] = useState("");
 	const [importing, setImporting] = useState(false);
+	const tester = useKeyTest();
 	const inputRef = useRef<HTMLInputElement>(null);
 	const interactions = useInteractionLayers();
 	useEffect(() => {
@@ -742,6 +828,8 @@ function AddProviderEditor({
 			>
 				{s.save}
 			</button>
+			<KeyTestButton busy={tester.busy} disabled={!value.trim()} testid={`key-${provider.id}-test-draft`}
+				onClick={() => void tester.run({ ...test, value })} />
 			{onImport && (
 				<button
 					type="button"
@@ -768,6 +856,12 @@ function AddProviderEditor({
 			{error && (
 				<p role="alert" className="w-full pl-0 text-xs text-error" data-testid={`key-${provider.id}-error`}>
 					{error}
+				</p>
+			)}
+			{tester.outcome && (
+				<p role={tester.outcome.ok ? "status" : "alert"} data-testid={`key-${provider.id}-test-result`}
+					className={`w-full break-words text-xs ${tester.outcome.ok ? "text-muted-foreground" : "text-error"}`}>
+					{tester.outcome.text}
 				</p>
 			)}
 		</>
@@ -800,22 +894,31 @@ function CustomEndpointRow({
 	onToggle: () => void;
 }) {
 	const s = useSettingsStrings();
+	const tester = useKeyTest();
 	const count = status.models.length;
 	const line = `${status.baseUrl} · ${s.customStatus(count, status.authMode === "keyless" ? "keyless" : status.keyPresent ? "key" : "missing")}`;
 	return (
 		<div data-testid="custom-endpoint-row">
+			<div className="flex items-center">
 			<button
 				type="button"
 				data-testid="custom-endpoint-row-btn"
 				aria-expanded={expanded}
-				onClick={onToggle}
-				className="lh-setting-row flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-2.5 text-left"
+				onClick={() => { tester.clear(); onToggle(); }}
+				className="lh-setting-row flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 px-4 py-2.5 text-left"
 			>
 				<span className="font-prose text-sm text-foreground">{s.customEndpoint}</span>
 				<span data-testid="custom-endpoint-status" className="max-w-[60%] truncate font-mono text-[11px] text-muted-foreground">
 					{line}
 				</span>
 			</button>
+			{count > 0 && (
+				<span className="shrink-0 pr-4">
+					<KeyTestButton busy={tester.busy} testid="custom-endpoint-test" onClick={() => void tester.run({ custom: true })} />
+				</span>
+			)}
+			</div>
+			<KeyTestLine outcome={tester.outcome} testid="custom-endpoint-test-result" />
 		</div>
 	);
 }

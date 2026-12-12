@@ -21,6 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { SETTINGS_FILE } from "../../config.ts";
 import {
+	CURRENT_SETTINGS_VERSION,
 	sanitizeUserSettings,
 	type UserSettings,
 } from "../core/settings.ts";
@@ -125,6 +126,20 @@ export function writeSettings(raw: unknown): UserSettings {
 }
 
 /** The typed adapter (core/ports.ts SettingsStore), for the composition root. */
+/**
+ * A chat saved before the ChatGPT → OpenAI merge (owner, 2026-12-11) chose
+ * ChatGPT in the chat itself: keep OpenAI billed to the subscription, so an
+ * OpenAI API key added alongside never starts charging that chat. Once only:
+ * any stored choice (the user's, or the slot migration's) wins. A settings
+ * file that exists but cannot be read is left alone, never overwritten.
+ */
+export function keepChatGPTBillingForLegacyChat(): void {
+	const current = readSettings();
+	if (current?.billing?.openai !== undefined) return;
+	if (!current && fs.existsSync(SETTINGS_FILE)) return;
+	writeSettings({ ...(current ?? { version: CURRENT_SETTINGS_VERSION }), billing: { ...current?.billing, openai: "subscription" } });
+}
+
 export const settingsStore: SettingsStore = {
 	readSettings,
 	writeSettings,

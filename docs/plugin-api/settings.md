@@ -67,9 +67,11 @@ export interface ModelSlot {
         id: string;
     };
     thinkingLevel?: ThinkingLevel;
-    fastMode?: boolean;
+    fastMode?: FastModePick;
 }
 ```
+
+**Related types:** [FastModePick](fast-mode.md#fastmodepick).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -135,11 +137,12 @@ thinkingLevel?: ThinkingLevel;
 
 ### ModelSlot fastMode
 
-Strong slot only: the new-session default for Claude Code fast mode
-(ChatSettings.fastMode). Ignored on the other slots.
+Strong slot only: the new-session default for fast mode
+(ChatSettings.fastMode): true = fast, "ultrafast" = OpenAI's
+ultrafast tier. Ignored on the other slots.
 
 ```ts
-fastMode?: boolean;
+fastMode?: FastModePick;
 ```
 
 ## ModelSlotName

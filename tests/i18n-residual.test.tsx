@@ -106,7 +106,7 @@ describe("helpers outside React", () => {
 		assert.equal(batchMoveNotice(result, "Physics"), "Moved 3 sessions to Physics; 2 skipped (1 busy, 1 failed).");
 	});
 	it("the model menu's hover text", () => {
-		assert.equal(fastModeHint(undefined, undefined, undefined, "zh"), "请先选择模型。");
+		assert.equal(fastModeHint(undefined, undefined, undefined, undefined, "zh"), "请先选择模型。");
 		assert.equal(fastModeHint(undefined, undefined), "Pick a model first.");
 		assert.equal(modelFamilyHint("claude-haiku-4-5", undefined, "zh"), "速度最快，适合简单问题和轻量任务。");
 		assert.equal(modelFamilyHint("claude-haiku-4-5", undefined), "Fastest, for quick questions and light tasks.");
@@ -114,6 +114,9 @@ describe("helpers outside React", () => {
 		assert.equal(effortHeader(), EFFORT_HEADER);
 		assert.equal(effortHeader("zh"), "思考强度越高，回答越周全，但耗时更长，也会更快用完你的额度。");
 		assert.equal(effortHints("zh").high, "遇到难题时想得更久。");
-		assert.equal(modelRouteDetail({ provider: "openai", id: "gpt-5" }, "zh"), "openai:gpt-5");
+		assert.equal(modelRouteDetail({ provider: "groq", id: "llama-4" }, "zh"), "groq:llama-4");
+		assert.equal(modelRouteDetail({ provider: "openai", id: "gpt-6.2-astra", route: "openai" }, "zh"), "gpt-6.2-astra · OpenAI API 密钥");
+		assert.equal(modelRouteDetail({ provider: "openai", id: "gpt-6.2-astra", route: "chatgpt" }, "zh"), "gpt-6.2-astra · 通过 ChatGPT（你的 ChatGPT 订阅）");
+		assert.equal(fastModeHint("openai", "gpt-6.2-astra", "chatgpt", true, "zh"), "订阅默认不开快速模式，可在 设置 → AI 服务 里打开。");
 	});
 });

@@ -7,6 +7,8 @@
  */
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import type { BackgroundModelRole, ModelSlotName, ModelSlot } from "../settings.ts";
+import type { FastModePick } from "../fast-mode.ts";
+import type { BillingChoice, BillingProvider } from "../billing.ts";
 
 /** One picker row: everything the UI shows about a model, projected from
  *  pi-ai's catalog. Costs are USD per 1M tokens (the same catalog, the same
@@ -25,11 +27,31 @@ export interface ModelCatalogEntry {
 	contextWindow: number | null;
 	maxTokens: number | null;
 	/** Accepts the fast-mode toggle (core/fast-mode.ts) on the route that will
-	 *  serve it: Anthropic API Opus 5.5 / Fable 5.2, or Claude Code's Opus. Absent = no. */
+	 *  serve it: Anthropic API Opus 5.5 / Fable 5.2, Claude Code's Opus, or any
+	 *  OpenAI model. Absent = no. */
 	fastMode?: boolean;
-	/** "claude-code": an Anthropic model served through Claude Code because no
-	 *  Anthropic API key is set. Absent = the provider's own route. */
-	route?: "claude-code";
+	/** Also offers OpenAI's ultrafast tier on the route that will serve it. */
+	ultrafast?: boolean;
+	/** "subscription": the model takes fast mode, but its route is a
+	 *  subscription and Settings › Providers has not allowed fast mode there. */
+	fastModeBlocked?: "subscription";
+	/** The subscription serving this model instead of the provider's API key:
+	 *  "claude-code" for Anthropic, "chatgpt" for OpenAI (no API key, or the
+	 *  billing choice is the subscription). Absent = the provider's own route. */
+	route?: "claude-code" | "chatgpt";
+}
+
+/** One provider's API-key / subscription pair (core/billing.ts), for the
+ *  billing rows in Settings › Providers. */
+export interface CatalogBillingPair {
+	/** The provider's own API key is present. */
+	apiKey: boolean;
+	/** The subscription (Claude Code / ChatGPT) is available. */
+	subscription: boolean;
+	/** The stored choice (unset = "api-key"). */
+	choice: BillingChoice;
+	/** What serves the provider now; null when neither is set up. */
+	serving: BillingChoice | null;
 }
 
 /** Conversation default resolved from the strong slot, used for new sessions
@@ -38,7 +60,7 @@ export interface ModelCatalogEntry {
 export interface CatalogDefaults {
 	model: { provider: string; id: string };
 	thinkingLevel?: ThinkingLevel;
-	fastMode?: boolean;
+	fastMode?: FastModePick;
 }
 
 /** Resolved model choice per background role: role override, then its assigned
@@ -69,6 +91,9 @@ export interface ModelCatalogResponse {
 	 * providers where exposed by the host. This is not a guarantee that each
 	 * provider has currently selectable models; inspect models and keyPresent. */
 	providers: CatalogProvider[];
+	/** The API-key / subscription pairs and the subscription fast-mode opt-in
+	 *  (core/billing.ts). Absent from older servers. */
+	billing?: { pairs: Record<BillingProvider, CatalogBillingPair>; subscriptionFastMode: boolean };
 }
 
 export type ModelCatalogRefreshOutcome = "updated" | "unchanged" | "no-providers";

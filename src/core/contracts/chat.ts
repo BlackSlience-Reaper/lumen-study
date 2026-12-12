@@ -6,6 +6,7 @@
  * master. Pure types + protocol docs + tiny pure helpers. See docs/archive/vision.md.
  */
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
+import type { FastModePick, FastSpeed } from "../fast-mode.ts";
 import type { LhMessage } from "../native-messages.ts";
 import type { Phase3 } from "../phases.ts";
 import type { PlanNodeStatus, PlanTree } from "./plan.ts";
@@ -141,9 +142,11 @@ export interface ChatSettings {
 	/** pi thinking level — must be in the chosen model's supported list
 	 *  (getSupportedThinkingLevels; enforced by the settings route). */
 	thinkingLevel?: ThinkingLevel;
-	/** Claude Code fast mode (`--fast-mode on`). Stored as picked; it only
-	 *  takes effect on models whose catalog entry has fastMode: true. */
-	fastMode?: boolean;
+	/** Fast mode: true = fast (Anthropic `speed: "fast"`, Claude Code
+	 *  `--fast-mode on`, OpenAI `service_tier: "priority"`), "ultrafast" =
+	 *  OpenAI's ultrafast tier. Stored as picked; it only takes effect where
+	 *  the catalog entry allows it (core/fast-mode.ts effectiveFastSpeed). */
+	fastMode?: FastModePick;
 }
 
 
@@ -352,6 +355,10 @@ export interface CallUsage {
 	 * (a server-side fallback cut it off) and billed anyway. Its `model` is the declined model. The
 	 * served call is a separate step; both count toward cost and cache ratios. */
 	fallbackDeclined?: true;
+	/** The fast-mode speed the call was sent at (core/fast-mode.ts); absent = standard speed, and on
+	 * calls recorded before the app tracked speeds. Cost is read at that speed's official price, as
+	 * of the record's date (`speedPriceMultiplier`). */
+	speed?: FastSpeed;
 }
 
 /** How urgent a finding is. `error`: fixed at once, automatically.

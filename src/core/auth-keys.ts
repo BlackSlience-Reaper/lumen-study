@@ -4,7 +4,8 @@
  * key list (label, description, where-to-get docs link) and the write-side
  * shape validation (owner decision: SHAPE-ONLY validation, no live pings —
  * a revoked key looks fine until a real call fails; that trade was chosen
- * over phoning providers).
+ * over phoning providers). Saving still checks shape only; since 2026-12-11
+ * the user can press "Test" for one tiny real request (server/key-test.ts).
  *
  * The store itself is the long-standing flat {VAR: value} auth.json map
  * (see config.AUTH_FILE): keys are identified BY their environment-variable

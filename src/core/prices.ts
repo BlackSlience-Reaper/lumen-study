@@ -7,7 +7,9 @@ import type { CallUsage, ChatRecord, JobRecord, TurnUsage } from "./contracts.ts
 import { canonicalModelRef } from "./contracts/claude-code.ts";
 import { NATIVE_SUBSCRIPTIONS } from "./contracts/subscriptions.ts";
 
-export type CallPricer = (usage: Partial<CallUsage>, model: string) => number | null;
+/** `at`: the ISO date the call was made, for prices that change over time
+ *  (a fast-mode speed's price); the pricer reads now when it is absent. */
+export type CallPricer = (usage: Partial<CallUsage>, model: string, at?: string) => number | null;
 export interface SessionPricing {
 	cost: number;
 	unpriced: number;
@@ -93,18 +95,18 @@ export function sessionWriteAmortization(record: Pick<ChatRecord, "turns">): num
 
 /** Each step's dollars, or null when the turn has no price (no steps, or any
  * step without one). */
-function stepCosts(turn: Pick<TurnUsage, "model" | "steps">, price: CallPricer): number[] | null {
+function stepCosts(turn: Pick<TurnUsage, "model" | "steps"> & Partial<Pick<TurnUsage, "at">>, price: CallPricer): number[] | null {
 	if (turn.steps.length === 0) return null;
 	const costs: number[] = [];
 	for (const step of turn.steps) {
-		const cost = price(step, turn.model);
+		const cost = price(step, turn.model, turn.at);
 		if (cost === null) return null;
 		costs.push(cost);
 	}
 	return costs;
 }
 
-export function turnCost(turn: Pick<TurnUsage, "model" | "steps">, price: CallPricer): number | null {
+export function turnCost(turn: Pick<TurnUsage, "model" | "steps"> & Partial<Pick<TurnUsage, "at">>, price: CallPricer): number | null {
 	return stepCosts(turn, price)?.reduce((total, cost) => total + cost, 0) ?? null;
 }
 
@@ -142,14 +144,14 @@ export function sessionCost(record: Pick<ChatRecord, "turns">, price: CallPricer
 	return { cost, unpriced, turnCosts, modelCosts };
 }
 
-export function jobCost(job: Pick<JobRecord, "usage">, price: CallPricer): number | null {
+export function jobCost(job: Pick<JobRecord, "usage"> & Partial<Pick<JobRecord, "createdAt">>, price: CallPricer): number | null {
 	const usage = job.usage;
 	if (!usage) return null;
 	if (usage.calls && usage.calls.length === usage.steps) {
-		return turnCost({ model: usage.model, steps: usage.calls }, price);
+		return turnCost({ model: usage.model, steps: usage.calls, at: job.createdAt }, price);
 	}
 	// An old one-call job is fully reconstructible from its total. For a
 	// multi-call job, the server resolver decides whether aggregate pricing
 	// is safe for this model (tiered models need the lost per-call sizes).
-	return price(usage, usage.model);
+	return price(usage, usage.model, job.createdAt);
 }

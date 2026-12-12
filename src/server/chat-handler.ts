@@ -45,7 +45,7 @@ import { preparePluginQuestionSubmission, reconcilePluginQuestionCompatibility, 
 import { searchAvailable, searchProvider } from "./search.ts";
 import { prepareSubmissionImages, prepareSubmissionImageChannels, prepareProblemSubmissionImageChannels, submissionImagePolicyKey } from "./submission-images.ts";
 import { preparePluginProblemSubmission, requirePluginProblemTarget, type ProblemTypeResolver } from "./plugin-problems.ts";
-import { providerKeyPresent } from "./keys.ts";
+import { admissionSpec, providerKeyPresent } from "./keys.ts";
 import { connectionBackgroundAllowed } from "./role-engine.ts";
 import { triggerSessionTitle } from "./session-title.ts";
 import { restoreAssistantRepairs, triggerAssistantCheck } from "./assistant-check.ts";
@@ -262,7 +262,8 @@ function compactionKindOf(record: Pick<ChatRecord, "kind" | "messages">): "teach
  *  refuses background calls. */
 export function backgroundCompactionDeps(chatId: string, thresholdCap?: number): CompactionDeps | null {
 	const fresh = effectiveSettings();
-	const spec = resolveConversationSpec(stores.chatStore.getChat(chatId)?.settings, fresh.models.strong);
+	const resolved = resolveConversationSpec(stores.chatStore.getChat(chatId)?.settings, fresh.models.strong);
+	const spec = resolved && admissionSpec(resolved);
 	if (!spec || !connectionBackgroundAllowed(spec.provider)) return null;
 	let kickEngine: PiEngine;
 	try { kickEngine = piEngineForSpec(spec, true, undefined, retentionForSlot("strong")); } catch { return null; }
@@ -285,7 +286,7 @@ export function backgroundCompactionDeps(chatId: string, thresholdCap?: number):
 
 function resolveEngine(role: ModelRole): PiEngine | undefined {
 	const spec = resolveRoleSpec(role, stores.settingsStore.readSettings());
-	return spec ? piEngineForSpec(spec, true, undefined, retentionForSlot(ROLE_SLOT[role])) : undefined;
+	return spec ? piEngineForSpec(admissionSpec(spec), true, undefined, retentionForSlot(ROLE_SLOT[role])) : undefined;
 }
 
 /** Question attachments' background pdf crop (owner 2026-12-02): the visual
@@ -444,7 +445,9 @@ export async function handleChatInput(
 	const sessionContext = composeSessionContext(memoryContext, projectContextOf(record), pacingContextOf(record));
 	const sessionProjectId = projectIdOf(record);
 	const sessionGraph = graphStoreFor(sessionProjectId);
-	const conversation = resolveConversationSpec(record.settings, effective.models.strong);
+	// The ChatGPT route is decided here, before the subscription gates below.
+	const resolvedConversation = resolveConversationSpec(record.settings, effective.models.strong);
+	const conversation = resolvedConversation && admissionSpec(resolvedConversation);
 	if (!conversation) {
 		const envelope = modelsNotConfigured(["strong"]);
 		console.info(`[chat ${chatId}] turn refused — ${JSON.stringify(envelope)}`);
@@ -608,7 +611,8 @@ export async function handleChatInput(
 		if (record.createdAt !== capturedSession.createdAt || record.kind !== capturedSession.kind) return false;
 		try {
 			if (checkModel) {
-				const spec = resolveConversationSpec(record.settings, effectiveSettings().models.strong);
+				const resolved = resolveConversationSpec(record.settings, effectiveSettings().models.strong);
+				const spec = resolved && admissionSpec(resolved);
 				if (!spec || JSON.stringify(spec) !== capturedConversation) return false;
 				const checked = piEngineForSpec(spec, () => callPurpose.background, lifecycle, retentionForSlot("strong"));
 				if (submissionImagePolicyKey(checked) !== capturedPolicy || checked.level !== conversationEngine.level) return false;

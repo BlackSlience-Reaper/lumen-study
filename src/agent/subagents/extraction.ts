@@ -28,6 +28,7 @@ import { emit } from "../../core/events.ts";
 import { DEFAULT_PROJECT_ID, projectIdOf } from "../../core/contracts/projects.ts";
 import { settleGraphLayout } from "../../core/layout-settle.ts";
 import { callUsageSteps } from "../../core/fallback-usage.ts";
+import { usageSpeed } from "../../core/fast-mode.ts";
 import { batchRuns, coverageOf, messageViewLines } from "../../core/coverage.ts";
 import { failedOutputCallIds, recapTextBlocks, type LhMessage } from "../../core/native-messages.ts";
 import { prepareAuditorReview } from "../tools/graph.ts";
@@ -814,6 +815,7 @@ export interface ExtractionPipeline {
  *  the cluster namer — the same capture shape (2026-09 graph cost
  *  metrics wave). Module scope: no closure deps, pure projection. */
 export function callUsage(usage: Usage): CallUsage {
+	const speed = usageSpeed(usage);
 	return {
 		inputTokens: usage.input,
 		outputTokens: usage.output,
@@ -823,6 +825,7 @@ export function callUsage(usage: Usage): CallUsage {
 		// Optional in pi's Usage (providers that never emit reasoning
 		// tokens leave it unset) — persisted as 0, never dropped.
 		reasoningTokens: usage.reasoning ?? 0,
+		...(speed ? { speed } : {}),
 	};
 }
 

@@ -25,7 +25,8 @@
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import type { ModelRole } from "../../config.ts";
 import type { ChatSettings } from "./contracts/chat.ts";
-import { canonicalModelRef } from "./contracts/claude-code.ts";
+import { canonicalSelectionRef } from "./billing.ts";
+import type { FastModePick } from "./fast-mode.ts";
 import { canonicalAntigravitySelection } from "./contracts/antigravity.ts";
 import type { SearchEngineId } from "./search.ts";
 import {
@@ -73,8 +74,8 @@ export interface EffectiveModelSpec {
 	provider: string;
 	id: string;
 	thinkingLevel?: ThinkingLevel;
-	/** Claude Code fast mode; only the conversation chain carries it. */
-	fastMode?: boolean;
+	/** The fast-mode pick (core/fast-mode.ts); only the conversation chain carries it. */
+	fastMode?: FastModePick;
 }
 
 /** The concrete appearance view — same shape as the factory's. */
@@ -133,15 +134,20 @@ export function resolveConversationSpec(
 	const chosen = chat?.model ?? (strong ? { provider: strong.provider, id: strong.id } : undefined);
 	if (!chosen) return null;
 	const { model, thinkingLevel } = canonicalAntigravitySelection(
-		canonicalModelRef(chosen),
+		canonicalSelectionRef(chosen),
 		chat?.thinkingLevel ?? strong?.thinkingLevel,
 	);
 	return {
 		provider: model.provider,
 		id: model.id,
 		thinkingLevel,
-		...((chat?.fastMode ?? strong?.fastMode) ? { fastMode: true } : {}),
+		...(fastPickOf(chat?.fastMode ?? strong?.fastMode)),
 	};
+}
+
+/** A set pick as a spread: `{ fastMode }` when on, nothing when off. */
+function fastPickOf(pick: FastModePick | undefined): { fastMode?: FastModePick } {
+	return pick ? { fastMode: pick } : {};
 }
 
 /** Side questions (#16): the chat's own conversation chain, under the
@@ -152,8 +158,8 @@ export function resolveSideQuestionSpec(chat: ChatSettings | undefined, record: 
 	const model = override?.model ?? (conversation ? { provider: conversation.provider, id: conversation.id } : undefined);
 	if (!model) return null;
 	// Fast mode rides the conversation chain only when no override swaps the model.
-	const fastMode = !override?.model && conversation?.fastMode;
-	return { provider: model.provider, id: model.id, thinkingLevel: override?.thinkingLevel ?? conversation?.thinkingLevel, ...(fastMode ? { fastMode: true } : {}) };
+	const fastMode = override?.model ? undefined : conversation?.fastMode;
+	return { provider: model.provider, id: model.id, thinkingLevel: override?.thinkingLevel ?? conversation?.thinkingLevel, ...fastPickOf(fastMode) };
 }
 
 /** Full-chain resolution for ANY role (BYOK, owner 2026-09-22):

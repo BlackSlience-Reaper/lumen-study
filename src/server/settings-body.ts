@@ -13,7 +13,7 @@
 
 import path from "node:path";
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
-import { cleanProfileName, isHexColor, PROFILE_NAME_MAX, type ChatSettings, type ProfileSettings } from "../core";
+import { BILLING_PROVIDERS, cleanProfileName, isBillingChoice, isFastModePick, isHexColor, PROFILE_NAME_MAX, type BillingSettings, type ChatSettings, type ProfileSettings } from "../core";
 import { COLOR_OVERRIDE_KEYS, isThemeId, type AppearanceColorOverrides, type ColorOverrideKey } from "../core/themes.ts";
 import type {
 	AgentSettings,
@@ -72,8 +72,8 @@ export function parseSettingsBody(body: unknown): SettingsBodyResult<ChatSetting
 		settings.thinkingLevel = raw.thinkingLevel as ThinkingLevel;
 	}
 	if (raw.fastMode !== undefined) {
-		if (typeof raw.fastMode !== "boolean") {
-			return { ok: false, error: "fastMode must be true or false" };
+		if (!isFastModePick(raw.fastMode)) {
+			return { ok: false, error: "fastMode must be true, false or \"ultrafast\"" };
 		}
 		settings.fastMode = raw.fastMode;
 	}
@@ -145,6 +145,25 @@ export function parseClaudeCodeSettingsBody(body: unknown): SettingsBodyResult<{
 /** antigravity: explicit app-wide opt-in. Empty section resets to off. */
 export function parseAntigravitySettingsBody(body: unknown): SettingsBodyResult<{ enabled?: boolean }> {
 	return parseClaudeCodeSettingsBody(body);
+}
+
+/** billing: API key or subscription per provider (core/billing.ts), and the
+ *  subscription fast-mode opt-in. Absent fields are the defaults (API key, off). */
+export function parseBillingSettingsBody(body: unknown): SettingsBodyResult<BillingSettings> {
+	const raw = asRecord(body);
+	if (!raw) return { ok: false, error: "Invalid JSON body" };
+	const settings: BillingSettings = {};
+	for (const provider of BILLING_PROVIDERS) {
+		const value = raw[provider];
+		if (value === undefined) continue;
+		if (!isBillingChoice(value)) return { ok: false, error: `${provider} must be "api-key" or "subscription"` };
+		settings[provider] = value;
+	}
+	if (raw.subscriptionFastMode !== undefined) {
+		if (typeof raw.subscriptionFastMode !== "boolean") return { ok: false, error: "subscriptionFastMode must be true or false" };
+		settings.subscriptionFastMode = raw.subscriptionFastMode;
+	}
+	return { ok: true, settings };
 }
 
 /** agent.models: only the six known background roles; each override's
@@ -479,7 +498,7 @@ export function parseModelsSettingsBody(body: unknown): SettingsBodyResult<Model
 		const fastMode = (raw[key] as Record<string, unknown>).fastMode;
 		if (fastMode !== undefined) {
 			if (key !== "strong") return { ok: false, error: `${key}.fastMode is not supported (fast mode applies to the strong slot only)` };
-			if (typeof fastMode !== "boolean") return { ok: false, error: "strong.fastMode must be true or false" };
+			if (!isFastModePick(fastMode)) return { ok: false, error: "strong.fastMode must be true, false or \"ultrafast\"" };
 			slot.fastMode = fastMode;
 		}
 		settings[key as (typeof MODEL_SLOTS)[number]] = slot;
@@ -679,6 +698,7 @@ export const SETTINGS_SECTIONS = {
 	dictation: parseDictationSettingsBody,
 	claudeCode: parseClaudeCodeSettingsBody,
 	antigravity: parseAntigravitySettingsBody,
+	billing: parseBillingSettingsBody,
 	modelShortlist: parseModelShortlistSettingsBody,
 	modelQuickMenu: parseModelQuickMenuSettingsBody,
 } as const;

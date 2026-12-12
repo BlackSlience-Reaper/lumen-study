@@ -61,8 +61,13 @@ import { ANTIGRAVITY_PROVIDER } from "../core/contracts/antigravity.ts";
 import { CLAUDE_CODE_PROVIDER } from "../agent/claude-code/constants.ts";
 import { CUSTOM_AUTH_BINDING } from "../core/custom-provider-auth.ts";
 import { configureModelRouter } from "../agent/models.ts";
-import { CLAUDE_CODE_ROUTED_PROVIDER, canonicalModelRef } from "../core/contracts/claude-code.ts";
+import { CLAUDE_CODE_ROUTED_PROVIDER } from "../core/contracts/claude-code.ts";
 import { canonicalAntigravitySelection } from "../core/contracts/antigravity.ts";
+import { BILLING_PROVIDERS, CHATGPT_PROVIDER, CHATGPT_ROUTED_PROVIDER, billingChoice, canonicalChatGPTRef, canonicalSelectionRef, type BillingChoice, type BillingProvider } from "../core/billing.ts";
+import { isSubscriptionFastRoute } from "../core/fast-mode.ts";
+import type { CatalogBillingPair } from "../core/contracts/models.ts";
+import { settingsStore } from "../store/settings.ts";
+import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 
 // Shared HMR-stable provenance lets external CLIs exclude file-only injections
 // without importing this store-backed module into the agent layer.
@@ -200,9 +205,10 @@ export function keyValue(id: string): string | undefined {
  * Reads through keyValue — the SAME env-first lookup pi-ai performs
  * natively at every request — so an env-shadowed key counts as present
  * (gate by what would run). Providers absent from AUTH_PROVIDER_KEYS take
- * no key at all: nothing to gate, present by definition. */
+ * no key at all: nothing to gate, present by definition. Anthropic and
+ * OpenAI also count as present when their subscription serves them. */
 export function providerKeyPresent(provider: string): boolean {
-	return ownKeyPresent(provider) || routesThroughClaudeCode(provider);
+	return ownKeyPresent(provider) || routesThroughClaudeCode(provider) || routesThroughChatGPT(provider);
 }
 
 /** The provider's own key or connection, without route substitution. */
@@ -217,16 +223,81 @@ function ownKeyPresent(provider: string): boolean {
 	return !info || keyValue(info.envVar) !== undefined || (info.legacyEnvVar !== undefined && keyValue(info.legacyEnvVar) !== undefined);
 }
 
-/** One identity per Claude model (owner, 2026-12-03): with an Anthropic API
- * key the API serves it; with no key, Claude Code serves the same model
- * through the user's own Claude sign-in when it is enabled and installed.
- * Read fresh per call, so adding or deleting the key switches the route. */
-export function routesThroughClaudeCode(provider: string): boolean {
-	return provider === CLAUDE_CODE_ROUTED_PROVIDER && !ownKeyPresent(provider) && claudeCodeAvailable();
+/** The stored billing choice for one provider (unset = API key). Read fresh per call. */
+function storedBillingChoice(provider: BillingProvider): BillingChoice {
+	return billingChoice(settingsStore.readSettings()?.billing, provider);
 }
 
-configureModelRouter((spec) => {
-	const claudeCanonical = canonicalModelRef(spec);
+/** Whether the subscription half of a provider's pair is available now. */
+function subscriptionAvailable(provider: BillingProvider): boolean {
+	return provider === CLAUDE_CODE_ROUTED_PROVIDER ? claudeCodeAvailable() : subscriptionConnected(CHATGPT_PROVIDER);
+}
+
+/** The subscription serves the provider: it is available, and either there
+ * is no API key or the billing choice is the subscription (owner,
+ * 2026-12-11; before that, the key always won). Read fresh per call, so
+ * adding or deleting the key, or changing the choice, switches the route. */
+function routesThroughSubscription(provider: BillingProvider): boolean {
+	return subscriptionAvailable(provider) && (!ownKeyPresent(provider) || storedBillingChoice(provider) === "subscription");
+}
+
+/** One identity per Claude model (owner, 2026-12-03): the Anthropic API key
+ * serves it, or Claude Code through the user's own Claude sign-in when it is
+ * enabled and installed and there is no key or the user chose the plan. */
+export function routesThroughClaudeCode(provider: string): boolean {
+	return provider === CLAUDE_CODE_ROUTED_PROVIDER && routesThroughSubscription(provider);
+}
+
+/** One identity per OpenAI model (owner, 2026-12-11): the OpenAI API key
+ * serves it, or the connected ChatGPT subscription when there is no key or
+ * the user chose the subscription. */
+export function routesThroughChatGPT(provider: string): boolean {
+	return provider === CHATGPT_ROUTED_PROVIDER && routesThroughSubscription(provider);
+}
+
+/** The billing rows' view of one pair. */
+export function billingPair(provider: BillingProvider): CatalogBillingPair {
+	const apiKey = ownKeyPresent(provider);
+	const subscription = subscriptionAvailable(provider);
+	return {
+		apiKey,
+		subscription,
+		choice: storedBillingChoice(provider),
+		serving: routesThroughSubscription(provider) ? "subscription" : apiKey ? "api-key" : null,
+	};
+}
+
+export function billingPairs(): Record<BillingProvider, CatalogBillingPair> {
+	return Object.fromEntries(BILLING_PROVIDERS.map((provider) => [provider, billingPair(provider)])) as Record<BillingProvider, CatalogBillingPair>;
+}
+
+/** Fast mode on a subscription route needs the user's opt-in. */
+export function subscriptionFastModeAllowed(): boolean {
+	return settingsStore.readSettings()?.billing?.subscriptionFastMode === true;
+}
+
+/**
+ * The ChatGPT route, applied up front. Callers that gate on subscriptions
+ * (admission, background consent, request cycles) resolve a spec through
+ * this BEFORE those gates, so a ChatGPT-served OpenAI model meets exactly
+ * the gates a ChatGPT choice met before the merge. Claude Code has no such
+ * gates: its route stays inside the engine (servedSpec, the model router).
+ */
+export function admissionSpec<T extends { provider: string; id: string }>(spec: T): T {
+	const canonical = canonicalChatGPTRef(spec);
+	return routesThroughChatGPT(canonical.provider) ? { ...canonical, provider: CHATGPT_PROVIDER } : canonical;
+}
+
+/**
+ * The spec as it will be served (the model router): the stored choice's one
+ * identity (Claude Code → Anthropic, ChatGPT → OpenAI, Antigravity effort
+ * ids), then the route — "claude-code" or "chatgpt" when the subscription
+ * serves it. A spec already on "chatgpt" was routed by admissionSpec and
+ * stays put. A fast pick that a subscription route may not use is dropped.
+ */
+export function servedSpec<T extends { provider: string; id: string; thinkingLevel?: ThinkingLevel; fastMode?: unknown }>(spec: T): T {
+	if (spec.provider === CHATGPT_PROVIDER) return withoutBlockedFast(spec);
+	const claudeCanonical = canonicalSelectionRef(spec);
 	const agyCanonical = canonicalAntigravitySelection(claudeCanonical, claudeCanonical.thinkingLevel);
 	const canonical = {
 		...claudeCanonical,
@@ -234,8 +305,19 @@ configureModelRouter((spec) => {
 		id: agyCanonical.model.id,
 		...(agyCanonical.thinkingLevel !== undefined ? { thinkingLevel: agyCanonical.thinkingLevel } : {}),
 	};
-	return routesThroughClaudeCode(canonical.provider) ? { ...canonical, provider: CLAUDE_CODE_PROVIDER } : canonical;
-});
+	const routed = routesThroughClaudeCode(canonical.provider) ? { ...canonical, provider: CLAUDE_CODE_PROVIDER }
+		: routesThroughChatGPT(canonical.provider) ? { ...canonical, provider: CHATGPT_PROVIDER }
+		: canonical;
+	return withoutBlockedFast(routed);
+}
+
+function withoutBlockedFast<T extends { provider: string; fastMode?: unknown }>(spec: T): T {
+	if (!spec.fastMode || !isSubscriptionFastRoute(spec.provider) || subscriptionFastModeAllowed()) return spec;
+	const { fastMode: _blocked, ...rest } = spec;
+	return rest as T;
+}
+
+configureModelRouter((spec) => servedSpec(spec));
 
 /**
  * Save one key (PUT). Shape gate first (owner decision: bad pastes are

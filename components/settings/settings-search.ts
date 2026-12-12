@@ -47,6 +47,7 @@ function buildIndex(s: SettingsStrings): SettingEntry[] {
 		{ title: "Antigravity", section: "keys", keywords: "antigravity agy google gemini subscription cli usage limit sign in 订阅 登录 用量" },
 		{ title: "GitHub Copilot", section: "keys", keywords: "subscription copilot premium requests usage sign in 订阅 登录 用量" },
 		{ title: "Grok", section: "keys", keywords: "xai subscription usage sign in 订阅 登录 用量" },
+		{ title: s.subscriptionFastMode, section: "keys", keywords: "fast mode ultrafast priority subscription claude code chatgpt 快速 订阅" },
 		// Tutor
 		{ title: s.slot.strong.label, section: "agent", keywords: "strong model main session default 主 模型" },
 		{ title: s.slot.cheap.label, section: "agent", keywords: "cheap model assistants research demos grading helper 辅助 便宜 模型" },

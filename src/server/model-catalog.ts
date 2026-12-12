@@ -57,7 +57,7 @@ function connectionModel(provider: string, id: string): Model<Api> | undefined {
 function connectionProviderIds(): string[] { return [...piModels().getProviders().map((p) => p.id), "chatgpt", ...NATIVE_SUBSCRIPTIONS.map((p) => p.logicalId)]; }
 import { settingsStore } from "../store/settings.ts";
 import { effectiveSettings } from "./stores.ts";
-import { providerKeyPresent, routesThroughClaudeCode } from "./keys.ts";
+import { billingPairs, providerKeyPresent, routesThroughChatGPT, routesThroughClaudeCode, subscriptionFastModeAllowed } from "./keys.ts";
 import type { ChatSettings } from "../core/contracts/chat.ts";
 import type {
 	CatalogDefaults,
@@ -74,8 +74,8 @@ import { antigravityAvailable } from "./antigravity-config.ts";
 import { ANTIGRAVITY_PROVIDER } from "../core/contracts/antigravity.ts";
 import { antigravityModels, refreshAntigravityModels } from "../agent/antigravity/catalog.ts";
 import { CLAUDE_CODE_PROVIDER } from "../agent/claude-code/constants.ts";
-import { fastModeSupported } from "../core/fast-mode.ts";
-import { claudeCodeFastMode } from "../core/contracts/claude-code.ts";
+import { fastModeSupported, isSubscriptionFastRoute, ultrafastSupported } from "../core/fast-mode.ts";
+import { CHATGPT_PROVIDER, CHATGPT_ROUTED_PROVIDER } from "../core/billing.ts";
 import { isSubscriptionModel } from "../core/prices.ts";
 import { pricingModel } from "./pricing.ts";
 import {
@@ -201,25 +201,35 @@ function keyedProviderIds(): Set<string> {
 
 /** Project one catalog model to the client DTO. */
 export function toModelDto(model: Model<Api>): ModelDto {
-	return projectModel(model, false);
+	return projectModel(model, undefined);
 }
 
-/** An Anthropic model that Claude Code serves (no API key): priced at the API's
- *  rates, with Claude Code's thinking levels, limits, and fast mode. */
+/** An Anthropic model that Claude Code serves: priced at the API's rates,
+ *  with Claude Code's thinking levels, limits, and fast mode. */
 export function toRoutedModelDto(model: Model<Api>): ModelDto {
-	return projectModel(model, true);
+	return projectModel(model, CLAUDE_CODE_PROVIDER);
 }
 
-function projectModel(model: Model<Api>, viaClaudeCode: boolean): ModelDto {
-	const cli = viaClaudeCode || model.provider === CLAUDE_CODE_PROVIDER;
+/** An OpenAI model that the ChatGPT subscription serves, listed under OpenAI
+ *  (one identity per OpenAI model) with the route that serves it. */
+export function toChatGPTRoutedModelDto(model: Model<Api>): ModelDto {
+	return projectModel({ ...model, provider: CHATGPT_ROUTED_PROVIDER }, CHATGPT_PROVIDER);
+}
+
+function projectModel(model: Model<Api>, route: typeof CLAUDE_CODE_PROVIDER | typeof CHATGPT_PROVIDER | undefined): ModelDto {
+	const cli = route === CLAUDE_CODE_PROVIDER || model.provider === CLAUDE_CODE_PROVIDER;
+	// The provider that serves it now: the route when a subscription does.
+	const servedProvider = route ?? model.provider;
 	// Thinking levels of the route that will run it (the CLI has no "off").
-	const served = (viaClaudeCode && piModels().getModel(CLAUDE_CODE_PROVIDER, model.id)) || model;
+	const served = (route === CLAUDE_CODE_PROVIDER && piModels().getModel(CLAUDE_CODE_PROVIDER, model.id)) || model;
 	// Claude Code and subscription models (ChatGPT, Antigravity, Copilot, Grok)
 	// show the same model's API rates; their adapters' zero rates are
 	// placeholders. Custom endpoints have no price.
-	const qualified = `${model.provider}:${model.id}`;
+	const qualified = `${servedProvider}:${model.id}`;
 	const priced = model.provider === CUSTOM_PROVIDER.id ? undefined
-		: model.provider === CLAUDE_CODE_PROVIDER || isSubscriptionModel(qualified) ? pricingModel(qualified) : model;
+		: servedProvider === CLAUDE_CODE_PROVIDER || isSubscriptionModel(qualified) ? pricingModel(qualified) : model;
+	const fast = fastModeSupported(servedProvider, model.id);
+	const blocked = fast && isSubscriptionFastRoute(servedProvider) && !subscriptionFastModeAllowed();
 	return {
 		id: model.id,
 		name: model.name,
@@ -235,8 +245,10 @@ function projectModel(model: Model<Api>, viaClaudeCode: boolean): ModelDto {
 		},
 		contextWindow: cli ? null : model.contextWindow,
 		maxTokens: cli ? null : model.maxTokens,
-		fastMode: viaClaudeCode ? claudeCodeFastMode(CLAUDE_CODE_PROVIDER, model.id) : fastModeSupported(model.provider, model.id),
-		...(viaClaudeCode ? { route: CLAUDE_CODE_PROVIDER } : {}),
+		fastMode: fast,
+		...(fast && ultrafastSupported(servedProvider, model.id) ? { ultrafast: true } : {}),
+		...(blocked ? { fastModeBlocked: "subscription" as const } : {}),
+		...(route ? { route } : {}),
 	};
 }
 
@@ -252,7 +264,7 @@ export function catalogContextLimits(): Map<string, number> {
 	const keyed = keyedProviderIds();
 	const index = new Map<string, number>();
 	for (const provider of piModels().getProviders()) {
-		if (!keyed.has(provider.id) || provider.id === CLAUDE_CODE_PROVIDER || routesThroughClaudeCode(provider.id)) continue;
+		if (!keyed.has(provider.id) || provider.id === CLAUDE_CODE_PROVIDER || routesThroughClaudeCode(provider.id) || routesThroughChatGPT(provider.id)) continue;
 		for (const model of piModels().getModels(provider.id)) {
 			index.set(`${provider.id}:${model.id}`, model.contextWindow);
 		}
@@ -267,23 +279,27 @@ export function catalogContextLimits(): Map<string, number> {
  *  pins (the settings UI's per-role default captions). */
 export function modelCatalog(): ModelCatalogResponse {
 	const keyed = keyedProviderIds();
-	// One entry per Claude model: Claude Code's same-id twins are a route, not
-	// a second list. Anthropic entries carry the route that serves them now.
+	// One entry per Claude model and per OpenAI model: Claude Code's and
+	// ChatGPT's same-id twins are a route, not a second list. Anthropic and
+	// OpenAI entries carry the route that serves them now.
 	const models = piModels()
 		.getProviders()
 		.filter((p) => keyed.has(p.id) && p.id !== CLAUDE_CODE_PROVIDER)
 		.flatMap((p) => routesThroughClaudeCode(p.id)
 			// Only models Claude Code has a same-id twin for (catalog overlays may add newer ones).
 			? piModels().getModels(p.id).filter((m) => piModels().getModel(CLAUDE_CODE_PROVIDER, m.id)).map(toRoutedModelDto)
+			// Only the models the ChatGPT account offers.
+			: routesThroughChatGPT(p.id) ? chatGPTModels().map(toChatGPTRoutedModelDto)
 			: piModels().getModels(p.id).map(toModelDto))
 		.sort((a, b) => (a.provider === b.provider ? a.id.localeCompare(b.id) : a.provider.localeCompare(b.provider)))
-		.concat([...chatGPTModels(), ...nativeSubscriptionModels()].map(toModelDto));
+		.concat(nativeSubscriptionModels().map(toModelDto));
 	return {
 		models,
 		defaults: catalogDefaults(),
 		rolePins: catalogRolePins(),
 		slots: catalogSlots(),
 		providers: catalogProviders(),
+		billing: { pairs: billingPairs(), subscriptionFastMode: subscriptionFastModeAllowed() },
 	};
 }
 

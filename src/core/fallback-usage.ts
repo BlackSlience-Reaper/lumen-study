@@ -11,12 +11,15 @@
  * `fallbackDeclined` step per declined attempt, each priced at its own model's rates at read time.
  * Declined steps come first: the served call stays the last step of its message.
  *
+ * The speed the call was sent at (`usage.lhSpeed`, core/fast-mode.ts) rides on every step it bills.
+ *
  * Pure and client-safe. The fields are app metadata on Pi's `Usage`; nothing here reaches a provider.
  */
 
 import type { Usage } from "@earendil-works/pi-ai";
 import type { CallUsage } from "./contracts/chat.ts";
 import { piUsageToStep, type UsageStepLike } from "./contracts/jobs.ts";
+import { usageSpeed } from "./fast-mode.ts";
 
 /** One attempt a provider ran on a model that then declined (cut off, handed to a fallback). */
 export interface DeclinedAttempt {
@@ -72,6 +75,9 @@ export function billedCalls(usage: Usage, turnModel: string): BilledCall[] {
 
 /** The persisted steps for one model call of a turn run on `turnModel` ("provider:id"). */
 export function callUsageSteps(usage: Usage, turnModel: string): CallUsage[] {
+	// The speed the request was sent at bills every attempt of it; each is
+	// priced at its own model's price for that speed.
+	const speed = usageSpeed(usage);
 	return billedCalls(usage, turnModel).map((call) => ({
 		inputTokens: call.usage.input,
 		outputTokens: call.usage.output,
@@ -82,14 +88,17 @@ export function callUsageSteps(usage: Usage, turnModel: string): CallUsage[] {
 		reasoningTokens: call.usage.reasoning ?? 0,
 		...(call.model !== undefined ? { model: call.model } : {}),
 		...(call.fallbackDeclined ? { fallbackDeclined: true as const } : {}),
+		...(speed ? { speed } : {}),
 	}));
 }
 
 /** The same split for a job's running totals (`accumulateJobUsage` takes one step at a time). */
 export function jobUsageSteps(usage: Usage, turnModel: string): UsageStepLike[] {
+	const speed = usageSpeed(usage);
 	return billedCalls(usage, turnModel).map((call) => ({
 		...piUsageToStep(call.usage),
 		...(call.model !== undefined ? { model: call.model } : {}),
 		...(call.fallbackDeclined ? { fallbackDeclined: true as const } : {}),
+		...(speed ? { speed } : {}),
 	}));
 }

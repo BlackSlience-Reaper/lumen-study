@@ -10,6 +10,7 @@ import type { PluginCallPurpose, PluginModelSpec } from "../core/plugin-agents.t
 import type { PluginInference, PluginInferenceOptions, PluginInferenceRequest } from "../core/plugins.ts";
 import type { ModelCatalogResponse } from "../core/contracts/models.ts";
 import { NATIVE_SUBSCRIPTIONS } from "../core/contracts/subscriptions.ts";
+import { canonicalChatGPTRef } from "../core/billing.ts";
 import { providerKeyMissing } from "../core/settings.ts";
 import { validatePluginInferenceOptions as optionsFor } from "../core/plugin-validation.ts";
 
@@ -19,6 +20,10 @@ export interface PluginInferenceDeps {
 	catalog(): ModelCatalogResponse | Promise<ModelCatalogResponse>;
 	providerKeyPresent(provider: string): boolean | Promise<boolean>;
 	engineForSpec(model: PluginModelSpec, background: boolean, lifecycle?: SubscriptionDispatchLifecycle): PiEngine | Promise<PiEngine>;
+	/** The ChatGPT route applied up front (server/keys.ts admissionSpec): an
+	 *  OpenAI choice the ChatGPT subscription serves runs as "chatgpt", with
+	 *  its subscription gates. Absent = the spec runs as named. */
+	admissionSpec?(model: PluginModelSpec): PluginModelSpec;
 }
 export interface PluginInferenceAdapter {
 	inference: PluginInference;
@@ -85,7 +90,7 @@ export function createPluginInference(
 		check(signal);
 		if (injected) return Promise.resolve(injected);
 		return defaults ??= Promise.all([import("./model-catalog.ts"), import("../agent/models.ts"), import("./keys.ts")]).then(([catalog, models, keys]) => ({
-			catalog: catalog.modelCatalog, providerKeyPresent: keys.providerKeyPresent, engineForSpec: models.piEngineForSpec,
+			catalog: catalog.modelCatalog, providerKeyPresent: keys.providerKeyPresent, engineForSpec: models.piEngineForSpec, admissionSpec: keys.admissionSpec,
 		}));
 	};
 	const catalog = async (caller = signal) => {
@@ -100,7 +105,10 @@ export function createPluginInference(
 			const missing = providerKeyMissing(spec.provider, []);
 			throw Object.assign(new Error(missing.error), missing);
 		}
-		if (!listing.models.some((m) => m.provider === spec.provider && m.id === spec.id)) throw new Error(`Selected model unavailable in host catalog: ${spec.provider}/${spec.id}`);
+		// The host lists a ChatGPT-served model under OpenAI (one identity per
+		// OpenAI model, core/billing.ts); a plugin's "chatgpt" pin names it too.
+		const listed = (ref: { provider: string; id: string }) => listing.models.some((m) => m.provider === ref.provider && m.id === ref.id);
+		if (!listed(spec) && !listed(canonicalChatGPTRef(spec))) throw new Error(`Selected model unavailable in host catalog: ${spec.provider}/${spec.id}`);
 		check(caller);
 		return deps;
 	};
@@ -121,8 +129,9 @@ export function createPluginInference(
 		const boundOptions = optionsFor(options);
 		const spec = modelSpec(model), classified = purposeOf(purpose);
 		const deps = await available(spec, signal);
-		const base = await bounded(deps.engineForSpec(spec, classified === "background"), signal);
-		if (base.model.provider !== spec.provider || base.model.id !== spec.id) throw new Error("Inference engine did not honor the explicitly selected model");
+		const served = deps.admissionSpec ? deps.admissionSpec(spec) : spec;
+		const base = await bounded(deps.engineForSpec(served, classified === "background"), signal);
+		if (base.model.provider !== served.provider || base.model.id !== served.id) throw new Error("Inference engine did not honor the explicitly selected model");
 		if (boundOptions.reasoning !== undefined && boundOptions.reasoning !== base.level) throw new Error("Set model.thinkingLevel instead of overriding engine reasoning");
 		return { model: base.model, level: base.level, streamFn: (_model, context, runtime) => {
 			const controller = new AbortController();
@@ -134,7 +143,7 @@ export function createPluginInference(
 				let terminal = false;
 				let finalMessage: AssistantMessage | undefined;
 				const stopSource = () => { source?.end(finalMessage ?? failure(base, partial, true)); };
-				let admitted = !subscription(spec.provider);
+				let admitted = !subscription(served.provider);
 				const lifecycle: SubscriptionDispatchLifecycle = {
 					captured: () => { check(combined); },
 					beforeDispatch: () => { check(combined); admitted = true; },
@@ -155,8 +164,10 @@ export function createPluginInference(
 					const safe = optionsFor(Object.fromEntries(Object.entries({ temperature, maxTokens, cacheRetention, reasoning, thinkingBudgets, toolChoice, timeoutMs, maxRetries, maxRetryDelayMs, metadata, ...boundOptions }).filter(([, value]) => value !== undefined)));
 					if (safe.reasoning !== undefined && safe.reasoning !== base.level) throw new Error("Set model.thinkingLevel instead of overriding engine reasoning");
 					const current = await available(spec, combined);
-					const engine = await bounded(current.engineForSpec(spec, classified === "background", lifecycle), combined);
-					if (engine.model.provider !== spec.provider || engine.model.id !== spec.id) throw new Error("Inference engine changed the explicitly selected model");
+					const routed = current.admissionSpec ? current.admissionSpec(spec) : spec;
+					if (routed.provider !== served.provider) throw new Error("Inference engine changed the explicitly selected model");
+					const engine = await bounded(current.engineForSpec(routed, classified === "background", lifecycle), combined);
+					if (engine.model.provider !== routed.provider || engine.model.id !== routed.id) throw new Error("Inference engine changed the explicitly selected model");
 					const providerOptions: SimpleStreamOptions = { ...safe, signal: combined, reasoning: engine.level === "off" ? undefined : engine.level, ...(typeof sessionId === "string" && sessionId.length > 0 ? { sessionId } : {}) };
 					source = engine.streamFn(engine.model, context, providerOptions);
 					combined.addEventListener("abort", stopSource, { once: true });

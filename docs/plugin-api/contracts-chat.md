@@ -579,8 +579,11 @@ export interface CallUsage {
     reasoningTokens: number | undefined;
     model?: string;
     fallbackDeclined?: true;
+    speed?: FastSpeed;
 }
 ```
+
+**Related types:** [FastSpeed](fast-mode.md#fastspeed).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -592,6 +595,7 @@ export interface CallUsage {
 - [reasoningTokens](#callusage-reasoningtokens)
 - [model](#callusage-model)
 - [fallbackDeclined](#callusage-fallbackdeclined)
+- [speed](#callusage-speed)
 
 ### CallUsage inputTokens
 
@@ -658,6 +662,16 @@ served call is a separate step; both count toward cost and cache ratios.
 
 ```ts
 fallbackDeclined?: true;
+```
+
+### CallUsage speed
+
+The fast-mode speed the call was sent at (core/fast-mode.ts); absent = standard speed, and on
+calls recorded before the app tracked speeds. Cost is read at that speed's official price, as
+of the record's date (`speedPriceMultiplier`).
+
+```ts
+speed?: FastSpeed;
 ```
 
 ## ChatFlow
@@ -1025,9 +1039,11 @@ export interface ChatSettings {
         id: string;
     };
     thinkingLevel?: ThinkingLevel;
-    fastMode?: boolean;
+    fastMode?: FastModePick;
 }
 ```
+
+**Related types:** [FastModePick](fast-mode.md#fastmodepick).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -1071,11 +1087,13 @@ thinkingLevel?: ThinkingLevel;
 
 ### ChatSettings fastMode
 
-Claude Code fast mode (`--fast-mode on`). Stored as picked; it only
-takes effect on models whose catalog entry has fastMode: true.
+Fast mode: true = fast (Anthropic `speed: "fast"`, Claude Code
+`--fast-mode on`, OpenAI `service_tier: "priority"`), "ultrafast" =
+OpenAI's ultrafast tier. Stored as picked; it only takes effect where
+the catalog entry allows it (core/fast-mode.ts effectiveFastSpeed).
 
 ```ts
-fastMode?: boolean;
+fastMode?: FastModePick;
 ```
 
 ## ChatSummary

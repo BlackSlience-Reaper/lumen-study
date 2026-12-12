@@ -9,6 +9,7 @@ import { ANTIGRAVITY_PROVIDER } from "../core/contracts/antigravity.ts";
 import { canonicalModelRef } from "../core/contracts/claude-code.ts";
 import type { CallUsage, ChatRecord, JobRecord, TurnUsage } from "../core/contracts.ts";
 import { sessionCost as foldSessionCost, turnCost as foldTurnCost, jobCost as foldJobCost } from "../core/prices.ts";
+import { speedPriceMultiplier } from "../core/fast-mode.ts";
 
 /** Subscription routes priced as the same model id on this API provider. */
 const API_TWIN_PROVIDERS: Record<string, readonly string[]> = {
@@ -49,8 +50,9 @@ export function pricingModel(id: string): Model<Api> | undefined {
 }
 
 /** One call at its own model's rates: `call.model` when a server-side fallback served or declined it,
- *  else the turn's `modelId`. */
-export function callCost(call: Partial<CallUsage>, modelId: string): number | null {
+ *  else the turn's `modelId`. A call sent at a fast-mode speed costs that speed's official multiple of
+ *  every rate, as of `at` (the record's ISO date; now when absent or unreadable). */
+export function callCost(call: Partial<CallUsage>, modelId: string, at?: string): number | null {
 	const model = pricingModel(call.model ?? modelId);
 	if (!model || call.inputTokens === undefined || call.outputTokens === undefined) return null;
 	const input = call.inputTokens;
@@ -68,7 +70,9 @@ export function callCost(call: Partial<CallUsage>, modelId: string): number | nu
 		totalTokens: input + output + cacheRead + cacheWrite,
 		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 	};
-	const total = calculateCost(model, usage).total;
+	const when = at === undefined ? NaN : Date.parse(at);
+	const multiplier = call.speed ? speedPriceMultiplier(model.provider, model.id, call.speed, Number.isFinite(when) ? when : Date.now()) : 1;
+	const total = calculateCost(model, usage).total * multiplier;
 	return Number.isFinite(total) && total >= 0 ? total : null;
 }
 
@@ -78,7 +82,7 @@ export function turnCost(turn: TurnUsage): number | null {
 export function sessionCost(record: Pick<ChatRecord, "turns">) {
 	return foldSessionCost(record, callCost);
 }
-export function jobCost(job: Pick<JobRecord, "usage">): number | null {
+export function jobCost(job: Pick<JobRecord, "usage"> & Partial<Pick<JobRecord, "createdAt">>): number | null {
 	const usage = job.usage;
 	if (!usage || usage.steps < 1) return null;
 	const hasCalls = usage.calls?.length === usage.steps;

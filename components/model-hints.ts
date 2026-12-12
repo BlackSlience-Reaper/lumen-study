@@ -6,7 +6,7 @@
  * the page is in (English where there is no page).
  */
 
-import { ANTHROPIC_FAST_MODE_MODELS, CLAUDE_CODE_PROVIDER, CLAUDE_CODE_ROUTED_PROVIDER, anthropicFastMode, fastModeSupported, type AppLanguage } from "@/src/core";
+import { ANTHROPIC_FAST_MODE_MODELS, CHATGPT_PROVIDER, CHATGPT_ROUTED_PROVIDER, CLAUDE_CODE_PROVIDER, CLAUDE_CODE_ROUTED_PROVIDER, OPENAI_ULTRAFAST_PROMOTION_ENDS, anthropicFastMode, fastModeSupported, openAIFastMode, openAIUltrafast, speedPriceMultiplier, type AppLanguage } from "@/src/core";
 import { documentLocale } from "@/components/i18n/document-locale";
 import { modelHintStrings, type ModelFamily } from "@/components/i18n/model-hints";
 
@@ -40,21 +40,40 @@ export function effortHints(locale: AppLanguage = documentLocale()): Record<stri
 }
 
 /** The fast-mode row hint for the current model, on the route serving it
- *  (`route` "claude-code": an Anthropic model run through Claude Code). */
-export function fastModeHint(provider: string | undefined, id: string | undefined, route?: string, locale: AppLanguage = documentLocale()): string {
+ *  (`route` "claude-code" / "chatgpt": an Anthropic / OpenAI model run
+ *  through the subscription). `blocked`: the route is a subscription and
+ *  fast mode there has not been allowed in Settings › AI providers. */
+export function fastModeHint(provider: string | undefined, id: string | undefined, route?: string, blocked?: boolean, locale: AppLanguage = documentLocale()): string {
 	const t = modelHintStrings(locale);
 	if (!provider || !id) return t.pickModelFirst;
-	const served = route === CLAUDE_CODE_PROVIDER ? CLAUDE_CODE_PROVIDER : provider;
+	const served = route ?? provider;
+	if (blocked) return t.fastBlocked;
 	const price = anthropicFastMode(served, id) ? ANTHROPIC_FAST_MODE_MODELS[id] : undefined;
 	if (price) return t.fastPriced(price.input, price.output);
+	if (openAIFastMode(served, id)) {
+		// OpenAI's official multiples of the standard price (core/fast-mode.ts).
+		const now = Date.now();
+		const ultra = speedPriceMultiplier("openai", id, "ultrafast", now);
+		const later = speedPriceMultiplier("openai", id, "ultrafast", OPENAI_ULTRAFAST_PROMOTION_ENDS);
+		return t.fastOpenAI(
+			speedPriceMultiplier("openai", id, "fast", now),
+			openAIUltrafast(served, id) ? { now: ultra, later: ultra !== later ? later : null } : null,
+			served === CHATGPT_PROVIDER,
+		);
+	}
 	if (fastModeSupported(served, id)) return t.fastSupported;
 	return served === CLAUDE_CODE_PROVIDER ? t.fastClaudeCodeOnly : t.fastOnly;
 }
 
-/** The hover detail for one menu model: Claude models name the route that
- *  serves them now; others show provider:id. */
+/** The hover detail for one menu model: Claude and OpenAI models name the
+ *  route that serves them now; others show provider:id. */
 export function modelRouteDetail(model: { provider: string; id: string; route?: string }, locale: AppLanguage = documentLocale()): string {
-	if (model.provider !== CLAUDE_CODE_ROUTED_PROVIDER) return `${model.provider}:${model.id}`;
 	const t = modelHintStrings(locale);
-	return `${model.id} · ${model.route === CLAUDE_CODE_PROVIDER ? t.viaClaudeCode : t.anthropicKey}`;
+	if (model.provider === CLAUDE_CODE_ROUTED_PROVIDER) {
+		return `${model.id} · ${model.route === CLAUDE_CODE_PROVIDER ? t.viaClaudeCode : t.anthropicKey}`;
+	}
+	if (model.provider === CHATGPT_ROUTED_PROVIDER) {
+		return `${model.id} · ${model.route === CHATGPT_PROVIDER ? t.viaChatGPT : t.openAIKey}`;
+	}
+	return `${model.provider}:${model.id}`;
 }

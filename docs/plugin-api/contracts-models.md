@@ -4,12 +4,70 @@
 
 [API index](README.md) · [Data access and host boundaries](../plugin-authoring.md#backend-and-data)
 
+- [CatalogBillingPair](#catalogbillingpair) — supporting declaration
 - [CatalogDefaults](#catalogdefaults) — supporting declaration
 - [CatalogProvider](#catalogprovider) — supporting declaration
 - [ModelCatalogEntry](#modelcatalogentry) — supporting declaration
 - [ModelCatalogResponse](#modelcatalogresponse)
 - [RolePins](#rolepins) — supporting declaration
 - [SlotPins](#slotpins) — supporting declaration
+
+## CatalogBillingPair
+
+Supporting declaration used by a public type. This is not an additional runtime API or SDK helper.
+
+One provider's API-key / subscription pair (core/billing.ts), for the
+billing rows in Settings › Providers.
+
+```ts
+export interface CatalogBillingPair {
+    apiKey: boolean;
+    subscription: boolean;
+    choice: BillingChoice;
+    serving: BillingChoice | null;
+}
+```
+
+**Related types:** [BillingChoice](billing.md#billingchoice).
+
+**Member index** (including nested object members; inherited members are defined in the linked base types):
+
+- [apiKey](#catalogbillingpair-apikey)
+- [subscription](#catalogbillingpair-subscription)
+- [choice](#catalogbillingpair-choice)
+- [serving](#catalogbillingpair-serving)
+
+### CatalogBillingPair apiKey
+
+The provider's own API key is present.
+
+```ts
+apiKey: boolean;
+```
+
+### CatalogBillingPair subscription
+
+The subscription (Claude Code / ChatGPT) is available.
+
+```ts
+subscription: boolean;
+```
+
+### CatalogBillingPair choice
+
+The stored choice (unset = "api-key").
+
+```ts
+choice: BillingChoice;
+```
+
+### CatalogBillingPair serving
+
+What serves the provider now; null when neither is set up.
+
+```ts
+serving: BillingChoice | null;
+```
 
 ## CatalogDefaults
 
@@ -26,9 +84,11 @@ export interface CatalogDefaults {
         id: string;
     };
     thinkingLevel?: ThinkingLevel;
-    fastMode?: boolean;
+    fastMode?: FastModePick;
 }
 ```
+
+**Related types:** [FastModePick](fast-mode.md#fastmodepick).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -68,7 +128,7 @@ thinkingLevel?: ThinkingLevel;
 ### CatalogDefaults fastMode
 
 ```ts
-fastMode?: boolean;
+fastMode?: FastModePick;
 ```
 
 ## CatalogProvider
@@ -139,7 +199,9 @@ export interface ModelCatalogEntry {
     contextWindow: number | null;
     maxTokens: number | null;
     fastMode?: boolean;
-    route?: "claude-code";
+    ultrafast?: boolean;
+    fastModeBlocked?: "subscription";
+    route?: "claude-code" | "chatgpt";
 }
 ```
 
@@ -159,6 +221,8 @@ export interface ModelCatalogEntry {
 - [contextWindow](#modelcatalogentry-contextwindow)
 - [maxTokens](#modelcatalogentry-maxtokens)
 - [fastMode](#modelcatalogentry-fastmode)
+- [ultrafast](#modelcatalogentry-ultrafast)
+- [fastModeBlocked](#modelcatalogentry-fastmodeblocked)
 - [route](#modelcatalogentry-route)
 
 ### ModelCatalogEntry id
@@ -253,19 +317,38 @@ maxTokens: number | null;
 ### ModelCatalogEntry fastMode
 
 Accepts the fast-mode toggle (core/fast-mode.ts) on the route that will
-serve it: Anthropic API Opus 5.5 / Fable 5.2, or Claude Code's Opus. Absent = no.
+serve it: Anthropic API Opus 5.5 / Fable 5.2, Claude Code's Opus, or any
+OpenAI model. Absent = no.
 
 ```ts
 fastMode?: boolean;
 ```
 
-### ModelCatalogEntry route
+### ModelCatalogEntry ultrafast
 
-"claude-code": an Anthropic model served through Claude Code because no
-Anthropic API key is set. Absent = the provider's own route.
+Also offers OpenAI's ultrafast tier on the route that will serve it.
 
 ```ts
-route?: "claude-code";
+ultrafast?: boolean;
+```
+
+### ModelCatalogEntry fastModeBlocked
+
+"subscription": the model takes fast mode, but its route is a
+subscription and Settings › Providers has not allowed fast mode there.
+
+```ts
+fastModeBlocked?: "subscription";
+```
+
+### ModelCatalogEntry route
+
+The subscription serving this model instead of the provider's API key:
+"claude-code" for Anthropic, "chatgpt" for OpenAI (no API key, or the
+billing choice is the subscription). Absent = the provider's own route.
+
+```ts
+route?: "claude-code" | "chatgpt";
 ```
 
 ## ModelCatalogResponse
@@ -281,10 +364,14 @@ export interface ModelCatalogResponse {
     rolePins: RolePins;
     slots: SlotPins;
     providers: CatalogProvider[];
+    billing?: {
+        pairs: Record<BillingProvider, CatalogBillingPair>;
+        subscriptionFastMode: boolean;
+    };
 }
 ```
 
-**Related types:** [CatalogDefaults](contracts-models.md#catalogdefaults), [CatalogProvider](contracts-models.md#catalogprovider), [ModelCatalogEntry](contracts-models.md#modelcatalogentry), [RolePins](contracts-models.md#rolepins), [SlotPins](contracts-models.md#slotpins).
+**Related types:** [BillingProvider](billing.md#billingprovider), [CatalogBillingPair](contracts-models.md#catalogbillingpair), [CatalogDefaults](contracts-models.md#catalogdefaults), [CatalogProvider](contracts-models.md#catalogprovider), [ModelCatalogEntry](contracts-models.md#modelcatalogentry), [RolePins](contracts-models.md#rolepins), [SlotPins](contracts-models.md#slotpins).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -293,6 +380,9 @@ export interface ModelCatalogResponse {
 - [rolePins](#modelcatalogresponse-rolepins)
 - [slots](#modelcatalogresponse-slots)
 - [providers](#modelcatalogresponse-providers)
+- [billing](#modelcatalogresponse-billing)
+- [billing.pairs](#modelcatalogresponse-billingpairs)
+- [billing.subscriptionFastMode](#modelcatalogresponse-billingsubscriptionfastmode)
 
 ### ModelCatalogResponse models
 
@@ -335,6 +425,30 @@ provider has currently selectable models; inspect models and keyPresent.
 
 ```ts
 providers: CatalogProvider[];
+```
+
+### ModelCatalogResponse billing
+
+The API-key / subscription pairs and the subscription fast-mode opt-in
+(core/billing.ts). Absent from older servers.
+
+```ts
+billing?: {
+    pairs: Record<BillingProvider, CatalogBillingPair>;
+    subscriptionFastMode: boolean;
+};
+```
+
+### ModelCatalogResponse billing.pairs
+
+```ts
+pairs: Record<BillingProvider, CatalogBillingPair>;
+```
+
+### ModelCatalogResponse billing.subscriptionFastMode
+
+```ts
+subscriptionFastMode: boolean;
 ```
 
 ## RolePins
