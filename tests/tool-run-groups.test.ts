@@ -28,9 +28,10 @@ const check = (...statuses: string[]): RunCheck => ({ findings: statuses.map((st
 /** Rows of the parts alone (the turn's end, index parts.length, carries nothing). */
 const rows = (parts: LhViewPart[], c = ctx()) => groupToolRuns(runRoles(parts, c)).filter((row) => !(row.kind === "part" && row.index === parts.length));
 /** The live header over the given rows, each indexed in order. */
-const liveText = (...parts: LhViewPart[]) => {
+const liveText = (...parts: LhViewPart[]) => liveTextIn("en", ...parts);
+const liveTextIn = (locale: "en" | "zh", ...parts: LhViewPart[]) => {
 	const roles = runRoles(parts, ctx({ live: true }));
-	return liveActionText(parts.map((part, index) => ({ role: roles[index]!, part, index })));
+	return liveActionText(parts.map((part, index) => ({ role: roles[index]!, part, index })), locale);
 };
 /** The summary row's text. */
 const summarize = (rowItems: RunItem[], running = false) => runSummaryText(runSummary(rowItems, running));
@@ -141,8 +142,16 @@ describe("turn groups", () => {
 		assert.equal(liveText(tool("list_sessions", "input-available")), "Listing sessions");
 		assert.equal(liveText(tool("demo", "input-streaming")), "Building demo");
 		assert.equal(liveText(tool("quiz", "input-streaming")), "Asking");
-		// The newest step row speaks, a finished call included; no step row, no words.
-		assert.equal(liveText(tool("read")), "Reading ~");
+		// The newest step row speaks; once its call has returned, the model is
+		// on its next step: Thinking. No step row, no words.
+		assert.equal(liveText(tool("read")), "Thinking");
+		assert.equal(liveText(tool("load_probe")), "Thinking");
+		assert.equal(liveText(tool("read", "output-error")), "Thinking");
+		assert.equal(liveText(tool("read"), tool("grep", "input-available", { input: { pattern: "ripple" } })), "Searching ripple");
+		assert.equal(liveText(tool("grep", "input-available", { input: { pattern: "ripple" } }), tool("read")), "Searching ripple", "a call of the batch still runs");
+		assert.equal(liveText(tool("grep"), tool("read")), "Thinking");
+		assert.equal(liveTextIn("zh", tool("read")), "思考中", "in the interface language");
+		assert.equal(liveText(tool("read"), think({ text: "Next I check the ripple." })), "Next I check the ripple.");
 		assert.equal(liveText(step), "");
 		assert.equal(liveActionText([]), "");
 	});

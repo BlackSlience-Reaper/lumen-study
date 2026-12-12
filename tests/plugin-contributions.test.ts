@@ -442,3 +442,35 @@ test("server contribution accessor uses the initialized process-global host", as
 		assert.deepEqual(contributions(turn(), []).instructions, ["Accessor contribution"]);
 	} finally { if (previous === undefined) delete global.__lhPlugins; else global.__lhPlugins = previous; }
 });
+
+test("an auto snapshot gives every agent its own loadout and admits a tool shared with one definition", async t => {
+	const f = fixture(t); f.plugin(); const ctx = await f.context();
+	ctx.registerInstructions({ agents: ["teacher"], text: "Teacher appendix" });
+	const contexts: PluginToolContext[] = [];
+	ctx.registerTools({ agents: ["teacher", "practice"], create(context) { contexts.push(context); return [native("shared_tool")]; } });
+	ctx.registerTools({ agents: ["prober"], create: () => [native("probe_only")] });
+	const auto = f.host.autoContributions({ chatId: "auto-chat" }, []);
+	assert.deepEqual(auto.prober, { instructions: [], tools: [auto.prober.tools[0]] });
+	assert.equal(auto.prober.tools[0]!.name, "probe_only");
+	assert.deepEqual(auto.teacher.instructions, ["Teacher appendix"]);
+	assert.deepEqual([auto.teacher.tools, auto.practice.tools].map(tools => tools.map(tool => tool.name)), [["shared_tool"], ["shared_tool"]]);
+	assert.deepEqual(contexts, [{ chatId: "auto-chat", agent: "teacher" }, { chatId: "auto-chat", agent: "practice" }]);
+	assert.equal(f.host.list()[0]!.error, undefined);
+	assert.throws(() => f.host.autoContributions({ chatId: " " }, []), /Invalid plugin tool context/);
+});
+
+test("an auto snapshot omits a package whose same-named tool differs between agents and reports it", async t => {
+	const f = fixture(t); f.plugin(); f.plugin("later"); const ctx = await f.context();
+	ctx.registerInstructions({ agents: ["teacher"], text: "Must not leak" });
+	ctx.registerTools({ agents: ["teacher", "practice"], create: context => [{ ...native("drifting"), description: `For the ${context.agent}` }] });
+	const later = await f.context("later");
+	later.registerTools({ agents: ["teacher"], create: () => [native("drifting")] });
+	const auto = f.host.autoContributions({ chatId: "auto-chat" }, []);
+	assert.deepEqual(auto.practice, { instructions: [], tools: [] });
+	assert.deepEqual(auto.teacher.instructions, []);
+	assert.deepEqual(auto.teacher.tools.map(tool => tool.name), ["drifting"], "the next package may take the name");
+	const example = f.host.list().find(info => info.id === "example")!;
+	assert.equal(example.status, "active");
+	assert.match(example.error!, /Agent contributions \(auto\): Plugin tool drifting differs between the teacher and practice agents/);
+	assert.deepEqual(f.host.agentContributions(turn("one-agent"), []).tools.map(tool => tool.name), ["drifting"], "a single-agent turn is unaffected");
+});

@@ -34,7 +34,10 @@ export interface PluginQuestionTypeDefinition<Q extends TSchema = TSchema, A ext
 	showThinking: boolean;
 	questionSchema: Q;
 	answerSchema: A;
+	/** The prober's variant. Its toolName must differ from teach.toolName: an
+	 *  auto session declares both variants' tools from its start. */
 	probe?: { toolName: string; description: string };
+	/** The teacher's variant; its toolName must differ from probe.toolName. */
 	teach?: { toolName: string; description: string };
 	validateQuestion?: (context: PluginQuestionValidationContext<Static<Q>>) => undefined | string[];
 	validateAnswer?: (context: PluginQuestionAnswerValidationContext<Static<Q>, Static<A>>) => undefined | string[];
@@ -337,6 +340,8 @@ function prepareDefinition<Q extends TSchema, A extends TSchema>(definition: Plu
 		if (!record(tool) || typeof tool.toolName !== "string" || !nativeToolName.test(tool.toolName) || !text(tool.description)) throw new Error(`Invalid plugin question ${variant} tool`);
 		variants[variant] = { toolName: tool.toolName, description: tool.description };
 	}
+	if (variants.probe && variants.teach && variants.probe.toolName === variants.teach.toolName)
+		throw new Error("Plugin question probe and teach variants need different tool names: an auto session declares both at once");
 	const incompatible = definition.incompatibleContractVersions === undefined ? undefined : clonePluginQuestionJson(definition.incompatibleContractVersions) as number[];
 	if (incompatible !== undefined && (!Array.isArray(incompatible) || incompatible.some(item => !version(item) || item === definition.contractVersion))) throw new Error("Invalid incompatibleContractVersions");
 	for (const key of ["validateQuestion", "validateAnswer"] as const) {

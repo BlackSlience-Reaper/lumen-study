@@ -86,9 +86,11 @@ describe("the teacher's work groups in Chinese", () => {
 	it("the summary, the live action and the times", () => {
 		assert.equal(runSummaryText(runSummary(ITEMS, false, "zh"), "zh"), "思考、读取、搜索、提问（1 题正确），共 3 步");
 		assert.equal(runSummaryText(runSummary(ITEMS)), "Thought, read, searched, asked (1 correct) in 3 steps");
-		const live = ITEMS.slice(0, 2).map((item, index) => ({ ...item, index }));
-		assert.equal(liveActionText(live, "zh"), "正在读取 notes.md");
-		assert.equal(liveActionText(live), "Reading notes.md");
+		const reading = [ITEMS[0]!, { ...ITEMS[1]!, part: { ...ITEMS[1]!.part!, state: "input-available" } as LhViewPart }].map((item, index) => ({ ...item, index }));
+		assert.equal(liveActionText(reading, "zh"), "正在读取 notes.md");
+		assert.equal(liveActionText(reading), "Reading notes.md");
+		const returned = ITEMS.slice(0, 2).map((item, index) => ({ ...item, index }));
+		assert.equal(liveActionText(returned, "zh"), "思考中", "the read returned: the model is on its next step");
 		assert.equal(formatElapsed(154_000, "zh"), "2分34秒");
 		assert.equal(formatElapsed(154_000), "2m 34s");
 	});

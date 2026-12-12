@@ -40,7 +40,7 @@ import { fileAccessPolicy } from "./file-access.ts";
 import { collectToolCallIds } from "./pi/call-ids.ts";
 import { providerEventNote } from "../agent/provider-events.ts";
 import { effectiveSettings, graphStoreFor, stores } from "./stores.ts";
-import { getPluginAgentContributions, getPluginHost } from "./plugins.ts";
+import { getPluginHost } from "./plugins.ts";
 import { preparePluginQuestionSubmission, reconcilePluginQuestionCompatibility, type QuestionTypeResolver } from "./plugin-questions.ts";
 import { searchAvailable, searchProvider } from "./search.ts";
 import { prepareSubmissionImages, prepareSubmissionImageChannels, prepareProblemSubmissionImageChannels, submissionImagePolicyKey } from "./submission-images.ts";
@@ -592,8 +592,9 @@ export async function handleChatInput(
 		chatId,
 	);
 	let pluginContributions: AgentBuildOptions["pluginContributions"];
+	let pluginAutoContributions: AgentBuildOptions["pluginAutoContributions"];
 	if (!buildAgent) {
-		try { pluginContributions = await getPluginAgentContributions(); }
+		try { ({ agentContributions: pluginContributions, autoContributions: pluginAutoContributions } = await getPluginHost()); }
 		catch (error) {
 			// Plugin startup failures must not make the native lesson unusable.
 			console.error("[plugins] Agent contributions unavailable:", error);
@@ -834,6 +835,7 @@ export async function handleChatInput(
 	let pendingSideBudgetError: Error | undefined;
 	const agentOpts: AgentBuildOptions = {
 		pluginContributions,
+		pluginAutoContributions,
 		engine,
 		callPurpose,
 		requestCycle,

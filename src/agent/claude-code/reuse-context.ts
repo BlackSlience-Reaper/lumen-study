@@ -1,6 +1,7 @@
-import type { Api, Message, Model, TranscriptContext } from "@earendil-works/pi-ai";
+import type { Api, Message, Model, ToolResultMessage, TranscriptContext, UserMessage } from "@earendil-works/pi-ai";
 import { getCurrentSystemPrompt, getCurrentTools } from "@earendil-works/pi-ai/utils/transcript";
 
+import { isModelOnlyNote } from "../../core/native-messages.ts";
 import type { ReplayEndsStorage } from "../../core/ports.ts";
 
 /** Compare model-visible history, not app IDs, timestamps, usage, or Pi's added thinkingLevel. */
@@ -19,6 +20,26 @@ export function conversationForReuse(messages: Message[]): unknown[] {
 			}];
 		}
 	});
+}
+
+/** What follows a parked process's last assistant message, if a waiting CLI can take it: the
+ *  tool results, then only the app's model-only notes (a todo reminder, side-question entries).
+ *  Anything else (the learner's own input, a result after a note) is undefined: it needs a fresh
+ *  process that replays it. Claude Code and Antigravity share this rule. */
+export function trailingForReuse(trailing: readonly Message[]): { results: ToolResultMessage[]; notes: UserMessage[] } | undefined {
+	const results = trailing.filter((message): message is ToolResultMessage => message.role === "toolResult");
+	const notes = trailing.slice(results.length);
+	if (trailing.slice(0, results.length).some((message) => message.role !== "toolResult")) return undefined;
+	if (!notes.every((message): message is UserMessage => message.role === "user" && isModelOnlyNote(message))) return undefined;
+	return { results, notes: notes as UserMessage[] };
+}
+
+/** A tool result with the content of the notes that follow it appended: the waiting CLI can only
+ *  receive the notes inside a result, so the last result of the batch carries them. */
+export function withNotes(result: ToolResultMessage, notes: readonly UserMessage[]): ToolResultMessage {
+	if (notes.length === 0) return result;
+	const content = notes.flatMap((note) => typeof note.content === "string" ? [{ type: "text" as const, text: note.content }] : note.content);
+	return { ...result, content: [...result.content, ...content] };
 }
 
 const REPLAY_ENDS_PER_SESSION = 4;

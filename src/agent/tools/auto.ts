@@ -1,15 +1,16 @@
 /**
- * THE AUTO TOOLS (kind "auto" sessions, core/auto-mode.ts): the auto
- * agent's registry is the general set (the ask agent's tools: the
- * learner's files, the job tools, the map readers, memory, the tutor tools
- * and ask_user_question) plus four load tools — and, once a mode is
- * loaded, that mode's own registry over the top. One mode at a time: the
- * agent's tools are rebuilt off the turn's mode gate, so a load swaps the
- * previous mode's tools out from the next step on (teacher-agent.ts).
+ * THE AUTO TOOLS (kind "auto" sessions, core/auto-mode.ts): the general set
+ * (the ask agent's tools: the learner's files, the job tools, the map
+ * readers, memory, the tutor tools and ask_user_question), four load tools,
+ * and every mode's own tools. The registry is FIXED for the whole session
+ * (fixedAutoTools): every mode's tools are declared from the start, and a
+ * mode's own tools work only while that mode is loaded. One mode at a time:
+ * loading another locks the previous mode's tools again.
  *
- * A load's RESULT is the mode's instructions (the skill idiom): the
- * system prompt stays the auto base for the whole session, so the prompt
- * cache holds across loads, and the loaded text lives in the transcript.
+ * A load's RESULT is the mode's instructions (the skill idiom): the system
+ * prompt and the tool list stay the same for the whole session, so the
+ * prompt cache holds across loads and a CLI adapter's waiting process can
+ * take the next result, and the loaded text lives in the transcript.
  */
 
 import { Type } from "typebox";
@@ -52,7 +53,7 @@ export function loadModeTool(mode: AutoMode, gate: AutoModeGate, instructionsFor
 	return {
 		name,
 		label: name,
-		description: `${LOAD_DESCRIPTION[mode]} Returns the mode's instructions and gives you its tools from your next step on; any other loaded mode is unloaded. Takes no arguments.`,
+		description: `${LOAD_DESCRIPTION[mode]} Returns the mode's instructions and unlocks its tools; any other loaded mode is unloaded and its tools are locked again. Takes no arguments.`,
 		parameters: emptyInput,
 		execute: serverExecute(name, emptyInput, () => {
 			if (gate.mode === mode && instructionsVisible(mode)) {
@@ -66,7 +67,7 @@ export function loadModeTool(mode: AutoMode, gate: AutoModeGate, instructionsFor
 			const details: LoadModeDetails = { ok: true, mode };
 			const header = reload
 				? `The ${mode} mode is still loaded; its instructions were cut from the conversation, so here they are again. They govern this session until another mode is loaded; the auto base still applies wherever they are silent.`
-				: `The ${mode} mode is now loaded${previous ? ` (the ${previous} mode is unloaded and its tools are gone)` : ""}. The instructions below govern this session from here until another mode is loaded; the auto base still applies wherever they are silent.`;
+				: `The ${mode} mode is now loaded${previous ? ` (the ${previous} mode is unloaded and its tools are locked again)` : ""}. The instructions below govern this session from here until another mode is loaded; the auto base still applies wherever they are silent.`;
 			return { text: `${header}\n\n---\n\n${instructionsFor(mode)}`, details };
 		}),
 	};
@@ -78,9 +79,8 @@ export function loadModeTools(gate: AutoModeGate, instructionsFor: (mode: AutoMo
 }
 
 /** The builtin registry for one mode (null = the auto base): the general
- *  set, the mode's own registry over it, then the load tools. Rebuilt per
- *  mode switch; the per-turn gates (practice, mode) are shared across
- *  rebuilds so a switch back keeps the turn's truth. */
+ *  set, the mode's own registry over it, then the load tools. The per-turn
+ *  gates (practice, mode) are shared by every mode's registry. */
 export function autoTools(
 	ctx: AutoToolContext,
 	mode: AutoMode | null,
@@ -96,4 +96,62 @@ export function autoTools(
 	const instructionsVisible: InstructionsVisible = (loaded) => gates.mode.shownThisTurn === loaded
 		|| modeInstructionsVisible(ctx.teacher.chatStore.getChat(ctx.teacher.chatId)?.messages ?? [], loaded);
 	return { ...base, ...own, ...loadModeTools(gates.mode, instructionsFor, instructionsVisible) };
+}
+
+/** The registries fixedAutoTools merges, in declaration order. */
+export const AUTO_REGISTRY_MODES: readonly (AutoMode | null)[] = [null, ...AUTO_MODES];
+
+function joinWords(items: readonly string[], word: "and" | "or"): string {
+	return items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} ${word} ${items.at(-1)}`;
+}
+
+/** The description prefix of a tool that only some modes have. */
+export function modeOnlyPrefix(modes: readonly AutoMode[]): string {
+	const label = joinWords(modes, "and");
+	return `${label.charAt(0).toUpperCase()}${label.slice(1)} mode${modes.length > 1 ? "s" : ""} only: ${joinWords(modes.map((mode) => LOAD_TOOL_NAMES[mode]), "or")} first. `;
+}
+
+/** The error a mode's own tool answers with while its mode is not loaded. */
+export function modeLockedText(name: string, modes: readonly AutoMode[]): string {
+	const one = modes.length === 1;
+	return `\`${name}\` belongs to the ${joinWords(modes, "and")} mode${one ? "" : "s"}, which ${one ? "is" : "are"} not loaded. Call ${joinWords(modes.map((mode) => LOAD_TOOL_NAMES[mode]), "or")} first; ${one ? "its" : "their"} instructions say when and how to use this tool.`;
+}
+
+/**
+ * THE FIXED REGISTRY: one tool per name across every mode's registry (the
+ * base's first, then each mode's in AUTO_MODES order), so the declared list
+ * never changes when a mode loads. A call runs the loaded mode's own
+ * implementation, read off the gate when the call is prepared and again
+ * when it runs; a tool the loaded mode lacks answers with modeLockedText.
+ * A general tool (the base has it) is always available and keeps its
+ * description; a mode's own tool says which load it needs. Same-named
+ * tools must declare the same description and parameters in every mode
+ * (the first is declared).
+ */
+export function fixedAutoTools(registries: ReadonlyMap<AutoMode | null, readonly AgentTool<any>[]>, gate: AutoModeGate): AgentTool<any>[] {
+	const owners = new Map<string, Map<AutoMode | null, AgentTool<any>>>();
+	for (const mode of AUTO_REGISTRY_MODES) for (const tool of registries.get(mode) ?? []) {
+		const byMode = owners.get(tool.name) ?? new Map<AutoMode | null, AgentTool<any>>();
+		owners.set(tool.name, byMode);
+		if (!byMode.has(mode)) byMode.set(mode, tool);
+	}
+	return [...owners].map(([name, byMode]) => {
+		const declared = byMode.values().next().value!;
+		const general = byMode.has(null);
+		const modes = AUTO_MODES.filter((mode) => byMode.has(mode));
+		const loaded = (): AgentTool<any> => {
+			const own = byMode.get(gate.mode) ?? (general ? byMode.get(null) : undefined);
+			if (!own) throw new Error(modeLockedText(name, modes));
+			return own;
+		};
+		return {
+			...declared,
+			description: general ? declared.description : `${modeOnlyPrefix(modes)}${declared.description}`,
+			prepareArguments: (args: unknown) => {
+				const own = loaded();
+				return own.prepareArguments ? own.prepareArguments(args) : args;
+			},
+			execute: async (toolCallId, input, signal, onUpdate) => loaded().execute(toolCallId, input, signal, onUpdate),
+		};
+	});
 }

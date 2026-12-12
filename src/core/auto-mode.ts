@@ -1,10 +1,10 @@
 /**
  * AUTO SESSIONS (kind "auto"): the agent starts on a general base and
  * loads one mode at a time through a tool — load_probe, load_teach,
- * load_practice, load_ask. A load returns that mode's instructions and
- * swaps the mode's own tools in (agent/tools/auto.ts); loading another
- * mode replaces it, and a clean probe_done drops the probe back to the
- * base. Nothing extra is persisted: the active mode is read off the
+ * load_practice, load_ask. Every mode's tools are declared from the
+ * start; a load returns that mode's instructions and unlocks the mode's
+ * own tools (agent/tools/auto.ts), loading another mode locks them again,
+ * and a clean probe_done drops the probe back to the base. Nothing extra is persisted: the active mode is read off the
  * transcript, and every kind-gated behavior (UI, extraction, hints,
  * plugins) follows the EFFECTIVE kind derived from it.
  */

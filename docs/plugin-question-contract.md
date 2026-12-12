@@ -43,7 +43,9 @@ question grading. The ordinary teacher reviews the saved answer and any observat
 1–128 characters; labels/descriptions must contain non-whitespace text. Contract versions
 are positive safe integers, independent of package version. `showThinking` is required
 plugin policy, not model-authored. At least one variant is required: probe contributes
-only to prober, teach only to teacher; no practice enrollment is implied.
+only to prober, teach only to teacher; no practice enrollment is implied. When a type
+has both variants, their `toolName`s must differ: an auto session declares both at once,
+and registration rejects a shared name.
 
 The host builds native posing tools, not plugin `execute` handlers. Names follow native
 tool admission rules. Ordinary tools, questions, problems and instructions from a package
