@@ -33,7 +33,7 @@ test("every subscription route is priced at its API twin's rates, cache reads at
 	const cached = { ...step, cacheReadTokens: 50_000 };
 	const twins: [string, string][] = [
 		["chatgpt:gpt-5", "openai:gpt-5"],
-		["github-copilot-subscription:grok-4.6", "github-copilot:grok-4.6"],
+		["github-copilot-subscription:grok-4.7", "github-copilot:grok-4.7"],
 		["xai-subscription:grok-4.6", "xai:grok-4.6"],
 		["antigravity:gemini-4-neon-high", "google:gemini-4-neon"],
 		["antigravity:gemini-4-neon", "google:gemini-4-neon"],
@@ -50,10 +50,10 @@ test("every subscription route is priced at its API twin's rates, cache reads at
 	assert.equal(callCost(step, "antigravity:no-such-model"), null, "no API twin stays unpriced");
 });
 test("mixed session pricing sums every route's dollars and shows no plan label", () => {
-	const turns = [turn("github-copilot-subscription:grok-4.6", "copilot"), turn("xai-subscription:grok-4.6", "grok"), turn("chatgpt:gpt-5", "chatgpt"), turn("antigravity:gemini-4-neon-high", "agy"), turn("openai:gpt-5", "api")];
+	const turns = [turn("github-copilot-subscription:grok-4.7", "copilot"), turn("xai-subscription:grok-4.6", "grok"), turn("chatgpt:gpt-5", "chatgpt"), turn("antigravity:gemini-4-neon-high", "agy"), turn("openai:gpt-5", "api")];
 	const pricing = sessionCost({ turns });
 	assert.equal(pricing.unpriced, 0);
-	const sum = ["github-copilot:grok-4.6", "xai:grok-4.6", "openai:gpt-5", "google:gemini-4-neon", "openai:gpt-5"].reduce((total, model) => total + callCost(step, model)!, 0);
+	const sum = ["github-copilot:grok-4.7", "xai:grok-4.6", "openai:gpt-5", "google:gemini-4-neon", "openai:gpt-5"].reduce((total, model) => total + callCost(step, model)!, 0);
 	assert.ok(Math.abs(pricing.cost - sum) < 1e-12);
 	assert(pricing.modelCosts.every((row) => row.cost !== null && row.cost > 0));
 	const html = renderToStaticMarkup(<Telemetry><StatsBar turns={turns} pricing={pricing} /></Telemetry>);
@@ -61,8 +61,8 @@ test("mixed session pricing sums every route's dollars and shows no plan label",
 	for (const label of ["+ GitHub Copilot", "+ Grok", "+ ChatGPT", "+ Antigravity"]) assert(!html.includes(label), label);
 });
 test("graph stage/recent aggregates price subscription stages at API rates", () => {
-	const summary = graphCostSummary({ chats: [{ title: "Fixture", extractions: [{ startedAt: 1, at: "2026-10-24T00:00:00Z", durationMs: 1, stages: { extractor: { model: "github-copilot-subscription:grok-4.6", steps: [step] }, auditor: { model: "xai-subscription:grok-4.6", steps: [step] } } }] }], sources: [] }, callCost);
-	const dollars = callCost(step, "github-copilot:grok-4.6")! + callCost(step, "xai:grok-4.6")!;
+	const summary = graphCostSummary({ chats: [{ title: "Fixture", extractions: [{ startedAt: 1, at: "2026-10-24T00:00:00Z", durationMs: 1, stages: { extractor: { model: "github-copilot-subscription:grok-4.7", steps: [step] }, auditor: { model: "xai-subscription:grok-4.6", steps: [step] } } }] }], sources: [] }, callCost);
+	const dollars = callCost(step, "github-copilot:grok-4.7")! + callCost(step, "xai:grok-4.6")!;
 	assert.ok(Math.abs(summary.totalDollars - dollars) < 1e-12); assert.equal(summary.unpricedRuns, 0);
 	assert.ok(Math.abs(summary.runs[0]!.dollars! - dollars) < 1e-12);
 });

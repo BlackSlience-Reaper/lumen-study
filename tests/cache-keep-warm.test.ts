@@ -58,8 +58,8 @@ test("Pi pin: a keep-warm ping is the request's own options with maxTokens 1, no
 
 test("Pi pin: replayability, TTL, delay and the 30-minute idle horizon", () => {
 	assert.equal(isCacheWarmingReplayable(fable(), { reasoning: "high" }), true, "adaptive thinking ignores max_tokens");
-	assert.equal(isCacheWarmingReplayable(catalogModel("claude-sonnet-4-5"), { reasoning: "high" }), false, "budget thinking derives from max_tokens");
-	assert.equal(isCacheWarmingReplayable(catalogModel("claude-sonnet-4-5"), {}), true);
+	assert.equal(isCacheWarmingReplayable(catalogModel("claude-opus-4-5"), { reasoning: "high" }), false, "budget thinking derives from max_tokens");
+	assert.equal(isCacheWarmingReplayable(catalogModel("claude-opus-4-5"), {}), true);
 	assert.equal(getPromptCacheTtlMs(fable(), {}), 5 * MINUTE);
 	assert.equal(getPromptCacheTtlMs(fable(), { cacheRetention: "short" }), 5 * MINUTE);
 	assert.equal(getPromptCacheTtlMs(fable(), { cacheRetention: "long" }), 60 * MINUTE);
@@ -342,7 +342,7 @@ test("not armed: compaction kicked at settle, a fallback answer (plan 3.8), noth
 		assert.deepEqual(h.clock.pending(), [], JSON.stringify(step));
 	}
 
-	const budget = harness([prefixStep(0, 50_000)], { model: catalogModel("claude-sonnet-4-5") });
+	const budget = harness([prefixStep(0, 50_000)], { model: catalogModel("claude-opus-4-5") });
 	await budget.request();
 	await budget.scheduler.arm(CHAT);
 	assert.deepEqual(budget.clock.pending(), []);
