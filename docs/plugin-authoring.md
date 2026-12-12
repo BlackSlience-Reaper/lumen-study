@@ -540,13 +540,24 @@ transactional. Write derived feature data to plugin state, never core learning f
 
 `registerInstructions({agents, text})` and `registerTools({agents, create(context)})`
 are additive contributions targeting `prober`, `teacher`, `practice`, `ask` and/or `auto`.
-`ask` is a question session, and an auto turn that starts in ask mode; `auto` is an auto
-turn that starts before any mode is loaded (a turn in another mode takes that mode's
-agent). Instructions may also target `side-question`, the helper that answers a learner's
+`ask` is a question session, and an auto session's ask mode; `auto` is an auto session
+as a whole (see below). Instructions may also target `side-question`, the helper that answers a learner's
 fork questions; it is one tool-less call, so `registerTools` refuses that target. They do not
 replace host prompts, model settings or built-in tools. Each matching turn gets one
 fresh native Pi loadout with frozen `{chatId, agent}`; the host saves calls/results.
 Instruction text composes into the system prompt, not separate transcript messages.
+
+Auto sessions run `prober`, `teacher`, `practice` and `ask` as modes of one conversation
+(probe, teach, practice, ask), with one tool list for the whole session. Every enabled
+package's tools for those agents are declared from the start and work only while the
+matching mode is loaded; a call in another mode returns an error that names the load.
+Their instruction text arrives in the mode's load result instead of the system prompt,
+so a package enabled mid-session reaches an already loaded mode at its next load.
+`auto` targets the whole session: its instructions join the system prompt, its tools
+work in every mode, and a load result leaves out instruction text the system prompt
+already carries. A tool name a package gives more than one agent must have the same
+description and parameters for each; otherwise the package contributes nothing to the
+auto session and reports a package warning.
 
 Use distinctive native tool names: 1–64 provider-safe letters/digits/underscores/hyphens,
 starting with a letter or underscore. Core names stay reserved even when disabled.

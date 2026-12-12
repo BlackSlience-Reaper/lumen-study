@@ -1,9 +1,10 @@
 /**
  * The AUTO session kind (core/auto-mode.ts): the agent loads one of the
  * probe / teach / practice / ask modes as a tool. Covers the transcript
- * fold, the composed base and load texts, the tool swap inside a run,
- * probe_done handing back to the base, the phase fold, the status row,
- * and the creation path. Runs under an isolated LH_DATA_DIR.
+ * fold, the composed base and load texts, the fixed tool list and its mode
+ * gate, plugin contributions, probe_done handing back to the base, the
+ * phase fold, the status row, and the creation path. Runs under an
+ * isolated LH_DATA_DIR.
  */
 
 import assert from "node:assert/strict";
@@ -24,6 +25,11 @@ const { POST } = await import("../app/api/chats/route.ts");
 const { chatStore } = await import("../src/store/chats.ts");
 const { jobStore } = await import("../src/store/jobs.ts");
 const { composeInstructions, composeModeInstructions, createAutoAgent } = await import("../src/agent/teacher-agent.ts");
+const { AUTO_REGISTRY_MODES, autoTools, fixedAutoTools, modeLockedText, modeOnlyPrefix } = await import("../src/agent/tools/auto.ts");
+const { createPracticeGate } = await import("../src/agent/tools/practice.ts");
+const { memoryStore } = await import("../src/store/memory.ts");
+import { Type } from "typebox";
+import type { AgentTool } from "@earendil-works/pi-agent-core";
 const { listSourceSegments, PROMPT_AGENTS } = await import("../src/agent/prompt-segments.ts");
 const { isValidSegmentPath } = await import("../src/core/prompt-segments.ts");
 const { activeAutoMode, effectiveKindOf, modeInstructionsVisible } = await import("../src/core/auto-mode.ts");
@@ -119,12 +125,13 @@ describe("the auto agent", () => {
 	function scripted(steps: Parameters<ReturnType<typeof createFauxCore>["setResponses"]>[0], model?: { provider: string; id: string }) {
 		const faux = createFauxCore(model ? { provider: model.provider, models: [{ id: model.id }] } : {});
 		faux.setResponses(steps);
-		const requests: { system: string; tools: string[] }[] = [];
+		const requests: { system: string; tools: string[]; descriptions: Record<string, string> }[] = [];
 		const engine: PiEngine = {
 			model: faux.getModel(),
 			streamFn: (model, context, options) => {
 				const system = context.messages[0] as unknown as { content: string };
-				requests.push({ system: system.content, tools: getCurrentTools(context.messages as never).map((tool) => tool.name).sort() });
+				const tools = getCurrentTools(context.messages as never);
+				requests.push({ system: system.content, tools: tools.map((tool) => tool.name).sort(), descriptions: Object.fromEntries(tools.map((tool) => [tool.name, tool.description])) });
 				return faux.streamSimple(model, context, options);
 			},
 		};
@@ -140,32 +147,141 @@ describe("the auto agent", () => {
 		};
 	}
 
-	it("starts on the auto base with the general tools and the four loads", async () => {
+	it("declares every mode's tools from the start; a mode's own tools say which load they need", async () => {
 		const id = chatStore.createChat("auto", "auto").id;
 		const { engine, requests } = scripted([fauxAssistantMessage([fauxText("Hello.")])]);
 		await createAutoAgent(contexts(id), { engine, chatId: id }).prompt("Hi.");
 		assert.equal(requests[0]!.system, composeInstructions("auto"));
-		assert.deepEqual(requests[0]!.tools, ["ask_user_question", "batch", "find", "grep", ...LOADS, "ls", "pause", "read"].sort());
+		assert.deepEqual(requests[0]!.tools, ["ask_user_question", "batch", "conclude", "demo", "find", "grep", ...LOADS, "ls", "offer_practice", "pdf",
+			"pause", "plan_cancel", "plan_init", "probe", "probe_done", "problem", "quiz", "read", "research", "show_image", "visual"].sort());
+		const { descriptions } = requests[0]!;
+		assert.ok(descriptions.quiz!.startsWith("Teach mode only: load_teach first. "));
+		assert.ok(descriptions.problem!.startsWith("Practice mode only: load_practice first. "));
+		assert.ok(descriptions.probe_done!.startsWith("Probe mode only: load_probe first. "));
+		assert.ok(descriptions.pdf!.startsWith("Probe and teach modes only: load_probe or load_teach first. "), "these contexts give the base no job tools");
+		for (const general of ["read", "ask_user_question", "batch", "load_teach"]) assert.ok(!descriptions[general]!.includes(" only: load_"), general);
 	});
 
-	it("a load returns the instructions and swaps the mode's tools in, then out on the next load", async () => {
+	it("a load unlocks the mode's tools and the next load locks them again; the tool list never changes", async () => {
 		const id = chatStore.createChat("auto", "auto").id;
 		const { engine, requests } = scripted([
+			fauxAssistantMessage([fauxToolCall("plan_cancel", {}, { id: "c-1" })], { stopReason: "toolUse" }),
 			fauxAssistantMessage([fauxToolCall("load_teach", {}, { id: "l-1" })], { stopReason: "toolUse" }),
+			fauxAssistantMessage([fauxToolCall("plan_cancel", {}, { id: "c-2" }), fauxToolCall("problem", {}, { id: "x-1" })], { stopReason: "toolUse" }),
 			fauxAssistantMessage([fauxToolCall("load_practice", {}, { id: "l-2" })], { stopReason: "toolUse" }),
+			fauxAssistantMessage([fauxToolCall("plan_cancel", {}, { id: "c-3" })], { stopReason: "toolUse" }),
 			fauxAssistantMessage([fauxText("Done.")]),
 		]);
 		const agent = createAutoAgent(contexts(id), { engine, chatId: id });
 		await agent.prompt("Teach me parity, then drill it.");
-		assert.equal(requests.length, 3);
+		assert.equal(requests.length, 6);
 		assert.ok(requests.every((r) => r.system === requests[0]!.system), "the system prompt never changes");
-		assert.ok(requests[1]!.tools.includes("plan_init") && requests[1]!.tools.includes("quiz"));
-		assert.ok(!requests[2]!.tools.includes("plan_init") && !requests[2]!.tools.includes("quiz"));
-		assert.ok(requests[2]!.tools.includes("problem") && requests[2]!.tools.includes("conclude"));
-		for (const request of requests) for (const load of LOADS) assert.ok(request.tools.includes(load));
-		const results = agent.state.messages.filter((m) => m.role === "toolResult") as Array<{ toolName: string; details: unknown; content: Array<{ text?: string }> }>;
-		assert.deepEqual(results.map((r) => r.details), [{ ok: true, mode: "teach" }, { ok: true, mode: "practice" }]);
-		assert.ok(results[0]!.content[0]!.text!.includes(composeModeInstructions("teach")));
+		assert.ok(requests.every((r) => JSON.stringify(r) === JSON.stringify({ ...requests[0]!, system: r.system })), "nor does the tool list");
+		const result = (callId: string) => agent.state.messages.find((m) => m.role === "toolResult" && m.toolCallId === callId) as { isError: boolean; details: unknown; content: Array<{ text?: string }> };
+		const locked = (callId: string, name: string, mode: string) => {
+			assert.equal(result(callId).isError, true, callId);
+			assert.equal(result(callId).content[0]!.text, `\`${name}\` belongs to the ${mode} mode, which is not loaded. Call load_${mode} first; its instructions say when and how to use this tool.`);
+		};
+		locked("c-1", "plan_cancel", "teach");
+		assert.ok(!result("c-2").content[0]!.text!.includes("belongs to the"), "teach's own tool runs once teach is loaded");
+		locked("x-1", "problem", "practice");
+		locked("c-3", "plan_cancel", "teach");
+		assert.deepEqual([result("l-1"), result("l-2")].map((r) => r.details), [{ ok: true, mode: "teach" }, { ok: true, mode: "practice" }]);
+		assert.ok(result("l-1").content[0]!.text!.includes(composeModeInstructions("teach")));
+		assert.ok(result("l-2").content[0]!.text!.startsWith("The practice mode is now loaded (the teach mode is unloaded and its tools are locked again)."));
+	});
+
+	it("names every mode that has a tool when none of them is loaded", () => {
+		assert.equal(modeOnlyPrefix(["teach"]), "Teach mode only: load_teach first. ");
+		assert.equal(modeOnlyPrefix(["probe", "teach", "practice"]), "Probe, teach and practice modes only: load_probe, load_teach or load_practice first. ");
+		assert.equal(modeLockedText("pdf", ["probe", "teach"]), "`pdf` belongs to the probe and teach modes, which are not loaded. Call load_probe or load_teach first; their instructions say when and how to use this tool.");
+	});
+
+	it("a tool shared by several modes runs the loaded mode's own implementation", async () => {
+		const tool = (mode: string): AgentTool<any> => ({ name: "shared", label: "shared", description: "Shared.", parameters: Type.Object({}),
+			execute: async () => ({ content: [{ type: "text", text: mode }], details: null }) });
+		const gate: { mode: "probe" | "teach" | "practice" | "ask" | null } = { mode: "teach" };
+		const [shared] = fixedAutoTools(new Map([["probe", [tool("probe")]], ["teach", [tool("teach")]]]), gate);
+		assert.equal(shared!.description, "Probe and teach modes only: load_probe or load_teach first. Shared.");
+		assert.deepEqual((await shared!.execute("t-1", {})).content, [{ type: "text", text: "teach" }]);
+		gate.mode = "probe";
+		assert.deepEqual((await shared!.execute("t-2", {})).content, [{ type: "text", text: "probe" }]);
+		gate.mode = "practice";
+		assert.throws(() => shared!.prepareArguments!({}), /`shared` belongs to the probe and teach modes/);
+		await assert.rejects(shared!.execute("t-3", {}), /`shared` belongs to the probe and teach modes/);
+	});
+
+	it("every mode declares a shared tool the same way under the handler's contexts", () => {
+		const id = chatStore.createChat("auto", "auto").id;
+		const spawn = () => {};
+		const searchAvailable = () => true;
+		const jobs = { chatId: id, jobStore, spawn, searchAvailable };
+		const memory = { memoryStore, projectId: "p" };
+		const graph = { chatStore, graphStore: { readNodes: () => [], readEdges: () => [] } };
+		const tutor = { chatId: id, chatStore, search: async () => [], memory: { ...memory, limits: () => ({}) } };
+		const ctx = {
+			ask: { chatId: id, jobs, graph, memory, tutor, attachments: { chatId: id, chatStore, jobStore, cropFigure: async () => null } },
+			practice: { chatId: id, chatStore, graphNodes: () => [], jobs, graph, memory, tutor },
+			teacher: { chatId: id, chatStore, jobStore, spawn, searchAvailable, cropFigure: async () => null, memory, tutor },
+			prober: { chatId: id, chatStore, deliver: () => {}, jobStore, spawn, searchAvailable, cropFigure: async () => null, graphStore: graph.graphStore, memory, tutor },
+		};
+		const gates = { mode: { mode: null }, practice: createPracticeGate(ctx.practice as never) };
+		const declared = new Map<string, string>();
+		for (const mode of AUTO_REGISTRY_MODES) for (const tool of Object.values(autoTools(ctx as never, mode, gates, (m) => m))) {
+			const declaration = JSON.stringify({ description: tool.description, parameters: tool.parameters });
+			assert.equal(declared.get(tool.name) ?? declaration, declaration, `${tool.name} in ${String(mode)}`);
+			declared.set(tool.name, declaration);
+		}
+		assert.ok(declared.has("web_search") && declared.has("quiz") && declared.has("problem"));
+	});
+
+	it("plugin tools join the fixed list under their mode; plugin instructions ride the load result", async () => {
+		const id = chatStore.createChat("auto", "auto").id;
+		const pluginTool = (name: string): AgentTool<any> => ({ name, label: name, description: "A plugin tool.", parameters: Type.Object({}),
+			execute: async () => ({ content: [{ type: "text", text: `${name} ran` }], details: null }) });
+		const reserved: string[][] = [];
+		const pluginAutoContributions = (_context: { chatId: string }, names: readonly string[]) => {
+			reserved.push([...names]);
+			return {
+				auto: { instructions: ["SESSION PLUGIN TEXT"], tools: [pluginTool("plugin_any")] },
+				prober: { instructions: ["PROBE PLUGIN TEXT"], tools: [] },
+				teacher: { instructions: ["TEACH PLUGIN TEXT", "SESSION PLUGIN TEXT"], tools: [pluginTool("plugin_teach")] },
+				practice: { instructions: [], tools: [] },
+				ask: { instructions: ["ASK PLUGIN TEXT"], tools: [] },
+			};
+		};
+		const { engine, requests } = scripted([
+			fauxAssistantMessage([fauxToolCall("plugin_teach", {}, { id: "p-1" }), fauxToolCall("plugin_any", {}, { id: "a-1" })], { stopReason: "toolUse" }),
+			fauxAssistantMessage([fauxToolCall("load_teach", {}, { id: "l-1" })], { stopReason: "toolUse" }),
+			fauxAssistantMessage([fauxToolCall("plugin_teach", {}, { id: "p-2" })], { stopReason: "toolUse" }),
+			fauxAssistantMessage([fauxToolCall("load_ask", {}, { id: "l-2" })], { stopReason: "toolUse" }),
+			fauxAssistantMessage([fauxText("Done.")]),
+		]);
+		const agent = createAutoAgent(contexts(id), { engine, chatId: id, pluginAutoContributions, pluginContributions: () => { throw new Error("an auto session takes the auto snapshot"); } });
+		await agent.prompt("Teach me.");
+		assert.ok(reserved[0]!.includes("quiz") && reserved[0]!.includes("batch") && reserved[0]!.includes("load_teach"));
+		assert.ok(requests.every((r) => r.system === `${composeInstructions("auto")}
+
+---
+
+SESSION PLUGIN TEXT`), "the auto target's instructions join the fixed system prompt");
+		assert.ok(requests.every((r) => r.descriptions.plugin_teach === "Teach mode only: load_teach first. A plugin tool."));
+		assert.ok(requests.every((r) => r.descriptions.plugin_any === "A plugin tool."), "the auto target's tools are general");
+		const result = (callId: string) => agent.state.messages.find((m) => m.role === "toolResult" && m.toolCallId === callId) as { content: Array<{ text?: string }> };
+		assert.match(result("p-1").content[0]!.text!, /^`plugin_teach` belongs to the teach mode/);
+		assert.equal(result("a-1").content[0]!.text, "plugin_any ran", "before any mode is loaded");
+		assert.ok(result("l-1").content[0]!.text!.endsWith(`${composeModeInstructions("teach")}
+
+---
+
+TEACH PLUGIN TEXT`), "less the text the system prompt carries");
+		assert.ok(!result("l-1").content[0]!.text!.includes("PROBE PLUGIN TEXT"));
+		assert.equal(result("p-2").content[0]!.text, "plugin_teach ran");
+		assert.ok(result("l-2").content[0]!.text!.endsWith(`${composeModeInstructions("ask")}
+
+---
+
+ASK PLUGIN TEXT`), "ask mode takes the ask target");
 	});
 
 	it("reloading the loaded mode changes nothing", async () => {
@@ -179,21 +295,6 @@ describe("the auto agent", () => {
 		await agent.prompt("Why?");
 		const result = agent.state.messages.find((m) => m.role === "toolResult") as { details: unknown };
 		assert.deepEqual(result.details, { ok: true, mode: "ask", alreadyLoaded: true });
-	});
-
-	it("a turn extends the plugin target of the mode it starts in: auto on the base, ask in ask mode", async () => {
-		const asked: string[] = [];
-		const pluginContributions = (context: { agent: string }) => { asked.push(context.agent); return { instructions: [`for ${context.agent}`], tools: [] }; };
-		const base = chatStore.createChat("auto", "auto").id;
-		const first = scripted([fauxAssistantMessage([fauxText("Hello.")])]);
-		await createAutoAgent(contexts(base), { engine: first.engine, chatId: base, pluginContributions }).prompt("Hi.");
-		assert.ok(first.requests[0]!.system.endsWith("for auto"));
-		const asking = chatStore.createChat("auto", "auto").id;
-		chatStore.saveMessages(asking, loaded("l-0", "ask"));
-		const second = scripted([fauxAssistantMessage([fauxText("Answer.")])]);
-		await createAutoAgent(contexts(asking), { engine: second.engine, chatId: asking, pluginContributions }).prompt("Why?");
-		assert.ok(second.requests[0]!.system.endsWith("for ask"));
-		assert.deepEqual(asked, ["auto", "ask"]);
 	});
 
 	it("reloading the loaded mode after a compaction cut sends its instructions again", async () => {
@@ -232,9 +333,16 @@ describe("the auto agent", () => {
 	it("a turn starts on the mode the transcript has loaded", async () => {
 		const id = chatStore.createChat("auto", "auto").id;
 		chatStore.saveMessages(id, loaded("l-0", "practice"));
-		const { engine, requests } = scripted([fauxAssistantMessage([fauxText("Next one.")])]);
-		await createAutoAgent(contexts(id), { engine, chatId: id }).prompt("Next.");
-		assert.ok(requests[0]!.tools.includes("problem"));
+		const { engine } = scripted([
+			fauxAssistantMessage([fauxToolCall("plan_cancel", {}, { id: "c-1" })], { stopReason: "toolUse" }),
+			fauxAssistantMessage([fauxToolCall("load_teach", {}, { id: "l-1" })], { stopReason: "toolUse" }),
+			fauxAssistantMessage([fauxText("Next one.")]),
+		]);
+		const agent = createAutoAgent(contexts(id), { engine, chatId: id });
+		await agent.prompt("Next.");
+		const results = agent.state.messages.filter((m) => m.role === "toolResult") as Array<{ content: Array<{ text?: string }> }>;
+		assert.match(results[0]!.content[0]!.text!, /^`plan_cancel` belongs to the teach mode/);
+		assert.match(results[1]!.content[0]!.text!, /^The teach mode is now loaded \(the practice mode is unloaded/);
 	});
 
 	it("probe_done ends the turn, queues the handoff and returns to the base", async () => {

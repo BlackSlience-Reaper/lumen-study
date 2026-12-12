@@ -1095,6 +1095,9 @@ answerSchema: A;
 
 ### PluginQuestionTypeDefinition probe
 
+The prober's variant. Its toolName must differ from teach.toolName: an
+auto session declares both variants' tools from its start.
+
 ```ts
 probe?: {
     toolName: string;
@@ -1115,6 +1118,8 @@ description: string;
 ```
 
 ### PluginQuestionTypeDefinition teach
+
+The teacher's variant; its toolName must differ from probe.toolName.
 
 ```ts
 teach?: {

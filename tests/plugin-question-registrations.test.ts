@@ -202,3 +202,14 @@ test("duplicate type IDs reject registration and dispositions remain activation-
 	off();
 	assert.equal(f.host.resolveQuestionType("example", "format", 1).status, "available");
 });
+
+test("a question type's probe and teach variants need different tool names", async t => {
+	const f = fixture(t); f.plugin(); const ctx = await f.context();
+	assert.throws(() => ctx.registerQuestionType(definition({ probe: { toolName: "plugin_question", description: "Probe with the teach name" } })),
+		/probe and teach variants need different tool names/);
+	ctx.registerQuestionType(definition({ probe: { toolName: "plugin_probe", description: "Probe this format" } }));
+	const auto = f.host.autoContributions({ chatId: "question-chat" }, []);
+	assert.equal(auto.prober.questionTypes?.[0]?.variant, "probe");
+	assert.equal(auto.teacher.questionTypes?.[0]?.variant, "teach");
+	assert.equal(auto.practice.questionTypes, undefined);
+});

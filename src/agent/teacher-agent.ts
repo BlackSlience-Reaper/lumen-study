@@ -25,7 +25,7 @@ import {
 import { practiceTools, createPracticeGate, type PracticeGate, type PracticeToolContext } from "./tools/practice.ts";
 import { intakeTools, type IntakeToolContext } from "./tools/intake.ts";
 import { askTools, type AskToolContext } from "./tools/ask.ts";
-import { autoTools, type AutoToolContext } from "./tools/auto.ts";
+import { AUTO_REGISTRY_MODES, autoTools, fixedAutoTools, type AutoToolContext } from "./tools/auto.ts";
 import { LOAD_SKILL_TOOL } from "../core/skills.ts";
 import { activeAutoMode, AUTO_MODES, LOAD_TOOL_NAMES, type AutoMode, type AutoModeGate } from "../core/auto-mode.ts";
 import type { PromptAgent } from "../core/prompt-segments.ts";
@@ -40,7 +40,7 @@ import { BATCH_TOOL } from "../core/batch.ts";
 import { quizInputObject, quizInputProblems } from "../core/question-core.ts";
 import { thinkingTemplateProblems } from "../core/thinking-template.ts";
 import { QUESTION_TOOLS, TOGGLEABLE_TOOLS, type EnabledTools } from "../core/pending.ts";
-import type { PluginToolContext } from "../core/plugins.ts";
+import type { PluginAgentKind, PluginToolContext } from "../core/plugins.ts";
 import { toLlmMessages, nativeInputCause, PRACTICE_PROBLEM_TOOL } from "../core/native-messages.ts";
 import type { ChatGPTRequestCycle } from "./chatgpt-request-cycle.ts";
 import { usageWasAdmitted } from "./subscription-request-cycle.ts";
@@ -164,6 +164,17 @@ export function composeModeInstructions(mode: AutoMode, switches?: Record<string
 // (ChatStore.appendTurnUsage). The narrow param keeps the seam honest.
 export type StepUsageCollector = (usage: Usage) => void;
 
+/** The plugin agents that take tools: every target but the side-question helper. */
+export type PluginToolAgentKind = Exclude<PluginAgentKind, "side-question">;
+
+/** What the enabled plugins add to one agent's turn. */
+export interface PluginContributionSet {
+	instructions: readonly string[];
+	tools: readonly AgentTool<any>[];
+	questionTypes?: readonly NativePluginQuestionContribution[];
+	problemTypes?: readonly NativePluginProblemContribution[];
+}
+
 /** Per-request construction options (the handler wires all of these). */
 export interface AgentBuildOptions {
 	/** Model + stream function — tests inject a scripted faux engine. */
@@ -186,12 +197,11 @@ export interface AgentBuildOptions {
 	tools?: Record<string, AgentTool<any>>;
 	/** Server-owned per-turn resolver. Additive only; explicit tools test overrides
 	 * bypass contributions entirely. No conversation identity means no factory call. */
-	pluginContributions?: (context: PluginToolContext, reservedToolNames: readonly string[]) => {
-		instructions: readonly string[];
-		tools: readonly AgentTool<any>[];
-		questionTypes?: readonly NativePluginQuestionContribution[];
-		problemTypes?: readonly NativePluginProblemContribution[];
-	};
+	pluginContributions?: (context: PluginToolContext, reservedToolNames: readonly string[]) => PluginContributionSet;
+	/** The auto session's resolver: every plugin agent's contributions at
+	 *  once, since an auto session declares all of its modes' tools from its
+	 *  start. An auto session without it gets no plugin contributions. */
+	pluginAutoContributions?: (context: { chatId: string }, reservedToolNames: readonly string[]) => Record<PluginToolAgentKind, PluginContributionSet>;
 	/** The resolved per-user tool toggles (core/pending EnabledTools — the
 	 *  2026-09-19 P2 bridge: Platform's chat-handler passes
 	 *  effective.agent.tools; the factories drop any tool explicitly false.
@@ -372,20 +382,81 @@ function guardEmptyLengthStream(streamFn: StreamFunction): StreamFunction {
 	};
 }
 
-/** An auto agent's mode runtime: the turn's mode gate and the builtin
- *  registry for each mode. The agent starts on the gate's mode and swaps
- *  its tools whenever a load (or probe_done) moves the gate. */
+/** An auto agent's mode runtime: the turn's mode gate, the builtin
+ *  registry for each mode (null = the auto base), and the plugin
+ *  instructions for each mode, which baseAgentOptions fills and the load
+ *  tools return with the mode's own. The agent declares every mode's tools
+ *  from the start (fixedAutoTools); the gate says which ones work. */
 interface AutoRuntime {
 	gate: AutoModeGate;
 	toolsFor: (mode: AutoMode | null) => AgentTool<any, any>[];
+	pluginInstructions: Partial<Record<AutoMode, readonly string[]>>;
 }
 
-/** The plugin agent a session's turn extends: auto sessions extend the
- *  agent of the mode loaded when the turn starts (none on the base or in
- *  ask); intake and ask are never plugin targets. */
-function pluginAgentOf(kind: AgentKind, mode: AutoMode | null): "prober" | "teacher" | "practice" | "ask" | "auto" | null {
-	if (kind === "auto") return mode === "probe" ? "prober" : mode === "teach" ? "teacher" : mode === "practice" ? "practice" : mode === "ask" ? "ask" : "auto";
-	return kind === "intake" ? null : kind;
+/** The plugin agent behind each auto mode. The "auto" target is the whole
+ *  auto session (autoRegistry). */
+const AUTO_PLUGIN_AGENT: Readonly<Record<AutoMode, PluginToolAgentKind>> = { probe: "prober", teach: "teacher", practice: "practice", ask: "ask" };
+
+/** The plugin agent a non-auto session's turn extends. Intake is never a
+ *  plugin target: it is about the learner, not a lesson to extend. Auto
+ *  sessions take every agent's at once (autoRegistry). */
+function pluginAgentOf(kind: AgentKind): PluginToolAgentKind | null {
+	return kind === "intake" || kind === "auto" ? null : kind;
+}
+
+interface AgentRegistry {
+	tools: AgentTool<any, any>[];
+	/** Plugin instructions that join the system prompt. */
+	instructions: readonly string[];
+	questionLedger?: PluginQuestionLedger;
+	pluginAgent: PluginToolAgentKind | null;
+}
+
+/** A non-auto agent's registry: its builtins plus its plugin agent's
+ *  contributions (pluginAgentOf). */
+function agentRegistry(kind: AgentKind, opts: AgentBuildOptions, builtinTools: AgentTool<any, any>[],
+	practice: { gate: PracticeGate; graphNodes: PracticeToolContext["graphNodes"] } | undefined, nodeExists?: (nodeId: string) => boolean): AgentRegistry {
+	const pluginAgent = pluginAgentOf(kind);
+	const contributions = pluginAgent && opts.tools === undefined && opts.chatId && opts.pluginContributions
+		? opts.pluginContributions({ chatId: opts.chatId, agent: pluginAgent }, [...CONVERSATION_TOOL_NAMES, ...builtinTools.map(tool => tool.name)])
+		: undefined;
+	const questionLedger = contributions?.questionTypes?.length && opts.chatId
+		? new PluginQuestionLedger(contributions.questionTypes, opts.chatId, nodeExists) : undefined;
+	const problemTools = pluginAgent === "practice" && practice && opts.chatId
+		? pluginProblemTools(contributions?.problemTypes ?? [], opts.chatId, practice.gate, practice.graphNodes) : [];
+	const extraTools = contributions ? [...contributions.tools, ...(questionLedger?.tools ?? []), ...problemTools] : [];
+	return { tools: [...builtinTools, ...extraTools], instructions: contributions?.instructions ?? [], questionLedger, pluginAgent };
+}
+
+/** THE FIXED AUTO REGISTRY: every mode's builtins and every plugin agent's
+ *  tools, declared from the session's start and gated by the loaded mode
+ *  (fixedAutoTools). The "auto" target is the whole session: its
+ *  instructions join the system prompt and its tools work in every mode. A
+ *  mode's plugin instructions go to its load result, less any text the
+ *  system prompt already carries. */
+function autoRegistry(auto: AutoRuntime, opts: AgentBuildOptions, bindRead: (list: readonly AgentTool<any, any>[]) => AgentTool<any, any>[],
+	withSharedTools: (list: AgentTool<any, any>[]) => AgentTool<any, any>[],
+	practice: { gate: PracticeGate; graphNodes: PracticeToolContext["graphNodes"] } | undefined, nodeExists?: (nodeId: string) => boolean): AgentRegistry {
+	const registries = new Map(AUTO_REGISTRY_MODES.map((mode) => [mode, bindRead(auto.toolsFor(mode))]));
+	const builtinNames = new Set([...registries.values()].flat().map((tool) => tool.name));
+	const plugins = opts.chatId && opts.pluginAutoContributions
+		? opts.pluginAutoContributions({ chatId: opts.chatId }, [...CONVERSATION_TOOL_NAMES, ...builtinNames, BATCH_TOOL, sendToUserTool.name])
+		: undefined;
+	if (!plugins) return { tools: withSharedTools(fixedAutoTools(registries, auto.gate)), instructions: [], pluginAgent: null };
+	const questionTypes = Object.values(plugins).flatMap((set) => set.questionTypes ?? []);
+	const questionLedger = questionTypes.length && opts.chatId ? new PluginQuestionLedger(questionTypes, opts.chatId, nodeExists) : undefined;
+	const questionTools = (set: PluginContributionSet) => (set.questionTypes ?? []).map((type) =>
+		questionLedger!.tools.find((tool) => tool.name === type.definition[type.variant]!.toolName)!);
+	const problemTools = practice && opts.chatId
+		? pluginProblemTools(plugins.practice.problemTypes ?? [], opts.chatId, practice.gate, practice.graphNodes) : [];
+	const sessionInstructions = plugins.auto.instructions;
+	registries.set(null, [...registries.get(null)!, ...plugins.auto.tools, ...questionTools(plugins.auto)]);
+	for (const mode of AUTO_MODES) {
+		const set = plugins[AUTO_PLUGIN_AGENT[mode]];
+		auto.pluginInstructions[mode] = set.instructions.filter((text) => !sessionInstructions.includes(text));
+		registries.set(mode, [...registries.get(mode)!, ...set.tools, ...questionTools(set), ...(mode === "practice" ? problemTools : [])]);
+	}
+	return { tools: withSharedTools(fixedAutoTools(registries, auto.gate)), instructions: sessionInstructions, questionLedger, pluginAgent: null };
 }
 
 function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: AgentTool<any, any>[], nodeExists?: (nodeId: string) => boolean,
@@ -404,48 +475,19 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 	const builtinPrompt = opts.sessionContext ? `${guardedPrompt}\n\n---\n\n${opts.sessionContext}` : guardedPrompt;
 	// Bind native read and preserve the kind/model-aware Claude output gate
 	// before resolving additive plugins. Explicit registries remain caller-owned.
-	// `batch` is built over the bound tools, so a batched read is this model's read;
-	// an auto mode swap rebinds, so batch always covers the current mode's lookups.
-	const bindBuiltins = (list: AgentTool<any, any>[]) => {
-		const boundTools = list.map((tool) => tool.name === "read" && tool.execute === readTool.execute
-			? { ...tool, execute: createReadTool(engine.model).execute as AgentTool<any>["execute"] }
-			: tool);
-		return [
-			...(opts.tools === undefined ? withBatchTool(boundTools) : boundTools),
-			...(sendToUserApplies(kind, engine.model, opts.tools !== undefined)
-				? [withArgumentHeal(sendToUserTool)]
-				: []),
-		];
-	};
-	const builtinTools = bindBuiltins(tools);
-	// Intake is not a plugin target: it is about the learner, not a lesson
-	// to extend. An auto turn extends the mode it starts in, and "auto"
-	// before it has loaded one (pluginAgentOf).
-	const startMode = auto?.gate.mode ?? null;
-	const pluginAgent = pluginAgentOf(kind, startMode);
-	const contributions = pluginAgent && opts.tools === undefined && opts.chatId && opts.pluginContributions
-		? opts.pluginContributions({ chatId: opts.chatId, agent: pluginAgent }, [...CONVERSATION_TOOL_NAMES, ...builtinTools.map(tool => tool.name)])
-		: undefined;
-	const questionLedger = contributions?.questionTypes?.length && opts.chatId
-		? new PluginQuestionLedger(contributions.questionTypes, opts.chatId, nodeExists) : undefined;
-	const problemTools = pluginAgent === "practice" && practice && opts.chatId
-		? pluginProblemTools(contributions?.problemTypes ?? [], opts.chatId, practice.gate, practice.graphNodes) : [];
-	const extraTools = contributions ? [...contributions.tools, ...(questionLedger?.tools ?? []), ...problemTools] : [];
-	// THE MODE SWAP (auto sessions): after a step whose load (or probe_done)
-	// moved the gate, the next request runs on the new mode's tools — the
-	// SDK declares the difference to the model. Plugin tools belong to the
-	// mode the turn started in, so they leave with it until the next turn.
-	let toolsMode = startMode;
-	const swappedTools = (): AgentTool<any, any>[] | undefined => {
-		if (!auto || auto.gate.mode === toolsMode) return undefined;
-		toolsMode = auto.gate.mode;
-		const next = [...bindBuiltins(auto.toolsFor(toolsMode)), ...(toolsMode === startMode ? extraTools : [])];
-		agent.state.tools = next;
-		return next;
-	};
+	// `batch` is built over the bound tools, so a batched read is this model's read.
+	const bindRead = (list: readonly AgentTool<any, any>[]) => list.map((tool) => tool.name === "read" && tool.execute === readTool.execute
+		? { ...tool, execute: createReadTool(engine.model).execute as AgentTool<any>["execute"] }
+		: tool);
+	const sendToUser = sendToUserApplies(kind, engine.model, opts.tools !== undefined) ? [withArgumentHeal(sendToUserTool)] : [];
+	const withSharedTools = (list: AgentTool<any, any>[]) => [...(opts.tools === undefined ? withBatchTool(list) : list), ...sendToUser];
+	const { tools: initialTools, instructions: pluginInstructions, questionLedger, pluginAgent } = auto
+		? autoRegistry(auto, opts, bindRead, withSharedTools, practice, nodeExists)
+		: agentRegistry(kind, opts, withSharedTools(bindRead(tools)), practice, nodeExists);
 	// Never replace the builtin prompt or tools, or mutate an already-running Agent.
-	const systemPrompt = contributions?.instructions.length
-		? [builtinPrompt, ...contributions.instructions].join("\n\n---\n\n")
+	// An auto session's mode instructions ride its load results instead.
+	const systemPrompt = pluginInstructions.length
+		? [builtinPrompt, ...pluginInstructions].join("\n\n---\n\n")
 		: builtinPrompt;
 	// Debug recorder (owner, 2026-10-04): raw provider events when
 	// LH_PROVIDER_EVENTS=1 and the caller handed a chatId; undefined is
@@ -459,7 +501,7 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 			systemPrompt,
 			model: engine.model,
 			thinkingLevel: engine.level,
-			tools: [...builtinTools, ...extraTools],
+			tools: initialTools,
 			messages: opts.messages ?? [],
 		},
 		streamFn: guardEmptyLengthStream(engine.streamFn),
@@ -487,7 +529,7 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 		// exits BEFORE the steering poll — the parked-marker stranding our
 		// Wave C registerLiveAgent-before-runPiTurn design depends on.
 		// undefined preserves normal scheduling (the old boolean false).
-		finishTurn: (turn) => (turn.toolResults.some(result => questionLedger?.isAcknowledgment(result) || (pluginAgent === "practice" && isPluginProblemPoseAcknowledgment(result))) || stopper(turn) ? { action: "end" } : undefined),
+		finishTurn: (turn) => (turn.toolResults.some(result => questionLedger?.isAcknowledgment(result) || ((pluginAgent === "practice" || kind === "auto") && isPluginProblemPoseAcknowledgment(result))) || stopper(turn) ? { action: "end" } : undefined),
 		// Wave C (2026-09-26, owner correction same day): markers handed to a
 		// live run drain from pi's STEERING queue — the lesson loop is one
 		// continuous teach→quiz→teach run, so delivery must inject at turn
@@ -503,11 +545,9 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 		// an abort's dangling question call gets its INTERRUPTED result. It
 		// must never throw (pi's convertToLlm contract).
 		convertToLlm: toLlmMessages,
-		...(opts.contextUpdates || auto ? { prepareNextTurnWithContext: ({ context }: { context: { messages: AgentMessage[]; tools?: AgentTool<any>[] } }) => {
-			const tools = swappedTools();
-			const messages = opts.contextUpdates ? opts.contextUpdates(context.messages) : [];
-			if (!tools && !messages.length) return undefined;
-			return { ...(tools ? { context: { ...context, tools } } : {}), ...(messages.length ? { messages } : {}) };
+		...(opts.contextUpdates ? { prepareNextTurnWithContext: ({ context }: { context: { messages: AgentMessage[] } }) => {
+			const messages = opts.contextUpdates!(context.messages);
+			return messages.length ? { messages } : undefined;
 		} } : {}),
 		prepareRequest: (request) => {
 			if (opts.callPurpose) {
@@ -653,21 +693,24 @@ export function createAskAgent(ctx: AskToolContext, opts: AgentBuildOptions = {}
 
 /**
  * The AUTO agent (kind "auto" sessions, core/auto-mode.ts): the auto base
- * prompt for the whole session, the general tools, and four load tools
- * that each bring one mode's instructions (as the result) and tools (from
- * the next step on). The turn starts on the mode the transcript has
- * loaded; the mode gate is turn-scoped like the practice gate.
+ * prompt and one fixed tool list for the whole session: the general tools,
+ * four load tools that each return one mode's instructions (with its
+ * plugins' instructions) and unlock its tools, and every mode's own tools,
+ * locked while their mode is not loaded. The turn starts on the mode the
+ * transcript has loaded; the mode gate is turn-scoped like the practice
+ * gate.
  */
 export function createAutoAgent(ctx: AutoToolContext, opts: AgentBuildOptions = {}) {
 	if (opts.tools !== undefined) return baseAgentOptions("auto", opts, Object.values(opts.tools));
 	const record = ctx.teacher.chatStore.getChat(ctx.teacher.chatId);
 	const gate: AutoModeGate = { mode: record ? activeAutoMode(record.messages) : null };
 	const practiceGate = createPracticeGate(ctx.practice);
-	const instructionsFor = (mode: AutoMode) => composeModeInstructions(mode, opts.promptSwitches);
+	const pluginInstructions: AutoRuntime["pluginInstructions"] = {};
+	const instructionsFor = (mode: AutoMode) => [composeModeInstructions(mode, opts.promptSwitches), ...pluginInstructions[mode] ?? []].join("\n\n---\n\n");
 	const toolsFor = (mode: AutoMode | null) => Object.values(autoTools(ctx, mode, { mode: gate, practice: practiceGate }, instructionsFor, opts.toolToggles));
-	return baseAgentOptions("auto", opts, toolsFor(gate.mode),
+	return baseAgentOptions("auto", opts, [],
 		nodeId => ctx.teacher.chatStore.getChat(ctx.teacher.chatId)?.tree?.nodes.some(node => node.id === nodeId) ?? false,
-		{ gate: practiceGate, graphNodes: ctx.practice.graphNodes }, { gate, toolsFor });
+		{ gate: practiceGate, graphNodes: ctx.practice.graphNodes }, { gate, toolsFor, pluginInstructions });
 }
 
 export type ProberAgent = ReturnType<typeof createProberAgent>;

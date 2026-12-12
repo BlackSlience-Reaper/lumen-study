@@ -153,9 +153,10 @@ export interface PluginInference {
 	complete(request: PluginInferenceRequest): Promise<AssistantMessage>;
 }
 /** The agents a contribution can target. prober, teacher and practice are the
- * lesson agents; ask answers a question session (and an auto turn in ask
- * mode); auto is an auto session's turn before it loads a mode;
- * side-question is the helper that answers a learner's fork questions — a
+ * lesson agents; ask answers a question session (and an auto session's ask
+ * mode); auto is an auto session as a whole: its instructions join the
+ * system prompt and its tools work in every mode, while the other agents'
+ * work only in their own mode; side-question is the helper that answers a learner's fork questions — a
  * single tool-less call, so it takes instructions only and never tools. */
 export type PluginAgentKind = "prober" | "teacher" | "practice" | "ask" | "auto" | "side-question";
 /** Agent contributions are additive and apply to explicitly selected agent kinds. */

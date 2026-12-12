@@ -93,6 +93,23 @@ interface Package {
 	contributionWarning?: string;
 }
 interface State { version: 1; enabled: Record<string, boolean> }
+/** A package's registration lists, captured once per contribution snapshot. */
+interface ContributionSnapshot {
+	pkg: Package;
+	activation: Activation;
+	instructions: Instructions[];
+	factories: Tools[];
+	questions: QuestionDefinition[];
+	problems: NativePluginProblemDefinition[];
+}
+/** One package's part for one agent, with each tool name's model-facing declaration. */
+interface PackageContribution {
+	instructions: string[];
+	tools: AgentTool<any>[];
+	questionTypes: PluginQuestionContribution[];
+	problemTypes: NativePluginProblemContribution[];
+	declarations: Map<string, string>;
+}
 const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
 const exists = (p: string) => { try { fs.lstatSync(p); return true; } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return false; throw e; } };
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -101,7 +118,8 @@ const operationId = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 const nativeToolName = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/;
 const agentKinds: readonly PluginAgentKind[] = ["prober", "teacher", "practice", "ask", "auto", "side-question"];
 /** The side-question helper is one tool-less call: instructions reach it, tools never do. */
-const toolAgentKinds: readonly PluginAgentKind[] = agentKinds.filter(agent => agent !== "side-question");
+type ToolAgentKind = Exclude<PluginAgentKind, "side-question">;
+const toolAgentKinds = agentKinds.filter((agent): agent is ToolAgentKind => agent !== "side-question");
 function targets(agents: PluginAgentKind[], allowed: readonly PluginAgentKind[] = agentKinds): Set<PluginAgentKind> {
 	if (!Array.isArray(agents) || !agents.length || !agents.every(agent => allowed.includes(agent))) throw new Error(`Plugin contributions require explicit nonempty ${allowed.join("/")} targets`);
 	return new Set(agents);
@@ -363,109 +381,164 @@ export function createPluginHost(deps: PluginHostDependencies) {
 		initialized = true; change();
 	}
 
-	/** One synchronous per-turn snapshot. Failed packages contribute nothing, not even instructions. */
-	function agentContributions(context: PluginToolContext, reservedToolNames: readonly string[]): PluginAgentContributions {
-		assertOpen();
-		if (!initialized) throw new PluginHostError(503, "Plugin host is not initialized");
-		if (!context || typeof context.chatId !== "string" || !context.chatId.trim() || !toolAgentKinds.includes(context.agent)) throw new PluginHostError(400, "Invalid plugin tool context");
-		const turn = Object.freeze({ chatId: context.chatId, agent: context.agent });
-		const names = new Set(reservedToolNames);
-		const result: PluginAgentContributions = { instructions: [], tools: [] };
-		// Capture ALL registration lists before any factory can change registrations.
-		const contributions = [...packages.keys()].sort().flatMap(id => {
+	// Capture ALL registration lists before any factory can change registrations.
+	function contributionSnapshot(): ContributionSnapshot[] {
+		return [...packages.keys()].sort().flatMap(id => {
 			const pkg = packages.get(id)!, activation = pkg.activation;
 			return pkg.info.enabled && activation?.ready && live(pkg, activation)
 				? [{ pkg, activation, instructions: [...activation.instructions], factories: [...activation.tools], questions: [...activation.questions.values()], problems: [...activation.problems.values()] }]
 				: [];
 		});
-		for (const { pkg, activation, instructions, factories, questions, problems } of contributions) {
+	}
+	function turnOf(context: { chatId: string; agent?: PluginAgentKind }, agent: PluginAgentKind | undefined): PluginToolContext {
+		assertOpen();
+		if (!initialized) throw new PluginHostError(503, "Plugin host is not initialized");
+		if (!context || typeof context.chatId !== "string" || !context.chatId.trim() || !agent || !(toolAgentKinds as readonly PluginAgentKind[]).includes(agent)) throw new PluginHostError(400, "Invalid plugin tool context");
+		return Object.freeze({ chatId: context.chatId, agent });
+	}
+	/** A package's contribution is all or nothing: a failure reaches its settings row instead of the turn. */
+	function contributionRecovered(pkg: Package): void {
+		if (pkg.contributionWarning === undefined) return;
+		delete pkg.contributionWarning;
+		if (pkg.restart) pkg.info.error = pkg.restart;
+		else delete pkg.info.error;
+		change(); // The current loadout recovered; independent package diagnostics remain.
+	}
+	function contributionFailed(pkg: Package, scope: string, e: unknown): void {
+		const warning = `Agent contributions (${scope}): ${errorText(e)}`;
+		if (pkg.contributionWarning === warning) return;
+		pkg.contributionWarning = warning;
+		pkg.info.error = [pkg.restart, warning].filter(Boolean).join("; ");
+		change(); // Activation stays active: views, assets and operations remain usable.
+	}
+
+	/** One package's part for one agent. Throws on any invalid or colliding
+	 *  contribution; `names` (reserved plus earlier packages) is only read. */
+	function packageContribution(entry: ContributionSnapshot, turn: PluginToolContext, names: ReadonlySet<string>): PackageContribution {
+		const { pkg, activation, instructions, factories, questions, problems } = entry;
+		const texts = instructions.filter(item => item.agents.has(turn.agent)).map(item => item.text);
+		const tools: AgentTool<any>[] = [];
+		const packageNames = new Set<string>();
+		const declarations = new Map<string, string>();
+		const declare = (name: string, description: string, parameters: unknown) => {
+			packageNames.add(name);
+			declarations.set(name, JSON.stringify({ description, parameters }));
+		};
+		for (const factory of factories.filter(item => item.agents.has(turn.agent))) {
+			if (!live(pkg, activation)) break;
+			const created: unknown = factory.create(turn);
+			if (!Array.isArray(created)) {
+				// A contract-violating async factory must not leak an unhandled rejection.
+				if (created && typeof (created as { then?: unknown }).then === "function") void Promise.resolve(created).catch(() => {});
+				throw new Error("Plugin tool factory must synchronously return a native tool array");
+			}
+			for (const tool of created as AgentTool<any>[]) {
+				if (!tool || typeof tool.name !== "string" || !nativeToolName.test(tool.name)) throw new Error("Invalid native plugin tool name (letter/underscore first, letters/digits/_/-, max 64 characters)");
+				if (names.has(tool.name) || packageNames.has(tool.name)) throw new Error(`Plugin tool name collision: ${tool.name}`);
+				if (typeof tool.execute !== "function" || typeof tool.label !== "string" || typeof tool.description !== "string" ||
+					(tool.prepareArguments !== undefined && typeof tool.prepareArguments !== "function") ||
+					(tool.executionMode !== undefined && tool.executionMode !== "parallel" && tool.executionMode !== "sequential") ||
+					(tool.replay !== undefined && tool.replay !== "safe" && tool.replay !== "never")) throw new Error(`Invalid native plugin tool definition: ${tool.name}`);
+				try {
+					validatePluginSchema(tool.parameters);
+					if (tool.outputSchema !== undefined) validatePluginSchema(tool.outputSchema);
+				} catch (error) { throw new Error(`Invalid native plugin tool schema (${tool.name}): ${errorText(error)}`); }
+				declare(tool.name, tool.description, tool.parameters);
+				const execute = tool.execute, prepare = tool.prepareArguments;
+				const requireActive = () => { if (!live(pkg, activation)) throw new PluginHostError(409, `Plugin ${pkg.info.id} is disabled or unavailable`); };
+				tools.push({
+					...tool,
+					...(prepare ? { prepareArguments: args => { requireActive(); return prepare.call(tool, args); } } : {}),
+					async execute(toolCallId, input, signal, onUpdate) {
+						requireActive();
+						const combined = signal ? AbortSignal.any([signal, activation.controller.signal]) : activation.controller.signal;
+						combined.throwIfAborted();
+						const output = await execute.call(tool, toolCallId, input, combined, onUpdate ? update => {
+							if (live(pkg, activation) && !combined.aborted) onUpdate(update);
+						} : undefined);
+						combined.throwIfAborted();
+						return output;
+					},
+				});
+			}
+		}
+		const questionTypes: PluginQuestionContribution[] = [];
+		const variant = turn.agent === "prober" ? "probe" : turn.agent === "teacher" ? "teach" : undefined;
+		if (variant) for (const definition of questions) {
+			const tool = definition[variant];
+			if (!tool) continue;
+			if (names.has(tool.toolName) || packageNames.has(tool.toolName)) throw new Error(`Plugin tool name collision: ${tool.toolName}`);
+			const parameters = createPluginQuestionParameters(definition, variant);
+			validatePluginSchema(parameters);
+			declare(tool.toolName, tool.description, parameters);
+			questionTypes.push(Object.freeze({
+				pluginId: pkg.info.id, definition, variant, signal: activation.controller.signal,
+				requireActive() { if (!live(pkg, activation)) throw new PluginHostError(409, `Plugin ${pkg.info.id} is disabled or unavailable`); },
+			}));
+		}
+		const problemTypes: NativePluginProblemContribution[] = [];
+		if (turn.agent === "practice") for (const definition of problems) {
+			const tool = definition.tool;
+			if (names.has(tool.toolName) || packageNames.has(tool.toolName)) throw new Error(`Plugin tool name collision: ${tool.toolName}`);
+			const parameters = createPluginProblemParameters(definition);
+			validatePluginSchema(parameters);
+			declare(tool.toolName, tool.description, parameters);
+			problemTypes.push(Object.freeze({ pluginId: pkg.info.id, definition,
+				signal: AbortSignal.any([activation.controller.signal, problemControllers.get(definition)!.signal]),
+				requireActive() {
+					if (!live(pkg, activation) || activation.problems.get(definition.id) !== definition) throw new PluginHostError(409, `Plugin ${pkg.info.id} is disabled or unavailable`);
+				} }));
+		}
+		return { instructions: texts, tools, questionTypes, problemTypes, declarations };
+	}
+	function addContribution(result: PluginAgentContributions, part: PackageContribution): void {
+		result.instructions.push(...part.instructions);
+		result.tools.push(...part.tools);
+		if (part.questionTypes.length) (result.questionTypes ??= []).push(...part.questionTypes);
+		if (part.problemTypes.length) (result.problemTypes ??= []).push(...part.problemTypes);
+	}
+
+	/** One synchronous per-turn snapshot. Failed packages contribute nothing, not even instructions. */
+	function agentContributions(context: PluginToolContext, reservedToolNames: readonly string[]): PluginAgentContributions {
+		const turn = turnOf(context, context?.agent);
+		const names = new Set(reservedToolNames);
+		const result: PluginAgentContributions = { instructions: [], tools: [] };
+		for (const entry of contributionSnapshot()) {
 			try {
-				const texts = instructions.filter(item => item.agents.has(turn.agent)).map(item => item.text);
-				const tools: AgentTool<any>[] = [];
-				const packageNames = new Set<string>();
-				for (const factory of factories.filter(item => item.agents.has(turn.agent))) {
-					if (!live(pkg, activation)) break;
-					const created: unknown = factory.create(turn);
-					if (!Array.isArray(created)) {
-						// A contract-violating async factory must not leak an unhandled rejection.
-						if (created && typeof (created as { then?: unknown }).then === "function") void Promise.resolve(created).catch(() => {});
-						throw new Error("Plugin tool factory must synchronously return a native tool array");
-					}
-					for (const tool of created as AgentTool<any>[]) {
-						if (!tool || typeof tool.name !== "string" || !nativeToolName.test(tool.name)) throw new Error("Invalid native plugin tool name (letter/underscore first, letters/digits/_/-, max 64 characters)");
-						if (names.has(tool.name) || packageNames.has(tool.name)) throw new Error(`Plugin tool name collision: ${tool.name}`);
-						if (typeof tool.execute !== "function" || typeof tool.label !== "string" || typeof tool.description !== "string" ||
-							(tool.prepareArguments !== undefined && typeof tool.prepareArguments !== "function") ||
-							(tool.executionMode !== undefined && tool.executionMode !== "parallel" && tool.executionMode !== "sequential") ||
-							(tool.replay !== undefined && tool.replay !== "safe" && tool.replay !== "never")) throw new Error(`Invalid native plugin tool definition: ${tool.name}`);
-						try {
-							validatePluginSchema(tool.parameters);
-							if (tool.outputSchema !== undefined) validatePluginSchema(tool.outputSchema);
-						} catch (error) { throw new Error(`Invalid native plugin tool schema (${tool.name}): ${errorText(error)}`); }
-						packageNames.add(tool.name);
-						const execute = tool.execute, prepare = tool.prepareArguments;
-						const requireActive = () => { if (!live(pkg, activation)) throw new PluginHostError(409, `Plugin ${pkg.info.id} is disabled or unavailable`); };
-						tools.push({
-							...tool,
-							...(prepare ? { prepareArguments: args => { requireActive(); return prepare.call(tool, args); } } : {}),
-							async execute(toolCallId, input, signal, onUpdate) {
-								requireActive();
-								const combined = signal ? AbortSignal.any([signal, activation.controller.signal]) : activation.controller.signal;
-								combined.throwIfAborted();
-								const output = await execute.call(tool, toolCallId, input, combined, onUpdate ? update => {
-									if (live(pkg, activation) && !combined.aborted) onUpdate(update);
-								} : undefined);
-								combined.throwIfAborted();
-								return output;
-							},
-						});
-					}
-				}
-				const questionTypes: PluginQuestionContribution[] = [];
-				const variant = turn.agent === "prober" ? "probe" : turn.agent === "teacher" ? "teach" : undefined;
-				if (variant) for (const definition of questions) {
-					const tool = definition[variant];
-					if (!tool) continue;
-					if (names.has(tool.toolName) || packageNames.has(tool.toolName)) throw new Error(`Plugin tool name collision: ${tool.toolName}`);
-					validatePluginSchema(createPluginQuestionParameters(definition, variant));
-					packageNames.add(tool.toolName);
-					questionTypes.push(Object.freeze({
-						pluginId: pkg.info.id, definition, variant, signal: activation.controller.signal,
-						requireActive() { if (!live(pkg, activation)) throw new PluginHostError(409, `Plugin ${pkg.info.id} is disabled or unavailable`); },
-					}));
-				}
-				const problemTypes: NativePluginProblemContribution[] = [];
-				if (turn.agent === "practice") for (const definition of problems) {
-					const tool = definition.tool;
-					if (names.has(tool.toolName) || packageNames.has(tool.toolName)) throw new Error(`Plugin tool name collision: ${tool.toolName}`);
-					validatePluginSchema(createPluginProblemParameters(definition));
-					packageNames.add(tool.toolName);
-					problemTypes.push(Object.freeze({ pluginId: pkg.info.id, definition,
-						signal: AbortSignal.any([activation.controller.signal, problemControllers.get(definition)!.signal]),
-						requireActive() {
-							if (!live(pkg, activation) || activation.problems.get(definition.id) !== definition) throw new PluginHostError(409, `Plugin ${pkg.info.id} is disabled or unavailable`);
-						} }));
-				}
-				if (!live(pkg, activation)) continue;
-				for (const name of packageNames) names.add(name);
-				result.instructions.push(...texts);
-				result.tools.push(...tools);
-				if (questionTypes.length) (result.questionTypes ??= []).push(...questionTypes);
-				if (problemTypes.length) (result.problemTypes ??= []).push(...problemTypes);
-				if (pkg.contributionWarning !== undefined) {
-					delete pkg.contributionWarning;
-					if (pkg.restart) pkg.info.error = pkg.restart;
-					else delete pkg.info.error;
-					change(); // The current loadout recovered; independent package diagnostics remain.
-				}
+				const part = packageContribution(entry, turn, names);
+				if (!live(entry.pkg, entry.activation)) continue;
+				for (const name of part.declarations.keys()) names.add(name);
+				addContribution(result, part);
+				contributionRecovered(entry.pkg);
 			} catch (e) {
-				if (!live(pkg, activation)) continue;
-				const warning = `Agent contributions (${turn.agent}): ${errorText(e)}`;
-				if (pkg.contributionWarning !== warning) {
-					pkg.contributionWarning = warning;
-					pkg.info.error = [pkg.restart, warning].filter(Boolean).join("; ");
-					change(); // Activation stays active: views, assets and operations remain usable.
+				if (live(entry.pkg, entry.activation)) contributionFailed(entry.pkg, turn.agent, e);
+			}
+		}
+		return result;
+	}
+
+	/** An auto session's snapshot: every tool-taking agent's contributions at
+	 *  once, since the session declares all of its modes' tools from the start. A package
+	 *  whose same-named tool differs between agents contributes nothing. */
+	function autoContributions(context: { chatId: string }, reservedToolNames: readonly string[]): Record<ToolAgentKind, PluginAgentContributions> {
+		const turns = toolAgentKinds.map(agent => turnOf(context, agent));
+		const names = new Set(reservedToolNames);
+		const result = Object.fromEntries(toolAgentKinds.map(agent => [agent, { instructions: [], tools: [] }])) as unknown as Record<ToolAgentKind, PluginAgentContributions>;
+		for (const entry of contributionSnapshot()) {
+			try {
+				const parts = toolAgentKinds.map((agent, i) => [agent, packageContribution(entry, turns[i]!, names)] as const);
+				const declared = new Map<string, { agent: ToolAgentKind; declaration: string }>();
+				for (const [agent, part] of parts) for (const [name, declaration] of part.declarations) {
+					const earlier = declared.get(name);
+					if (earlier && earlier.declaration !== declaration) throw new Error(`Plugin tool ${name} differs between the ${earlier.agent} and ${agent} agents; an auto session declares one definition per tool name`);
+					declared.set(name, earlier ?? { agent, declaration });
 				}
+				if (!live(entry.pkg, entry.activation)) continue;
+				for (const name of declared.keys()) names.add(name);
+				for (const [agent, part] of parts) addContribution(result[agent], part);
+				contributionRecovered(entry.pkg);
+			} catch (e) {
+				if (live(entry.pkg, entry.activation)) contributionFailed(entry.pkg, "auto", e);
 			}
 		}
 		return result;
@@ -488,6 +561,7 @@ export function createPluginHost(deps: PluginHostDependencies) {
 		initialize: () => enqueue(initializeInternal),
 		agentContributions,
 		agentInstructions,
+		autoContributions,
 		resolveQuestionType(pluginId: string, typeId: string, contractVersion: number): PluginQuestionResolution {
 			assertOpen();
 			if (!initialized) throw new PluginHostError(503, "Plugin host is not initialized");
