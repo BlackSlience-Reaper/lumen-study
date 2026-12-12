@@ -1,8 +1,8 @@
 /**
  * The Antigravity CLI's supporting reads: discovery, the version gate, the
- * model list and its bundled-catalog twins, plan usage, the Settings status
- * endpoint's request gate, and the opt-in's settings shape. Synthetic CLI
- * output only; nothing here runs `agy`.
+ * environment every CLI process gets, the model list and its bundled-catalog
+ * twins, plan usage, the Settings status endpoint's request gate, and the
+ * opt-in's settings shape. Synthetic CLI output only; nothing here runs `agy`.
  */
 
 import assert from "node:assert/strict";
@@ -11,7 +11,7 @@ import { afterEach, test } from "node:test";
 import { getSupportedThinkingLevels, type Api, type Model } from "@earendil-works/pi-ai";
 import { resolveAgyBinary } from "../src/agent/antigravity/binary.ts";
 import { antigravityModels, configureAntigravityModelStorage, parseAgyModels, refreshAntigravityModels, resetAntigravityCatalog, resolveAntigravityCliModelId, toAntigravityModels, type AgyModelRow } from "../src/agent/antigravity/catalog.ts";
-import { inspectAgyInstallation } from "../src/agent/antigravity/installation.ts";
+import { agyCliEnv, inspectAgyInstallation, runAgy } from "../src/agent/antigravity/installation.ts";
 import { parseAgyUsage, readAgyUsage } from "../src/agent/antigravity/usage.ts";
 import { ANTIGRAVITY_MINIMUM_VERSION } from "../src/core/contracts/antigravity.ts";
 import { isProviderKeyRefusal, providerKeyMissing, sanitizeUserSettings } from "../src/core/settings.ts";
@@ -56,6 +56,21 @@ test("the version gate reports only a version and its relation to the minimum", 
 	assert.deepEqual(await inspect("1.5.24\n"), { state: "update-required", version: "1.5.24", minimumVersion: ANTIGRAVITY_MINIMUM_VERSION });
 	assert.equal((await inspect("agy version C:\\secret\\path")).state, "version-unchecked");
 	assert.equal((await inspect(new Error("timeout"))).state, "version-unchecked");
+});
+
+// The CLI's background self-update flashed a terminal window on Windows (2026-12-12).
+test("only on Windows does the CLI's environment switch off its self-update", () => {
+	const base: NodeJS.ProcessEnv = { NODE_ENV: "test", PATH: "/usr/bin" };
+	assert.deepEqual(agyCliEnv("win32", base), { NODE_ENV: "test", PATH: "/usr/bin", AGY_CLI_DISABLE_AUTO_UPDATE: "true" });
+	assert.deepEqual(base, { NODE_ENV: "test", PATH: "/usr/bin" });
+	assert.equal(agyCliEnv("darwin", base), base);
+	assert.equal(agyCliEnv("linux", base), base);
+});
+
+test("a bounded CLI command runs with that environment", async () => {
+	const seen = await runAgy(process.execPath, ["-e", "process.stdout.write(process.env.AGY_CLI_DISABLE_AUTO_UPDATE ?? 'unset')"], 10_000);
+	assert.equal(seen, agyCliEnv().AGY_CLI_DISABLE_AUTO_UPDATE ?? "unset");
+	if (process.platform === "win32") assert.equal(seen, "true");
 });
 
 test("only id/name lines of `agy models` are read", () => {

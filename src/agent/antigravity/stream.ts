@@ -22,7 +22,6 @@ import {
 	type UserMessage,
 } from "@earendil-works/pi-ai";
 
-import { externalCliEnv } from "../../core/auth-env.ts";
 import { ANTIGRAVITY_MINIMUM_VERSION } from "../../core/contracts/antigravity.ts";
 import { addLiveProcess, getLiveProcess, removeLiveProcess, type LiveProcess } from "../claude-code/live-processes.ts";
 import { configurationForReuse, conversationForReuse, trailingForReuse, withNotes } from "../claude-code/reuse-context.ts";
@@ -31,7 +30,7 @@ import { replayLength, toClaudeInput } from "../claude-code/transcript.ts";
 import { offerWorkerContinuation } from "../worker-request-admission.ts";
 import { getAgyBinary } from "./binary.ts";
 import { resolveAntigravityCliModelId } from "./catalog.ts";
-import { inspectAgyInstallation, runAgy, type RunAgy } from "./installation.ts";
+import { agyCliEnv, inspectAgyInstallation, runAgy, type RunAgy } from "./installation.ts";
 
 /**
  * The Antigravity CLI (`agy`) as a model engine, the way Claude Code is one
@@ -612,8 +611,8 @@ export function createAntigravityStreamFunction(runProcess: RunAgyProcess, clean
 	return (model, context, options) => {
 		const stream = createAssistantMessageEventStream();
 		const turn = new AgyTurn(stream, model);
-		// External CLIs own their authentication: Lumen Study's saved keys are never passed.
-		const env = externalCliEnv();
+		// No saved keys, and on Windows no CLI self-update (see agyCliEnv).
+		const env = agyCliEnv();
 		// Map the grouped catalog model + chosen effort back to the CLI's real `--model` id.
 		const cliModel = resolveAntigravityCliModelId(model, options?.reasoning);
 		// An existing child must not retain stale authentication/routing or a different effort.
