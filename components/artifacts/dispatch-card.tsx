@@ -1,11 +1,15 @@
 "use client";
 
 import { useContext, useEffect, useState } from "react";
-import { CheckIcon, SettingsIcon, XIcon } from "lucide-react";
+import { CheckIcon, PanelTopOpenIcon, SettingsIcon, XIcon } from "lucide-react";
 import { JobsContext } from "@/components/jobs-context";
 import { ChatActionsContext } from "@/components/chat";
-import { isModelsRefusal, isProviderKeyRefusal, type JobKind, type JobRecord } from "@/src/core";
+import { isModelsRefusal, isProviderKeyRefusal, steerIdOf, type JobKind, type JobRecord } from "@/src/core";
 import { BrailleSpinner } from "@/components/braille-spinner";
+import { useFigureWindow, type FigureWindowApi } from "@/components/figure-window-context";
+import { demoItemKey, drawingItemKey, figureItemKey, type FigureWindowItem } from "@/components/figure-window-items";
+import { useFigureStrings } from "@/components/i18n/figures";
+import { cn } from "@/lib/utils";
 
 /**
  * The dispatch card (contracts.ts "THE ASYNC PROTOCOL" §4): the tool-call
@@ -18,6 +22,11 @@ import { BrailleSpinner } from "@/components/braille-spinner";
  *   done/error  → quiet one-liner ("finished" / "failed") — the artifact
  *                 itself arrives in the steer message right below, so the
  *                 box must not duplicate it.
+ *
+ * A finished figure or demo's line opens it in the figure window (owner,
+ * 2026-12-12): the window shows it as soon as it is made, before it reaches
+ * the transcript, and this line is the way back to it once the window is
+ * closed. It stays a button after the delivery (the same window item).
  */
 const KIND_LABEL: Record<JobKind, string> = {
 	research: "Research agent",
@@ -27,8 +36,22 @@ const KIND_LABEL: Record<JobKind, string> = {
 	plugin: "Plugin worker",
 };
 
+/** The window's item for a finished figure or demo job: the figure or demo
+ *  itself (one key before and after its delivery), else the drawing that
+ *  says it is ready while an open prediction question holds it back. */
+function finishedJobItem(api: FigureWindowApi, job: JobRecord): FigureWindowItem | undefined {
+	if (job.kind !== "demo" && job.kind !== "visual") return undefined;
+	const messageId = steerIdOf(job.id);
+	const made = api.itemOf(job.kind === "demo" ? demoItemKey(messageId) : figureItemKey(messageId));
+	if (made) return made;
+	const held = api.itemOf(drawingItemKey(job.id));
+	return held?.kind === "drawing" && held.ready ? held : undefined;
+}
+
 export function DispatchCard({ toolCallId, kind }: { toolCallId: string; kind: JobKind }) {
 	const jobs = useContext(JobsContext);
+	const windowApi = useFigureWindow();
+	const t = useFigureStrings();
 	const job = jobs.find((j) => j.toolCallId === toolCallId) ?? null;
 	const label = kind === "plugin" ? job?.plugin?.label || job?.plugin?.toolName || KIND_LABEL.plugin : KIND_LABEL[kind];
 
@@ -48,6 +71,29 @@ export function DispatchCard({ toolCallId, kind }: { toolCallId: string; kind: J
 		return <DispatchRefusedCard label={label} line="needs a provider key" button="Add a key" />;
 	}
 	const failed = job.status === "error";
+	const item = !failed && windowApi ? finishedJobItem(windowApi, job) : undefined;
+	if (item && windowApi) {
+		const showing = windowApi.current?.key === item.key;
+		return (
+			<button
+				type="button"
+				data-testid="dispatch-settled"
+				data-item-kind={item.kind}
+				aria-pressed={showing}
+				title={showing ? t.closeFigureWindow : t.showInFigureWindow}
+				onClick={() => windowApi.toggle(item)}
+				className="-mx-1.5 flex w-fit max-w-full cursor-pointer items-center gap-2 rounded-md px-1.5 py-0.5 text-left text-xs text-muted-foreground transition-colors hover:bg-muted"
+			>
+				<CheckIcon className="size-3.5" />
+				<span className="font-medium uppercase tracking-wide">{label}</span>
+				<span>finished</span>
+				<span className={cn("ml-1 flex shrink-0 items-center gap-1", showing && "text-primary")}>
+					<PanelTopOpenIcon aria-hidden className="size-3.5" />
+					{showing ? t.rowShowing : t.rowOpen}
+				</span>
+			</button>
+		);
+	}
 	return (
 		<div
 			className="flex items-center gap-2 text-xs text-muted-foreground"

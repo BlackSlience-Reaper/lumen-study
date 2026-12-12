@@ -17,8 +17,10 @@ import { parseHTML } from "linkedom";
 import { buildAbortSteer, buildJobFailureSteer, buildSubagentSteer } from "../src/core/contracts.ts";
 import { projectView, type JobRecord, type LhMessage } from "../src/core/index.ts";
 import { demoItemKey, drawingItemKey, figureItemKey, figureWindowItems, jobItems, formatElapsed, type FigureWindowItem } from "../components/figure-window-items.ts";
-import { diagramLanguages, useFigureWindowState, type FigureWindowApi } from "../components/figure-window-context.tsx";
+import { diagramLanguages, FigureWindowContext, useFigureWindowState, type FigureWindowApi } from "../components/figure-window-context.tsx";
 import { FigureWindow } from "../components/figure-window.tsx";
+import { DispatchCard } from "../components/artifacts/dispatch-card.tsx";
+import { JobsContext } from "../components/jobs-context.ts";
 
 const dom = parseHTML("<html><body></body></html>");
 Object.assign(globalThis, { window: dom.window, document: dom.document, Element: dom.window.Element, IS_REACT_ACT_ENVIRONMENT: true });
@@ -173,6 +175,59 @@ describe("the drawing in the window", () => {
 		assert.match(html, /data-item-kind="demo"/);
 		assert.match(html, /data-testid="demo-iframe"/);
 		assert.doesNotMatch(html, /figure-drawing-window/);
+	});
+});
+
+describe("a finished figure or demo's dispatch line", () => {
+	const windowOf = (jobs: JobRecord[], record: LhMessage[], pick: (items: FigureWindowItem[]) => FigureWindowItem | null = () => null, toggle = (_item: FigureWindowItem) => {}): FigureWindowApi => {
+		const items = figureWindowItems({ record, view: projectView(record), figureLanguages: mermaid, jobs });
+		return { items, current: pick(items), itemOf: (key) => items.find((item) => item.key === key), show() {}, toggle, close() {} };
+	};
+	const line = (jobs: JobRecord[], windowApi: FigureWindowApi | null, toolCallId = "d1", kind: "demo" | "visual" = "demo") => (
+		<JobsContext.Provider value={jobs}>
+			<FigureWindowContext.Provider value={windowApi}><DispatchCard toolCallId={toolCallId} kind={kind} /></FigureWindowContext.Provider>
+		</JobsContext.Provider>
+	);
+	const html = (...args: Parameters<typeof line>) => renderToStaticMarkup(line(...args));
+	const button = /<button type="button" data-testid="dispatch-settled" data-item-kind="([a-z]+)" aria-pressed="(true|false)"/;
+
+	it("opens the made demo before its delivery, and says when the window shows it", () => {
+		const closed = html(made, windowOf(made, dispatched));
+		assert.deepEqual(button.exec(closed)?.slice(1), ["demo", "false"]);
+		assert.match(closed, />finished</, "still the finished line");
+		assert.match(closed, />Open</);
+		const shown = html(made, windowOf(made, dispatched, (items) => items.find((item) => item.kind === "demo")!));
+		assert.deepEqual(button.exec(shown)?.slice(1), ["demo", "true"]);
+		assert.match(shown, />Showing</);
+	});
+	it("a figure's line too; after the delivery it opens the same item", () => {
+		assert.deepEqual(button.exec(html(made, windowOf(made, dispatched), "v1", "visual"))?.slice(1), ["figure", "false"]);
+		const delivered = deliver(dispatched, made[1]!);
+		const windowApi = windowOf(made, delivered);
+		assert.equal(windowApi.itemOf(demoItemKey("steer_jd"))?.kind, "demo");
+		assert.deepEqual(button.exec(html(made, windowApi))?.slice(1), ["demo", "false"]);
+	});
+	it("while a prediction holds it back, it opens the drawing that says it is ready", () => {
+		assert.deepEqual(button.exec(html(made, windowOf(made, asking("predict"))))?.slice(1), ["drawing", "false"]);
+	});
+	it("a running, failed or unusable job, and a page without the window, keep their old lines", () => {
+		assert.doesNotMatch(html(running, windowOf(running, dispatched)), /dispatch-settled/, "running: the activity card");
+		const failed = [job("jd", "demo", "d1", { status: "error", error: "Builder timed out." })];
+		assert.match(html(failed, windowOf(failed, dispatched, () => null)), /<div[^>]*data-testid="dispatch-settled"[^>]*>.*failed/);
+		const unusable = [job("jd", "demo", "d1", { status: "done", result: { title: "x", html: "" } as never })];
+		assert.match(html(unusable, windowOf(unusable, dispatched)), /<div[^>]*data-testid="dispatch-settled"/, "nothing to show: not a button");
+		assert.match(html(made, null), /<div[^>]*data-testid="dispatch-settled"/, "no figure window (previews, tests)");
+	});
+	it("a click toggles the window on it", async () => {
+		const toggled: FigureWindowItem[] = [];
+		const box = document.createElement("div");
+		document.body.appendChild(box);
+		const clickRoot = createRoot(box);
+		await act(async () => { clickRoot.render(line(made, windowOf(made, dispatched, () => null, (item) => toggled.push(item)))); });
+		await act(async () => { (box.querySelector('[data-testid="dispatch-settled"]') as HTMLElement).click(); });
+		assert.deepEqual(toggled.map((item) => item.key), [demoItemKey("steer_jd")]);
+		await act(async () => { clickRoot.unmount(); });
+		box.remove();
 	});
 });
 
