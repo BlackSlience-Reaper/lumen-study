@@ -292,8 +292,12 @@ describe("desktop packaging policy", () => {
 	it("deb has public maintainer metadata and a matching desktop identity", () => {
 		const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 		assert.equal(pkg.author.name, "BlackSlience-Reaper");
-		assert.equal(pkg.homepage, "https://github.com/BlackSlience-Reaper/lumen-study");
+		// The renamed account: the old name is free for anyone to register.
+		assert.equal(pkg.homepage, "https://github.com/Harukili0321/lumen-study");
 		assert.equal(pkg.desktopName, "lumen-study.desktop");
+		// fpm refuses a deb without a maintainer, and author has no email.
+		assert.equal(config.linux.maintainer, "Harukili0321 <228295432+Harukili0321@users.noreply.github.com>");
+		assert.match(config.linux.maintainer, /^[^<>]+ <[^<>@\s]+@[^<>@\s]+>$/);
 	});
 });
 
