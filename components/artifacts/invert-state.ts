@@ -10,7 +10,9 @@ import { ChatActionsContext } from "@/components/chat";
  * on the next sync, so a figure shown again (the figure window stepping
  * back to it) would read the old value: the last value set in this app
  * session wins over the record's. Without a chat page (tests, previews) the
- * switch stays local-only.
+ * switch stays local-only. A finished figure or demo the window shows before
+ * its delivery has no steer yet: the route keeps the switch on its job, and
+ * the delivery moves it onto the steer (owner, 2026-12-12).
  */
 const latest = new Map<string, boolean>();
 

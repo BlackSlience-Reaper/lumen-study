@@ -14,7 +14,7 @@ import { afterEach, describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createRoot, type Root } from "react-dom/client";
 import { parseHTML } from "linkedom";
-import { buildAbortSteer, buildJobFailureSteer, buildSubagentSteer } from "../src/core/contracts.ts";
+import { buildAbortSteer, buildJobFailureSteer, buildSubagentSteer, setSteerUiInverted } from "../src/core/contracts.ts";
 import { projectView, type JobRecord, type LhMessage } from "../src/core/index.ts";
 import { demoItemKey, drawingItemKey, figureItemKey, figureWindowItems, jobItems, formatElapsed, type FigureWindowItem } from "../components/figure-window-items.ts";
 import { diagramLanguages, FigureWindowContext, useFigureWindowState, type FigureWindowApi } from "../components/figure-window-context.tsx";
@@ -86,6 +86,15 @@ describe("figures and demos being made", () => {
 		const after = figureWindowItems({ record: delivered, view: projectView(delivered), figureLanguages: mermaid, jobs: made });
 		assert.deepEqual(after.map((item) => item.kind), ["diagram", "figure", "demo"]);
 		assert.deepEqual(after.slice(1).map((item) => item.key), items.slice(1).map((item) => item.key), "the delivery takes the same place in the window");
+	});
+	it("a finished one's invert switch is the one set before its delivery, which its job keeps", () => {
+		const switched = [{ ...made[0]!, ui: { inverted: true } }, made[1]!];
+		const items = figureWindowItems({ record: dispatched, view: projectView(dispatched), figureLanguages: mermaid, jobs: switched });
+		assert.deepEqual(items.slice(1).map((item) => item.kind === "figure" || item.kind === "demo" ? item.inverted : undefined), [true, false]);
+		const delivered = setSteerUiInverted(deliver(dispatched, made[0]!), "steer_jv", true);
+		const after = figureWindowItems({ record: delivered, view: projectView(delivered), figureLanguages: mermaid, jobs: switched });
+		const figure = after.find((item) => item.key === figureItemKey("steer_jv"));
+		assert.equal(figure?.kind === "figure" && figure.inverted, true, "delivered, the steer carries it");
 	});
 	it("a finished job without a usable result stays a drawing until its failure arrives", () => {
 		const unusable = [job("jv", "visual", "v1", { status: "done", result: { svg: "" } as never })];

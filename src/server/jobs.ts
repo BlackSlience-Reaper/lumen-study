@@ -62,8 +62,11 @@ import {
 	buildJobFailureSteer,
 	buildSubagentSteer,
 	isSubagentFailure,
+	setSteerUiInverted,
 	steerDelivered,
+	steerIdOf,
 	type JobRecord,
+	type SteerDetails,
 	type SteerMessage,
 } from "../core/contracts.ts";
 import type { TurnInput, UserSteerInput } from "../core/input-events.ts";
@@ -757,11 +760,33 @@ function finalizeJob(jobId: string): void {
 		if (!job) return;
 		if (!job.delivery) job = normalizeLegacyResult(job);
 		if (job.delivery?.status !== "pending") return;
+		// Before the acknowledgement: a crash in between carries it again.
+		carryJobUi(job);
 		stores.jobStore.updateJob(jobId, { delivery: { ...job.delivery, status: "delivered" } });
 	} catch (error) {
 		// The conversation is already durable. A bookkeeping failure must
 		// never replay that marker or turn a successful worker into a failure.
 		console.error(`[job ${jobId}] delivery acknowledgement failed:`, error);
+	}
+}
+
+/** The invert switch the learner set on a finished figure or demo before
+ *  its delivery (JobRecord.ui, the artifact-ui route) moves onto the saved
+ *  steer, unless the steer has its own: one set after the steer was saved
+ *  is newer. A view preference: a failure here never holds up the
+ *  acknowledgement. */
+function carryJobUi(job: JobRecord): void {
+	const inverted = job.ui?.inverted;
+	if (inverted === undefined) return;
+	try {
+		const chat = stores.chatStore.getChat(job.chatId);
+		const id = steerIdOf(job.id);
+		const steer = chat?.messages.find((message) => message.id === id);
+		const details = (steer as { details?: unknown } | undefined)?.details as Partial<SteerDetails> | undefined;
+		if (!chat || !details || (details.kind !== "demo" && details.kind !== "visual") || details.ui?.inverted !== undefined) return;
+		stores.chatStore.saveMessages(job.chatId, setSteerUiInverted(chat.messages, id, inverted));
+	} catch (error) {
+		console.error(`[job ${job.id}] moving the invert switch onto its steer failed:`, error);
 	}
 }
 

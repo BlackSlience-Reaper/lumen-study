@@ -59,6 +59,13 @@ export interface JobRecord {
 	 * until the runner's capture lands — renderers show "—", never zero. */
 	usage?: JobUsage;
 	plugin?: PluginJobMetadata;
+	/** The learner's invert switch, set on a finished figure or demo before
+	 *  its delivery (owner, 2026-12-12): the figure window shows the result
+	 *  while its steer waits out an open question. The artifact-ui route
+	 *  keeps the switch here until the steer is saved; acknowledging the
+	 *  delivery moves it onto the steer (SteerDetails.ui). Same view-only
+	 *  preference: never reaches the teacher. */
+	ui?: { inverted?: boolean };
 }
 
 /** Accumulated model usage for one worker run: token totals plus a call

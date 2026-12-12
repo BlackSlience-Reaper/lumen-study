@@ -259,14 +259,17 @@ export function predictionOpen(record: readonly LhMessage[]): boolean {
 
 /** A figure or demo item from its finished job, before its delivery: under
  *  the key and message id the delivered one will have, so the delivery
- *  changes nothing in the window (no new arrival, no reload of a running demo). */
+ *  changes nothing in the window (no new arrival, no reload of a running demo).
+ *  Its invert switch is the one set before the delivery, which the job keeps
+ *  until the steer is saved (the artifact-ui route). */
 function madeItem(job: JobRecord, locale: AppLanguage): FigureWindowFigure | FigureWindowDemo {
 	const messageId = steerIdOf(job.id);
+	const inverted = job.ui?.inverted ?? false;
 	if (job.kind === "demo") {
 		const result = job.result as DemoResult;
-		return { kind: "demo", key: demoItemKey(messageId), name: result.title, messageId, result, inverted: false };
+		return { kind: "demo", key: demoItemKey(messageId), name: result.title, messageId, result, inverted };
 	}
-	return { kind: "figure", key: figureItemKey(messageId), name: figureStrings(locale).newFigure, messageId, result: job.result as VisualResult, inverted: false };
+	return { kind: "figure", key: figureItemKey(messageId), name: figureStrings(locale).newFigure, messageId, result: job.result as VisualResult, inverted };
 }
 
 /**
