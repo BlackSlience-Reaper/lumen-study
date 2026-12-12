@@ -11,6 +11,8 @@ Lumen Study can use an externally installed **Antigravity CLI** (`agy`) as a mod
 
 The minimum version is **1.5.25** ([contract](../src/core/contracts/antigravity.ts)), the version the adapter was verified against. The check runs only `agy --version`. Fresh model processes check again and refuse old or unverifiable versions. Update with `agy update`.
 
+On Windows, Lumen Study starts the CLI with its self-update switched off (`AGY_CLI_DISABLE_AUTO_UPDATE=true`; the CLI takes only `true`, not `1`). The CLI checks for updates at most every 15 minutes, in a background process that runs `agy --version` in a console it does not hide, so a terminal window used to flash when the app opened or refreshed models. The CLI still updates itself when you run it in a terminal; if you use it only through Lumen Study, run `agy update` now and then. macOS and Linux keep the CLI's own self-update.
+
 Disabling the opt-in blocks future requests without changing saved model selections or signing the CLI out. It does not interrupt a turn that is already running.
 
 ## Models

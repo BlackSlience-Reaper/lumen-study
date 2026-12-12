@@ -21,6 +21,7 @@ import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
 import { Type } from "typebox";
 
 import { toAntigravityModels } from "../src/agent/antigravity/catalog.ts";
+import { agyCliEnv } from "../src/agent/antigravity/installation.ts";
 import { asAgentMessages, toLlmMessages, type LhMessage } from "../src/core/native-messages.ts";
 import { todoReminderText } from "../src/core/todo.ts";
 import { AGY_AGENT_NAME, AGY_NOT_FOUND_MESSAGE, AGY_REPLAY_PREFACE, AGY_SERVER_NAME, createAgyLauncher, createAntigravityStreamFunction, parseAgyLine, toAgyAgentFile, toAgyArgs, toAgyStdinLine, type RunAgyProcess } from "../src/agent/antigravity/stream.ts";
@@ -268,6 +269,14 @@ test("a failed result, a silent exit and a missing CLI are reported as errors", 
 
 	const missing = createAntigravityStreamFunction(createAgyLauncher({ findBinary: () => null }));
 	assert.equal((await collect(missing(getModel(), normalizeContext({ messages: [HI], tools: [] })))).message.errorMessage, AGY_NOT_FOUND_MESSAGE);
+});
+
+test("a turn starts the CLI with the agy environment: no self-update on Windows", async () => {
+	let env: NodeJS.ProcessEnv | undefined;
+	const stream = createAntigravityStreamFunction((_args, options) => { env = options.env; return null; });
+	await collect(stream(getModel(), normalizeContext({ messages: [HI], tools: [] })));
+	assert.equal(env?.AGY_CLI_DISABLE_AUTO_UPDATE, agyCliEnv().AGY_CLI_DISABLE_AUTO_UPDATE);
+	if (process.platform === "win32") assert.equal(env?.AGY_CLI_DISABLE_AUTO_UPDATE, "true");
 });
 
 test("the launcher refuses a CLI below the minimum version without starting it", async () => {
