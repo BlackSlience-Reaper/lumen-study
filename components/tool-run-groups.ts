@@ -373,15 +373,27 @@ export function runSummaryText(summary: RunSummary, locale: AppLanguage = "en"):
 
 /** The live header (owner, 2026-12-06, like Claude): the newest step row's
  *  action in the present tense — "Reading notes.md", "Drawing" — or, for a
- *  thought, its first line.
+ *  thought, its first line. Once the newest step's calls have all returned,
+ *  the model is working on its next step and nothing of it has streamed yet
+ *  (a CLI engine may never stream its thoughts): "Thinking" (2026-12-12).
+ *  While another call of the batch still runs, that call speaks.
  *  Empty when no row is a step yet. */
 export function liveActionText(items: ReadonlyArray<RunItem & { index: number }>, locale: AppLanguage = "en"): string {
 	const w = toolRunStrings(locale);
+	const isCall = (item: RunItem) => item.part?.type.startsWith("tool-") === true;
+	const returned = (item: RunItem) => isCall(item) && (item.part?.state === "output-available" || item.part?.state === "output-error");
 	let newest: (RunItem & { index: number }) | undefined;
+	let running: (RunItem & { index: number }) | undefined;
 	for (const item of items) {
-		if (runVerb(item, true, locale) !== null && (!newest || item.index > newest.index)) newest = item;
+		if (runVerb(item, true, locale) === null) continue;
+		if (!newest || item.index > newest.index) newest = item;
+		if (isCall(item) && !returned(item) && (!running || item.index > running.index)) running = item;
 	}
 	if (!newest) return "";
+	if (returned(newest)) {
+		if (!running) return w.thinking;
+		newest = running;
+	}
 	const tool = newest.part?.type.startsWith("tool-") ? newest.part.type.slice("tool-".length) : "";
 	if (newest.role === "tool" && hasToolRowWords(tool)) return w.liveTool(tool, newest.part?.input);
 	// Thinking shows the thought's first line (owner, 2026-12-06), "Thinking" until it has words.
