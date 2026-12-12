@@ -5,8 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        提问前可以先看看[文档](https://github.com/BlackSlience-Reaper/lumen-study/blob/main/docs/README.md)。中文或英文都可以。
-        The [documentation](https://github.com/BlackSlience-Reaper/lumen-study/blob/main/docs/README.md) may already answer it.
+        提问前可以先看看[文档](https://github.com/Harukili0321/lumen-study/blob/main/docs/README.md)。中文或英文都可以。
+        The [documentation](https://github.com/Harukili0321/lumen-study/blob/main/docs/README.md) may already answer it.
 
         **这份报告是公开的。** 不要包含凭据或私人信息。**This report is public.** Do not include credentials or private information.
   - type: textarea

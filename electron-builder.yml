@@ -184,6 +184,11 @@ linux:
         - x64
   artifactName: "${productName}-${version}-${arch}.${ext}"
   category: Education
+  # The deb target (fpm) needs a maintainer. Without it electron-builder
+  # stops before packaging with "Please specify author 'email'", which is
+  # what failed the 2026-12-11 Linux rehearsal. A GitHub noreply address
+  # (owner, 2026-12-12) keeps a real mailbox out of the package metadata.
+  maintainer: "Harukili0321 <228295432+Harukili0321@users.noreply.github.com>"
   # Match Electron's app_id/WM_CLASS to the installed desktop launcher.
   syncDesktopName: true
   # Both targets update via electron-updater 6.8.9. AppImage replaces its
