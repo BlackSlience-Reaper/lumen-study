@@ -414,6 +414,13 @@ function steerText(kind: JobKind, result: JobResult): string {
 	}.\nReference its elements as you teach.`;
 }
 
+/** The id of a job's steer marker: the same for its result, abort and
+ *  failure markers (exactly one delivers), and the id of the view message
+ *  that shows the delivered figure or demo. */
+export function steerIdOf(jobId: string): string {
+	return `steer_${jobId}`;
+}
+
 /**
  * Build the steer message for a finished job (pure — shared by the runner,
  * the wake pipeline, and tests). Deterministic id per job makes re-delivery
@@ -424,7 +431,7 @@ export function buildSubagentSteer(
 	result: JobResult,
 ): SteerMessage {
 	return {
-		id: `steer_${job.id}`,
+		id: steerIdOf(job.id),
 		role: "custom",
 		customType: "subagent-steer",
 		content: steerText(job.kind, result),
@@ -447,7 +454,7 @@ export function buildAbortSteer(
 ): SteerMessage {
 	const meta = { jobId: job.id, kind: job.kind, toolCallId: job.toolCallId, aborted: true } as const;
 	return {
-		id: `steer_${job.id}`,
+		id: steerIdOf(job.id),
 		role: "custom",
 		customType: "subagent-abort",
 		content: abortText(job.kind),
@@ -463,7 +470,7 @@ export function buildJobFailureSteer(
 	failure: string,
 ): SteerMessage {
 	return {
-		id: `steer_${job.id}`, role: "custom", customType: "subagent-abort", display: true,
+		id: steerIdOf(job.id), role: "custom", customType: "subagent-abort", display: true,
 		content: `Background job recovery or delivery failed: ${failure}. No worker outcome can be asserted. Acknowledge the failure and continue without waiting for this result.`,
 		details: { jobId: job.id, kind: job.kind, toolCallId: job.toolCallId, failure },
 		timestamp: Date.now(),

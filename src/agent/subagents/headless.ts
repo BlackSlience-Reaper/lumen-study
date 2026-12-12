@@ -205,12 +205,14 @@ async function connectBrowserService(): Promise<ConnectedBrowserService | null> 
 		// Packaged: execPath runs the bundled app (flag reaches main.cjs).
 		// Dev: the bare electron binary needs the repo root as the app arg —
 		// flagless it would open Electron's default app instead of our shell.
+		// The opt-outs keep the build from tracing, and shipping, the whole
+		// project for this dev-only repo-root path.
 		const appArgs = process.versions.electron ? ["--browser-service"] : [
 			// src/agent/subagents → repo root
-			path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", ".."),
+			path.join(/* turbopackIgnore: true */ path.dirname(fileURLToPath(import.meta.url)), "..", "..", ".."),
 			"--browser-service",
 		];
-		proc = spawn(binary, appArgs, {
+		proc = spawn(/* turbopackIgnore: true */ binary, appArgs, {
 			// Cast: the sanitizer is pure over a loose record; NODE_ENV is
 			// always present in a real process.env.
 			env: browserServiceSpawnEnv(process.env) as NodeJS.ProcessEnv,

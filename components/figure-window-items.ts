@@ -10,6 +10,12 @@
  * a drawing item for each pending visual/demo job, which the delivered
  * result replaces when it lands.
  *
+ * A finished one shows at once (owner, 2026-12-12, "修复demo一直不显示的问
+ * 题"), before it reaches the teacher: delivery waits out an open question,
+ * and the window must not keep saying it is still being made. Only an open
+ * prediction question holds it back, as a drawing that says it is ready:
+ * the result must not answer the prediction.
+ *
  * Pure: the item list, which items are new since the session opened, and
  * the window's frame geometry. The components live in figure-window.tsx.
  */
@@ -18,9 +24,14 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { mathFromMarkdown } from "mdast-util-math";
 import { math } from "micromark-extension-math";
 import {
+	normalizeQuizType,
+	pluginQuestionCallsOf,
+	questionCallsOf,
+	steerIdOf,
 	textPartMessageId,
 	transcriptRefsOf,
 	transformMathDelimiters,
+	withoutLiveQuestionPlaceholders,
 	type DemoResult,
 	type JobRecord,
 	type LhMessage,
@@ -81,8 +92,9 @@ export interface FigureWindowDiagram extends ItemBase {
 	messageId?: string;
 }
 
-/** A figure or demo still being made (a visual or demo job), or one that
- *  failed while this page watched it. */
+/** A figure or demo still being made (a visual or demo job), one held back
+ *  while a prediction question is open, or one that failed while this page
+ *  watched it. */
 export interface FigureWindowDrawing extends ItemBase {
 	kind: "drawing";
 	jobId: string;
@@ -90,6 +102,8 @@ export interface FigureWindowDrawing extends ItemBase {
 	job: "visual" | "demo";
 	/** When it was dispatched: the elapsed time counts from here. */
 	startedAt: string;
+	/** Made, and held back until the open prediction question is answered. */
+	ready?: true;
 	/** Once it failed: what went wrong. */
 	error?: string;
 }
@@ -217,25 +231,65 @@ export function formatElapsed(ms: number): string {
 	return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-/** A delivered figure or demo the window can show (not a failure result). */
-function usableArtifact(artifact: SubagentArtifactData): boolean {
-	if (artifact.kind === "visual") return typeof (artifact.result as VisualResult)?.svg === "string" && (artifact.result as VisualResult).svg.length > 0;
-	if (artifact.kind === "demo") {
-		const result = artifact.result as DemoResult;
-		return typeof result?.html === "string" && result.html.length > 0 && typeof result.title === "string";
+/** A figure or demo result the window can show (not a failure result). */
+function usableResult(kind: string, result: unknown): boolean {
+	if (kind === "visual") return typeof (result as VisualResult | undefined)?.svg === "string" && (result as VisualResult).svg.length > 0;
+	if (kind === "demo") {
+		const demo = result as DemoResult | undefined;
+		return typeof demo?.html === "string" && demo.html.length > 0 && typeof demo.title === "string";
 	}
 	return false;
 }
 
+/** A delivered figure or demo the window can show. */
+function usableArtifact(artifact: SubagentArtifactData): boolean {
+	return usableResult(artifact.kind, artifact.result);
+}
+
+/** Whether an open question (answerable, or still being posed) is a
+ *  prediction: a quiz or explain call of type predict, or a plugin
+ *  question posed as one. */
+export function predictionOpen(record: readonly LhMessage[]): boolean {
+	const open = (status: string) => status === "answerable" || status === "streaming";
+	const builtin = questionCallsOf(withoutLiveQuestionPlaceholders(record)).some((call) =>
+		open(call.status) && (call.tool === "quiz" || call.tool === "explain") &&
+		normalizeQuizType((call.input as { type?: unknown } | null | undefined)?.type) === "predict");
+	return builtin || pluginQuestionCallsOf(record).some((call) => open(call.status) && call.snapshot?.input.type === "predict");
+}
+
+/** A figure or demo item from its finished job, before its delivery: under
+ *  the key and message id the delivered one will have, so the delivery
+ *  changes nothing in the window (no new arrival, no reload of a running demo). */
+function madeItem(job: JobRecord, locale: AppLanguage): FigureWindowFigure | FigureWindowDemo {
+	const messageId = steerIdOf(job.id);
+	if (job.kind === "demo") {
+		const result = job.result as DemoResult;
+		return { kind: "demo", key: demoItemKey(messageId), name: result.title, messageId, result, inverted: false };
+	}
+	return { kind: "figure", key: figureItemKey(messageId), name: figureStrings(locale).newFigure, messageId, result: job.result as VisualResult, inverted: false };
+}
+
 /**
- * The figures and demos still being made, by the tool call that dispatched
- * them. A job leaves once its figure or demo is delivered (the result
- * replaces it) or the learner aborted it. A failed one (the worker's error,
- * a failure result, a failed delivery) stays, with its error, only if this
- * page saw it running (`watched`): an old failure is already a card in the
- * transcript.
+ * The figures and demos whose jobs the transcript does not show yet, by the
+ * tool call that dispatched them:
+ *
+ *   - still being made: a drawing;
+ *   - made but not delivered (delivery waits out an open question): the
+ *     figure or demo itself (madeItem), unless `holdResults` (a prediction
+ *     question is open), when it is a drawing that says it is ready;
+ *   - failed (the worker's error, a failure result, a failed delivery): a
+ *     drawing with its error, only if this page saw it running (`watched`):
+ *     an old failure is already a card in the transcript.
+ *
+ * A job leaves once its figure or demo is delivered (the delivered item
+ * takes its place) or the learner aborted it.
  */
-export function drawingItems(jobs: readonly JobRecord[], view: readonly LhViewMessage[], watched: ReadonlySet<string>, locale: AppLanguage = "en"): Map<string, FigureWindowDrawing> {
+export function jobItems(
+	jobs: readonly JobRecord[],
+	view: readonly LhViewMessage[],
+	watched: ReadonlySet<string>,
+	{ locale = "en", holdResults = false }: { locale?: AppLanguage; holdResults?: boolean } = {},
+): Map<string, FigureWindowDrawing | FigureWindowFigure | FigureWindowDemo> {
 	const delivered = new Map<string, { meta: SubagentResultMeta; usable: boolean }>();
 	for (const message of view) {
 		const meta = (message.metadata as { subagentResult?: SubagentResultMeta } | undefined)?.subagentResult;
@@ -244,7 +298,7 @@ export function drawingItems(jobs: readonly JobRecord[], view: readonly LhViewMe
 		delivered.set(meta.jobId, { meta, usable: !!artifact && usableArtifact(artifact) });
 	}
 	const t = figureStrings(locale);
-	const drawings = new Map<string, FigureWindowDrawing>();
+	const items = new Map<string, FigureWindowDrawing | FigureWindowFigure | FigureWindowDemo>();
 	for (const job of jobs) {
 		if (job.kind !== "visual" && job.kind !== "demo") continue;
 		const delivery = delivered.get(job.id);
@@ -252,14 +306,20 @@ export function drawingItems(jobs: readonly JobRecord[], view: readonly LhViewMe
 		const meta = delivery?.meta;
 		const failed = job.status === "error" || delivery !== undefined;
 		if (failed && !watched.has(job.id)) continue;
+		const made = !failed && job.status === "done" && usableResult(job.kind, job.result);
+		if (made && !holdResults) {
+			items.set(job.toolCallId, madeItem(job, locale));
+			continue;
+		}
 		const title = job.kind === "demo" ? (job.input as { title?: unknown } | undefined)?.title : undefined;
-		drawings.set(job.toolCallId, {
+		items.set(job.toolCallId, {
 			kind: "drawing", key: drawingItemKey(job.id), jobId: job.id, job: job.kind, startedAt: job.createdAt,
 			name: typeof title === "string" && title.trim() ? title.trim() : t.newFigure,
+			...(made ? { ready: true as const } : {}),
 			...(failed ? { error: job.error?.trim() || meta?.failure || t.drawingFailed(job.kind) } : {}),
 		});
 	}
-	return drawings;
+	return items;
 }
 
 /**
@@ -268,8 +328,8 @@ export function drawingItems(jobs: readonly JobRecord[], view: readonly LhViewMe
  * `figureLanguages` are the fence languages that draw a static figure here
  * (mermaid, plus the installed plugins' figure languages). The message still
  * streaming only contributes the diagrams whose fence has closed. A figure
- * or demo still being made (`jobs`, drawingItems) sits where its tool call
- * is.
+ * or demo not yet in the transcript (`jobs`, jobItems) sits where its tool
+ * call is.
  */
 export function figureWindowItems({ record, view, figureLanguages, streamingMessageId = null, locale = "en", jobs = [], watched = new Set() }: {
 	record: readonly LhMessage[];
@@ -284,7 +344,7 @@ export function figureWindowItems({ record, view, figureLanguages, streamingMess
 	watched?: ReadonlySet<string>;
 }): FigureWindowItem[] {
 	const labels = new Map(transcriptRefsOf(record).map((ref) => [`${ref.kind}:${ref.key}`, ref.label]));
-	const drawings = drawingItems(jobs, view, watched, locale);
+	const fromJobs = jobItems(jobs, view, watched, { locale, holdResults: jobs.length > 0 && predictionOpen(record) });
 	const items: FigureWindowItem[] = [];
 	const seen = new Set<string>();
 	let diagrams = 0;
@@ -322,13 +382,13 @@ export function figureWindowItems({ record, view, figureLanguages, streamingMess
 				}
 			} else if (isShownImage(part)) {
 				push({ kind: "image", key: imageItemKey(part.toolCallId), name: imageItemName(part.output), toolCallId: part.toolCallId, details: part.output });
-			} else if (part.toolCallId && drawings.has(part.toolCallId)) {
-				push(drawings.get(part.toolCallId)!);
-				drawings.delete(part.toolCallId);
+			} else if (part.toolCallId && fromJobs.has(part.toolCallId)) {
+				push(fromJobs.get(part.toolCallId)!);
+				fromJobs.delete(part.toolCallId);
 			}
 		}
 	}
-	for (const drawing of drawings.values()) push(drawing);
+	for (const item of fromJobs.values()) push(item);
 	return items;
 }
 

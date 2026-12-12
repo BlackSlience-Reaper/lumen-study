@@ -40,7 +40,7 @@ import { useFigureStrings } from "@/components/i18n/figures";
  * transcript order; × (or Esc inside it) closes it.
  *
  * A figure or demo still being made shows as its 「正在画」 drawing until
- * the result replaces it (artifacts/drawing-window.tsx).
+ * the finished result replaces it (artifacts/drawing-window.tsx).
  *
  * Rendered as session content: the session's full-screen views and app
  * dialogs cover it without closing it.
@@ -164,7 +164,9 @@ function FigureWindowShell({ api, item, areaRef }: { api: FigureWindowApi; item:
 		(direction < 0 ? nextRef : previousRef).current?.focus();
 	}, [item.key]);
 	const Icon = FIGURE_WINDOW_ICONS[item.kind];
-	const tag = item.kind === "drawing" && item.error !== undefined ? t.drawingFailedTag : (t.tags ?? FIGURE_WINDOW_TAGS)[item.kind];
+	const tag = item.kind === "drawing" && item.error !== undefined ? t.drawingFailedTag
+		: item.kind === "drawing" && item.ready ? t.drawingReadyTag
+		: (t.tags ?? FIGURE_WINDOW_TAGS)[item.kind];
 
 	// The title bar belongs to the window, not to the item: stepping to
 	// another item keeps it (and the focused ‹ › button) in place. Each

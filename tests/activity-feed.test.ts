@@ -85,10 +85,11 @@ test("activityFeed: contextLimit is the server's live-catalog join (owner amendm
 
 		const feed = activityFeed("default");
 		const knownJob = feed.jobs.find((j) => j.id === known.id)!;
-		// pi 1.0.2's catalog: glm-5.3-flash contextWindow 1_048_575 (was
-		// 1_048_576 at 0.87.1 — upstream models.dev refresh).
-		assert.equal(knownJob.contextLimit, 1_048_575, "pi's catalog, joined server-side onto the feed");
-		assert.ok(knownJob.costUsd !== null && Math.abs(knownJob.costUsd - 0.0002) < 1e-12, "Pi's price is projected on the server");
+		// pi 1.10.0's catalog: glm-5.3-flash contextWindow 1_048_576 (1_048_575
+		// at 1.0.2-1.7.0, 1_048_576 at 0.87.1 — upstream catalog refreshes).
+		assert.equal(knownJob.contextLimit, 1_048_576, "pi's catalog, joined server-side onto the feed");
+		// pi 1.10.0 glm price 0.105/0.34 per 1M: 1k×0.105 + 100×0.34 = $0.000139
+		assert.ok(knownJob.costUsd !== null && Math.abs(knownJob.costUsd - 0.000139) < 1e-12, "Pi's price is projected on the server");
 		const unknownJob = feed.jobs.find((j) => j.id === unknown.id)!;
 		assert.equal(unknownJob.contextLimit, null, "missing from the live catalog → null, never a guessed window");
 		assert.equal(unknownJob.costUsd, null);
