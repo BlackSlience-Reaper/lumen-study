@@ -53,7 +53,7 @@ import {
 	pluginQuestionCallsOf,
 	pendingProblemDismissalOf,
 } from "./native-messages.ts";
-import { newSegmentContinueMessage, pendingPauseOf } from "./segments.ts";
+import { continueOfferOf, newSegmentContinueMessage } from "./segments.ts";
 import { QUESTION_TOOLS, toolQuestionKind } from "./pending.ts";
 import { isPluginQuestionJson, type JsonValue, type PluginQuestionOccurrence } from "./plugin-questions.ts";
 import { preparePluginProblemSubmissionImages, type PluginProblemSubmissionImages } from "./plugin-submissions.ts";
@@ -423,10 +423,13 @@ export function inputAppends(
 			}
 			return [...dismissalConclusion(record), newNextMessage()];
 		}
-		case "continue-segment":
-			// The client offers it only under a pause still waiting on him.
-			if (!pendingPauseOf(record.messages)) throw new ChatInputError("continue-segment input requires a paused explanation");
-			return [...dismissalConclusion(record), newSegmentContinueMessage()];
+		case "continue-segment": {
+			// The client offers it only under a pause still waiting on him, or
+			// under a teaching turn that ended without one (the fallback).
+			const offer = continueOfferOf(record.messages, effectiveKindOf(record));
+			if (!offer) throw new ChatInputError("continue-segment input requires a paused explanation or a finished teaching turn");
+			return [...dismissalConclusion(record), newSegmentContinueMessage(offer.fallback)];
+		}
 		case "mock-quiz": {
 			// The client offers it only in teaching and auto sessions, with
 			// nothing open; these are the honest 400s behind that.
