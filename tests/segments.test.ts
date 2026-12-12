@@ -20,7 +20,7 @@ after(() => fs.rmSync(TMP_DATA, { recursive: true, force: true }));
 const { createFauxCore, fauxAssistantMessage, fauxText, fauxToolCall } = await import("@earendil-works/pi-ai");
 import type { PiEngine } from "../src/agent/models.ts";
 import type { LhMessage } from "../src/core/native-messages.ts";
-const { pendingPauseOf, pauseReplies, SEGMENT_CONTINUE_TEXT, PAUSE_TOOL } = await import("../src/core/segments.ts");
+const { continueOfferOf, pendingPauseOf, pauseReplies, SEGMENT_CONTINUE_FALLBACK_TEXT, SEGMENT_CONTINUE_TEXT, PAUSE_TOOL } = await import("../src/core/segments.ts");
 const { parseChatInput, inputAppends, ChatInputError } = await import("../src/core/input-events.ts");
 const { nativeInputCause, needsContinuation, toLlmMessages } = await import("../src/core/native-messages.ts");
 const { projectView } = await import("../src/core/view.ts");
@@ -67,6 +67,62 @@ describe("the pause still waiting on the learner", () => {
 		assert.deepEqual(pauseReplies({ replies: [" a ", "", 3, "b", "c"] }), ["a", "b"]);
 		assert.deepEqual(pauseReplies({ replies: "nope" }), []);
 		assert.equal(pauseReplies({ replies: ["x".repeat(80)] })[0]!.length, 40);
+	});
+});
+
+describe("the fallback continue: a teaching turn that ended without a pause", () => {
+	const answered = (id = "a-1", stopReason = "stop"): LhMessage => assistant(id, [{ type: "text", text: "Step one: the variance of the total." }], stopReason);
+	const toolResult = (callId: string, toolName: string, isError = false): LhMessage =>
+		({ id: `r-${callId}`, role: "toolResult", toolCallId: callId, toolName, content: [{ type: "text", text: "ok" }], details: undefined, isError, timestamp: 0 }) as unknown as LhMessage;
+	const delivered = (endTurn: boolean, isError = false): LhMessage[] => [
+		assistant("a-s", [{ type: "toolCall", id: "s-1", name: "send_to_user", arguments: { message: "Step one.", end_turn: endTurn } }]),
+		toolResult("s-1", "send_to_user", isError),
+	];
+
+	it("offers 继续 alone under a clean stop in teaching and ask sessions", () => {
+		for (const kind of ["teach", "ask"] as const) {
+			assert.deepEqual(continueOfferOf([user("u-1"), answered()], kind), { messageId: "a-1", replies: [], fallback: true }, kind);
+		}
+	});
+	it("practice and intake keep their own flows", () => {
+		for (const kind of ["practice", "intake"] as const) assert.equal(continueOfferOf([user("u-1"), answered()], kind), null, kind);
+	});
+	it("a waiting pause comes first, with its replies, in any session", () => {
+		assert.deepEqual(continueOfferOf([user("u-1"), ...paused()], "teach"), { messageId: "a-p-1", replies: ["Why is it π?", "Show an example"], fallback: false });
+		assert.equal(continueOfferOf([user("u-1"), ...paused()], "practice")?.fallback, false);
+	});
+	it("not after a failed, stopped or cut-off reply, nor while the turn still owes a step", () => {
+		for (const stopReason of ["error", "aborted", "length"]) assert.equal(continueOfferOf([user("u-1"), answered("a-1", stopReason)], "teach"), null, stopReason);
+		const working = [user("u-1"), assistant("a-1", [{ type: "toolCall", id: "c-1", name: "calculate", arguments: {} }]), toolResult("c-1", "calculate")];
+		assert.equal(continueOfferOf(working, "teach"), null);
+	});
+	it("ends once anything comes in; neutral markers don't count", () => {
+		assert.equal(continueOfferOf([answered(), user("u-2")], "teach"), null);
+		assert.equal(continueOfferOf([answered(), marker("c-1", "segment-continue")], "teach"), null);
+		assert.equal(continueOfferOf([answered(), marker("j-1", "subagent-steer")], "teach"), null);
+		assert.equal(continueOfferOf([answered(), marker("s-1", "side-question"), marker("t-1", "todo-reminder")], "ask")?.messageId, "a-1");
+	});
+	it("a clean final send_to_user ends the turn too; a failed one or an open question in its batch does not", () => {
+		assert.equal(continueOfferOf([user("u-1"), ...delivered(true)], "ask")?.messageId, "a-s");
+		assert.equal(continueOfferOf([user("u-1"), ...delivered(true, true)], "ask"), null);
+		assert.equal(continueOfferOf([user("u-1"), ...delivered(false)], "ask"), null);
+		const withQuestion = [user("u-1"), assistant("a-q", [
+			{ type: "toolCall", id: "q-1", name: "quiz", arguments: { type: "predict", question: "Which is wider?" } },
+			{ type: "toolCall", id: "s-1", name: "send_to_user", arguments: { message: "Step one.", end_turn: true } },
+		]), toolResult("s-1", "send_to_user")];
+		assert.equal(continueOfferOf(withQuestion, "teach"), null);
+	});
+	it("the continue input takes it, and tells the model to pause next time", () => {
+		const appends = inputAppends({ kind: "teach", messages: [user("u-1"), answered()] }, { type: "continue-segment" });
+		const appended = appends.at(-1) as LhMessage & { customType: string; content: string };
+		assert.equal(appended.customType, "segment-continue");
+		assert.equal(appended.content, SEGMENT_CONTINUE_FALLBACK_TEXT);
+		assert.match(appended.content, /`pause`/);
+		assert.equal(nativeInputCause(appended, []), "learner");
+		assert.throws(() => inputAppends({ kind: "practice", messages: [user("u-1"), answered()] }, { type: "continue-segment" }), ChatInputError);
+	});
+	it("an auto session follows its mode", () => {
+		assert.equal(inputAppends({ kind: "auto", messages: [user("u-1"), answered()] }, { type: "continue-segment" }).length, 1, "no mode loaded reads as ask");
 	});
 });
 

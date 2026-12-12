@@ -2,10 +2,11 @@
 
 /**
  * Explanations in parts (core/segments.ts): under the part the teacher
- * paused after, 继续 and the teacher's own quick replies; between parts, a
- * faint divider where the learner continued. Enter on an empty composer
- * continues too (chat.tsx). Once anything is sent the pause is no longer
- * waiting and the buttons go away.
+ * paused after, 继续 and the teacher's own quick replies; under a teaching
+ * turn that ended without a pause, 继续 alone (the fallback); between parts,
+ * a faint divider where the learner continued. Enter on an empty composer
+ * continues too (chat.tsx). Once anything is sent the offer is gone and the
+ * buttons go away.
  */
 
 import { cn } from "@/lib/utils";

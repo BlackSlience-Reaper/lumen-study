@@ -11,10 +11,18 @@ import { mountPluginChrome } from "./helpers/plugin-chrome.tsx";
 // EXPLANATIONS IN PARTS (core/segments.ts) in the session: under the part
 // the teacher paused after, 继续 and its quick replies; 继续 posts the
 // continue input and draws a divider, a reply goes as the learner's own
-// message; once anything is sent the buttons go away.
+// message; once anything is sent the pause's buttons go away. Under a turn
+// that ended without a pause, 继续 alone (the fallback).
 
 const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
 const assistant = (id: string, content: unknown[], stopReason = "toolUse"): LhMessage => ({ id, role: "assistant", api: "openai-completions", provider: "fixture", model: "fixture", timestamp: 1, stopReason, usage, content } as unknown as LhMessage);
+
+function plainLesson(): LhMessage[] {
+	return [
+		{ id: "u-1", role: "user", content: "Why does the spread shrink like 1/sqrt(n)?", timestamp: 1 } as unknown as LhMessage,
+		assistant("part-1", [{ type: "text", text: "Step one: the variance of the total is n times the variance of one pull." }], "stop"),
+	];
+}
 
 function pausedLesson(): LhMessage[] {
 	return [
@@ -106,7 +114,9 @@ it("under a pause: Continue and the teacher's replies; Continue posts the go-ahe
 	assert.deepEqual(chatPosts(f), [{ type: "continue-segment" }]);
 	assert.ok(q(f, "[data-testid='segment-divider']"), "the go-ahead draws a divider");
 	assert.equal(qa(f, "[data-testid='user-message']").length, 1, "and no bubble");
-	assert.equal(q(f, "[data-testid='segment-pause']"), null, "the buttons go once the go-ahead is sent");
+	assert.equal(qa(f, "[data-testid='segment-reply']").length, 0, "the pause's replies go once the go-ahead is sent");
+	assert.match(f.document.body.textContent ?? "", /Part two\./);
+	assert.ok(q(f, "[data-testid='segment-continue']"), "part two ended without a pause: 继续 alone (the fallback)");
 });
 
 it("a quick reply goes as the learner's own message", async () => {
@@ -115,12 +125,32 @@ it("a quick reply goes as the learner's own message", async () => {
 	await click(qa(f, "[data-testid='segment-reply']")[0]!);
 	await settleLong();
 	assert.deepEqual(chatPosts(f), [{ type: "text", text: "Why does it flip?" }]);
-	assert.equal(q(f, "[data-testid='segment-pause']"), null);
+	assert.equal(qa(f, "[data-testid='segment-reply']").length, 0);
 	assert.ok(qa(f, "[data-testid='user-message']").some((bubble) => bubble.textContent?.includes("Why does it flip?")));
 });
 
 it("Enter away from any typing surface continues", async () => {
 	const f = await mount(pausedLesson());
+	await settleLong();
+	await act(async () => { f.document.body.dispatchEvent(Object.assign(new window.Event("keydown", { bubbles: true, cancelable: true }), { key: "Enter" })); });
+	await settleLong();
+	assert.deepEqual(chatPosts(f), [{ type: "continue-segment" }]);
+});
+
+it("a turn that ended without a pause: Continue alone, and it posts the go-ahead", async () => {
+	const f = await mount(plainLesson());
+	await settleLong();
+	assert.ok(q(f, "[data-testid='segment-pause']"), "the fallback offer sits under the reply");
+	assert.equal(qa(f, "[data-testid='segment-reply']").length, 0, "no quick replies of its own");
+	await click(q(f, "[data-testid='segment-continue']")!);
+	await settleLong();
+	assert.deepEqual(chatPosts(f), [{ type: "continue-segment" }]);
+	assert.ok(q(f, "[data-testid='segment-divider']"), "the go-ahead draws a divider");
+	assert.equal(qa(f, "[data-testid='user-message']").length, 1, "and no bubble");
+});
+
+it("Enter continues under the fallback too", async () => {
+	const f = await mount(plainLesson());
 	await settleLong();
 	await act(async () => { f.document.body.dispatchEvent(Object.assign(new window.Event("keydown", { bubbles: true, cancelable: true }), { key: "Enter" })); });
 	await settleLong();

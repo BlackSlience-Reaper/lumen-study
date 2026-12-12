@@ -61,7 +61,7 @@ import { dockContainerMax, layoutFontKey, questionCardGeometry, rootRem, type Qu
 import { QueuedSteersBody, type QueuedSteerLine } from "@/components/queued-steers";
 import { SessionTodoRail } from "@/components/todo-panel";
 import { latestTodo } from "@/src/core";
-import { pendingPauseOf } from "@/src/core";
+import { continueOfferOf } from "@/src/core";
 import { activeAutoMode, effectiveKindOf, effectiveKindOfMode } from "@/src/core";
 import { pacingApplies, type ChatPacing } from "@/src/core";
 import { mockQuizApplies, mockQuizFor, type MockQuizAnswerMeta } from "@/src/core";
@@ -1561,10 +1561,11 @@ export function Chat({
 				),
 		);
 	/* AN EXPLANATION IN PARTS (core/segments.ts): the teacher paused after a
-	 * part and nothing has come in since. 继续 and the teacher's quick
-	 * replies show under the part; Enter on an empty composer continues. */
-	const segmentPause = useMemo(() => pendingPauseOf(nativeMessages), [nativeMessages]);
-	const continueReady = !!segmentPause && !nextReady && sendAllowed && !busy && !pendingTextInput;
+	 * part, or (the fallback) ended a teaching turn without a pause, and
+	 * nothing has come in since. 继续 (with a pause's quick replies) shows
+	 * under it; Enter on an empty composer continues. */
+	const continueOffer = useMemo(() => continueOfferOf(nativeMessages, kind), [nativeMessages, kind]);
+	const continueReady = !!continueOffer && !nextReady && sendAllowed && !busy && !pendingTextInput;
 
 	/* ASKING THE TEACHER DURING A QUESTION (plan 6): the box under the card
 	 * and the highlight Ask both pause the open builtin question and send his
@@ -2911,9 +2912,9 @@ ${draft}` : item.text);
 						    the summarizer holds the model gate. Mutually exclusive with
 						    the THINKING placeholder by construction (the gate sits
 						    BEFORE beginTurn; the settle kick runs after endTurn). */}
-							{continueReady && segmentPause && (
+							{continueReady && continueOffer && (
 								<SegmentPauseOffer
-									replies={segmentPause.replies}
+									replies={continueOffer.replies}
 									onContinue={sendContinue}
 									onReply={(text) => { void prepareText(text); }}
 								/>
