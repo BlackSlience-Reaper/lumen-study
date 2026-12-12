@@ -57,6 +57,28 @@ test("independent plugin-data filename producers retain their opt-outs", () => {
 	}
 });
 
+test("the PDF download path and the dev browser-service launch never trace the whole project", () => {
+	// Without these opt-outs the build traced the whole repository (tests,
+	// docs, sources) into the packaged server (2026-12-12).
+	const pdf = paths("src/agent/tools/pdf-read.ts");
+	const download = pdf.calls.filter(call => call.arguments[1]?.getText(pdf.file) === "pdfFileName(url)");
+	assert.equal(download.length, 1, "the downloaded PDF's path is built in one place");
+	assert.ok(pdf.ignored(download[0]!), "the download path must not be traced");
+
+	const headless = paths("src/agent/subagents/headless.ts");
+	const repoRoot = headless.calls.filter(call => call.getText(headless.file).includes("fileURLToPath(import.meta.url)"));
+	assert.equal(repoRoot.length, 1, "the dev repo-root path is built in one place");
+	assert.ok(headless.ignored(repoRoot[0]!), "the dev repo-root path must not be traced");
+	const spawns: ts.CallExpression[] = [];
+	const visit = (node: ts.Node) => {
+		if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "spawn") spawns.push(node);
+		ts.forEachChild(node, visit);
+	};
+	visit(headless.file);
+	assert.equal(spawns.length, 1, "one browser-service launch");
+	assert.ok(headless.ignored(spawns[0]!), "the browser-service launch must not be traced");
+});
+
 test("provider-debug filenames go through pathInside, whose own resolves carry the opt-out", () => {
 	const events = fs.readFileSync(new URL("../src/agent/provider-events.ts", import.meta.url), "utf8");
 	const eventsFile = ts.createSourceFile("provider-events.ts", events, ts.ScriptTarget.Latest, true);

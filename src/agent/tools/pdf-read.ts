@@ -130,7 +130,9 @@ export function createPdfReadTools(dir: string): Record<string, AgentTool<any>> 
 					if (declared > MAX_PDF_BYTES) throw new Error("PDF too large (over 25 MB)");
 					const bytes = await readBoundedBytes(resp, MAX_PDF_BYTES, "PDF too large (over 25 MB)");
 					if (bytes.length === 0) throw new Error("Empty response");
-					const filePath = path.join(dir, pdfFileName(url));
+					// A runtime path: without the opt-out the build traces, and
+					// ships, the whole project for this dynamic join.
+					const filePath = path.join(/* turbopackIgnore: true */ dir, pdfFileName(url));
 					await fs.writeFile(filePath, bytes);
 					try {
 						await pdfProbe(filePath);
